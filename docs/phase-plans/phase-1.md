@@ -229,7 +229,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.13 Blind design scoring** (owner: ui-designer)
   - Score the look and tool access, text rendering, and accessibility (with a VoiceOver check) for each candidate.
   - Acceptance: scores with a short rationale per criterion and annotated screenshots.
-- [ ] **1.14 UI scoring and ADR 0002** (owner: rust-architect)
+- [x] **1.14 UI scoring and ADR 0002** (owner: rust-architect)
   - Acceptance: the weighted totals and gates are in `ui-spike-results.md`. ADR 0002 records the decision, licenses and obligations, the **wgpu version we commit to**, and the conditions for revisiting it.
 
 ### Track C: sketch solver
@@ -249,7 +249,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: ADR 0005 covers the container, encoding, versioning and migration policy, persistent-ID references, and diffability, and the prototype numbers are quoted in it.
 
 ### Decisions wrap-up
-- [ ] **1.19 License ADR 0006** (owner: rust-architect)
+- [x] **1.19 License ADR 0006** (owner: rust-architect)
   - Depends on: 1.10, 1.14, 1.17
   - Choose the project license given the chosen dependencies (keep `MIT OR Apache-2.0` unless one forces GPL-3.0-or-later). Update `Cargo.toml` and add `LICENSE` files. Add `deny.toml` with a `cargo deny check licenses` step to CI.
   - Acceptance: the ADR is accepted, and the license check is green in CI.

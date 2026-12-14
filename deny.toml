@@ -1,0 +1,78 @@
+# cargo-deny configuration for cadApp (ADR 0006: project license).
+#
+# Run locally with `cargo deny check licenses`; CI runs the same check
+# (`.github/workflows/ci.yml`, job `licenses`).
+#
+# cadApp is licensed `MIT OR Apache-2.0`. Every dependency we link must carry a
+# license whose obligations we can meet while keeping that license. The list
+# below is the permissive set plus LGPL-2.1 (see the comment on that entry).
+#
+# Limitation: cargo-deny reads only Cargo metadata. It cannot see C/C++ code
+# vendored or downloaded by build scripts (OCCT inside `cadrum`) or extra
+# notice files shipped inside a crate (the BSD-3-Clause and MPL-2.0 notices
+# inside `faer`). Those obligations are tracked by hand in ADR 0006 and in
+# `THIRD_PARTY_NOTICES.md`.
+
+[graph]
+# cadApp ships on macOS first; Windows and Linux follow later. Listing the
+# targets we build for keeps platform-only crates we never compile out of the
+# check, while still covering the planned ports.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = true
+
+[licenses]
+# A license text must match its SPDX identifier closely before it is accepted.
+confidence-threshold = 0.93
+# Some entries are pre-approved for dependencies that ADRs 0002-0005 add in
+# later tasks (tasks 1.21-1.22 and Phase 2), so don't fail while they're unused.
+unused-allowed-license = "allow"
+# Our own crates are `publish = false`; their license comes from the workspace.
+private = { ignore = true }
+allow = [
+    # Permissive licenses. Obligation: keep copyright and license notices,
+    # which `THIRD_PARTY_NOTICES.md` (and the About window) collects.
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "0BSD", # `enum-iterator` (gpui-component, ADR 0002); no obligations at all.
+    # MPL-2.0 is file-level weak copyleft: it never reaches our own files and
+    # is compatible with `MIT OR Apache-2.0`. Obligation: say where the source
+    # of the covered files is (crates.io), and publish any changes we make to
+    # those files under MPL-2.0. Seen today: `option-ext` (runtime, via
+    # `dirs-sys` under GPUI), `cbindgen` (GPUI build script only, not linked),
+    # `dwrote` (Windows only). `faer` also ships Eigen-derived MPL-2.0 code
+    # under an `MIT` crate license (ADR 0004).
+    "MPL-2.0",
+    # LGPL-2.1 (weak copyleft) is allowed on purpose. OCCT, our geometry
+    # kernel (ADR 0003), is LGPL-2.1 with the Open CASCADE exception and is
+    # statically linked through `cadrum`. LGPL lets cadApp keep its own
+    # `MIT OR Apache-2.0` license as long as we publish our complete source
+    # (so users can relink against a modified OCCT), ship the corresponding
+    # OCCT source and patches, and keep its notices (ADR 0006). Any *new*
+    # crate that declares LGPL needs the same review recorded in an ADR before
+    # it is added. GPL (any version) and AGPL are deliberately NOT listed: they
+    # would force the project license to change (ADR 0006, "Revisit if").
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+]
+
+# `webpki-roots` (the Mozilla CA bundle as data) is reached only through
+# `minreq`, a *build-dependency* of `cadrum`'s build script (ADR 0003). It is
+# never linked into cadApp. CDLA-Permissive-2.0 has no obligations for us.
+[[licenses.exceptions]]
+crate = "webpki-roots"
+allow = ["CDLA-Permissive-2.0"]

@@ -108,3 +108,104 @@ Each number maps linearly to a 0–5 score, clamped to [0, 5]:
 - iced is smallest by 9–12 MB.
 - **iced redraw caveat:** iced redraws the full window on every message. The spike's `RUN_SECS` 120 ms timer alone drove paused CPU to 2.74 %. In the real app, periodic subscriptions must be avoided or kept off the view path.
 - Not measured here: fps headroom beyond 60 Hz, which the display caps. The 500k-triangle viewport target is covered for GPUI in 1.3.
+
+## 1.14 Weighted scoring and decision
+
+Owner: rust-architect · Date: 2026-12-14 · Feeds [ADR 0002](../decisions/0002-ui-framework.md).
+
+### Inputs
+- **Taken as given:**
+  - the measured scores from 1.12 above (cold start, size, idle CPU)
+  - the design scores from [`ui-spike/design-scoring.md`](ui-spike/design-scoring.md) (look plus tool access, scored blind; text; accessibility)
+- **Scored here:** viewport embedding, docs and maturity, wgpu alignment, and license. The evidence is the three spike docs ([`iced.md`](ui-spike/iced.md), [`slint.md`](ui-spike/slint.md), [`gpui.md`](ui-spike/gpui.md)) and the 1.3 section above.
+- **Re-verified on 2026-12-14** with `cargo info` and the crates.io API: crate versions, licenses, and release dates.
+- **Scale:** each score is 0–5, in half steps. Points = score / 5 × weight.
+
+### Rationale for the criteria scored here
+
+**Viewport embedding (20).** All three hold 60 fps (vsync cap) with zero CPU copies and no wgpu validation errors, and all three passed a self-test showing that orbit drags don't leak into the panels. What separates them is how the viewport fits into the frame, how much it costs the UI thread, and how it handles resize.
+
+| | Score | Why |
+|---|---|---|
+| **iced** | **4.5** | It's the cleanest mechanism. The first-class `shader` widget draws inside iced's own frame, on the same device and encoder. It has no `unsafe` and no platform code. Resize is reallocated in `prepare`, so the viewport can't lag the UI. **Minus:** depth plus MSAA needs our own targets and **one extra GPU blit** per frame, and the glue (~200 lines) is the largest of the three. We also hit the press-position batching gotcha. |
+| **GPUI** | **4.0** | `NativeView` + `CAMetalLayer` has **no copy and no blit**: wgpu presents its own drawable and the OS compositor combines the layers. Glue is about 50–100 lines, there's full format freedom (EDR possible later), and 471k triangles leave more than 14 ms of headroom per frame. **Minus:** the layer **can lag the UI by 1–2 frames during live resize** (hidden by `set_background`). Surface creation is `unsafe` (`SurfaceTargetUnsafe::CoreAnimationLayer`). The spike renders on the main thread inside `render()`, so `get_current_texture()` can block up to a vsync, which means the real app **needs a dedicated render thread**. GPUI overlays can't apply opacity or transforms to the viewport, and the mechanism is macOS-only. |
+| **Slint** | **3.5** | It imports a zero-copy texture through `Image::try_from(wgpu::Texture)` with about 45 lines of glue and no `unsafe`, and resize happens in the same frame. **Minus:** Skia on a GPU surface has no partial rendering, so **every viewport frame redraws the whole UI on the UI thread** (~15 % of a core while spinning). The viewport also renders in `BeforeRendering` on the UI thread, so a heavy frame adds straight to UI frame time, and the 471k-triangle case was not measured. Import is Rgba8 only (no float or HDR), device limits default to `downlevel_webgl2_defaults()`, and there's no underlay path for wgpu. |
+
+**Docs and maturity (10).**
+
+| | Score | Why |
+|---|---|---|
+| **Slint** | **3.5** | It's a 1.x line backed by a company (SixtyFPS), with regular minor releases, good docs, LSP and live-preview tooling, a full std-widget set, and testing APIs. **Minus:** the wgpu and winit integrations are behind `unstable-wgpu-30` and `unstable-winit-030`, which "may be removed or changed in future minor releases", so the part we depend on most is the part without the 1.x guarantee. |
+| **iced** | **2.5** | Production users (System76 COSMIC) and frequent releases. **Minus:** it's 0.x and **every minor release breaks core APIs** (0.12 → 0.13 → 0.14). The guides are thin, so the real documentation is the examples and the source. There's no tree view, menu bar, or native-style controls, and the bus factor rests mostly on one maintainer. |
+| **GPUI** | **2.0** | Zed ships it daily in production, and gpui-component has 60+ components (Command palette, NumberInput, Dialog, and others) and a docs site. **Minus:** the churn is the worst of the three. `gpui-pre` is a crates.io snapshot of a Zed commit with no semver contract. gpui-component **pins it exactly** (`=0.3.16`), so upgrades are lockstep. Both crates have released **weekly** for months: gpui-component went 0.8.1 → 0.13.0 between 2026-10-26 and 2026-12-07, then **1.0.0 on 2026-12-14**. That 1.0.0 release switched its default backend to the `gpui` 0.3.0 line, and the 0.3.0 line has **no macOS AccessKit adapter** (`gpui_platform_apple` 0.3.0 has no `accesskit_macos` dependency, while `gpui-pre-macos` 0.3.16 does). So the "stable" release would regress accessibility (see ADR 0002). The crates.io story is split (`gpui` vs `gpui-pre`), and the dependency tree is heavy: a clean build takes 104 s, against 42 s for iced. |
+
+**wgpu alignment (5).** Our target is wgpu 31.x, the latest is 31.0.1, and the kernel mesh path is plain CPU data, so it can't conflict.
+
+| | Score | Why |
+|---|---|---|
+| **GPUI** | **4.0** | On macOS GPUI renders through Metal directly and **imposes no wgpu version**: `cargo tree -i wgpu` shows only our 31.0.1. **Minus:** `gpui-pre-platform` uses wgpu **30** for its Linux and Windows renderer (`gpui-pre-wgpu`), so the later ports would carry two wgpu majors unless we align them then. (`Cargo.lock` already lists 30.0.2 for that target, but macOS never compiles it.) |
+| **Slint** | **2.0** | It forces **wgpu 30**, one major behind, and only behind an unstable feature. We must use exactly the major that Slint links, so every Slint upgrade can force a wgpu move, or block one. |
+| **iced** | **1.5** | It forces **wgpu 27**, four majors behind, and bumps wgpu about once per iced release, so `cad-render` would always trail upstream. |
+
+**License (2).** Each license is judged by what it obliges cadApp (`MIT OR Apache-2.0`) to do.
+
+| | Score | Why |
+|---|---|---|
+| **iced** | **5.0** | MIT. Keep the notices. |
+| **GPUI** | **5.0** | Apache-2.0 (`gpui-pre*` 0.3.16 and `gpui-component`, `gpui-base`, `gpui-kit-assets` 0.13.0, verified with `cargo info`). Keep the notices. The Lucide icons are ISC. Its transitive tree passes our `deny.toml` (task 1.19). It brings in two MPL-2.0 crates (`option-ext` is linked; `cbindgen` is build-only) and one 0BSD crate, and none of them constrains our license. |
+| **Slint** | **2.5** | `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0`. To stay MIT/Apache we'd take the royalty-free option. That carries an attribution duty (the AboutSlint widget or a "Made with Slint" badge) and a "no exposing Slint's APIs" clause, and it **isn't OSI**, so OSI-only distributors (Debian, for example) would fall back to GPLv3 for the binary. |
+
+### Weighted table
+Points = score / 5 × weight. Measured scores are rounded to two decimals here. The totals are summed from unrounded values, which is why iced's points add up to 68.26 but its total is 68.25.
+
+| Criterion | Weight | iced score → points | Slint score → points | GPUI score → points | Source |
+|---|---|---|---|---|---|
+| Look plus tool access | 25 | 4.0 → **20.00** | 3.5 → **17.50** | 3.0 → **15.00** | 1.13, blind |
+| Viewport embedding | 20 | 4.5 → **18.00** | 3.5 → **14.00** | 4.0 → **16.00** | here |
+| Text | 10 | 2.5 → **5.00** | 3.5 → **7.00** | 5.0 → **10.00** | 1.13 |
+| Accessibility | 10 | 0.5 → **1.00** | 3.0 → **6.00** | 3.5 → **7.00** | 1.13 |
+| Docs and maturity | 10 | 2.5 → **5.00** | 3.5 → **7.00** | 2.0 → **4.00** | here |
+| Cold start | 8 | 4.19 → **6.70** | 4.09 → **6.55** | 4.38 → **7.01** | 1.12 |
+| Size | 5 | 4.06 → **4.06** | 3.18 → **3.18** | 2.83 → **2.83** | 1.12 |
+| Idle CPU | 5 | 5.0 → **5.00** | 5.0 → **5.00** | 5.0 → **5.00** | 1.12 |
+| wgpu alignment | 5 | 1.5 → **1.50** | 2.0 → **2.00** | 4.0 → **4.00** | here |
+| License | 2 | 5.0 → **2.00** | 2.5 → **1.00** | 5.0 → **2.00** | here |
+| **Total** | **100** | **68.25** | **69.23** | **72.84** | |
+
+The arithmetic for each total:
+- **iced:** 20 + 18 + 5 + 1 + 5 + 6.70 + 4.06 + 5 + 1.5 + 2 = **68.25**
+- **Slint:** 17.5 + 14 + 7 + 6 + 7 + 6.55 + 3.18 + 5 + 2 + 1 = **69.23**
+- **GPUI:** 15 + 16 + 10 + 7 + 4 + 7.01 + 2.83 + 5 + 4 + 2 = **72.84**
+
+**Ranking: GPUI 72.84 > Slint 69.23 > iced 68.25.** GPUI leads Slint by 3.61 points and iced by 4.59.
+
+### Hard gates
+Every candidate passes every gate, so none is eliminated.
+
+| Gate | iced | Slint | GPUI |
+|---|---|---|---|
+| Viewport ≥ 60 fps at 1440×900 | PASS (60.0) | PASS (60.0) | PASS (60.0; 471k triangles also at 60, from 1.3) |
+| Cold start < 1 s | PASS (163 ms) | PASS (181 ms) | PASS (124 ms) |
+| Both themes achievable, following the system | PASS | PASS (the system-state readback is a hack, per `slint.md`) | PASS |
+| No unresolvable wgpu conflict with the kernel mesh path | PASS (27; the mesh path is CPU data) | PASS (30) | PASS (31 on macOS; Linux and Windows would need 30 aligned later) |
+
+### Sensitivity check
+Each case moves the look or accessibility weight by ±5 and leaves the other weights unchanged, so the total weight becomes 95 or 105. A common scale factor doesn't change the ranking. The normalized totals (rescaled to 100) are in brackets.
+
+| Case | iced | Slint | GPUI | Winner | GPUI margin |
+|---|---|---|---|---|---|
+| Base | 68.25 | 69.23 | **72.84** | GPUI | +3.61 |
+| Look 30 | 72.25 [68.81] | 72.73 [69.27] | **75.84** [72.23] | GPUI | +3.11 |
+| Look 20 | 64.25 [67.64] | 65.73 [69.19] | **69.84** [73.51] | GPUI | +4.11 |
+| Accessibility 15 | 68.75 [65.48] | 72.23 [68.79] | **76.34** [72.70] | GPUI | +4.11 |
+| Accessibility 5 | 67.75 [71.32] | 66.23 [69.72] | **69.34** [72.99] | GPUI | +1.59 (over iced) |
+| Look 30 and accessibility 5 (the worst case for GPUI) | 71.75 | 69.73 | **72.34** | GPUI | +0.59 (over iced) |
+
+**The winner doesn't change** in any single ±5 shift, or even with both adverse shifts at once. In the worst combined case GPUI's lead over iced shrinks to 0.59 points.
+
+**Robustness to my own scores.** I scored four criteria myself: viewport, docs, wgpu, and license. Changing any one of GPUI's scores by one full point in the adverse direction doesn't flip the result. For example, viewport 4.0 → 3.5 costs 2 points, docs 2.0 → 1.0 costs 2, and wgpu 4.0 → 3.0 costs 1, and GPUI still leads Slint at 70.84 or better. It takes **two** adverse changes at once (for example, viewport 3.5 **and** docs 1.0 → 68.84) to put Slint ahead. Even then, Slint stays behind on two things that weigh heavily for this project: wgpu (pinned behind an unstable feature) and license (attribution, not OSI).
+
+### Reading the result
+- **The look gap is cheap to close, but the text and accessibility gaps aren't.** The look scores are close (3.0–4.0), and the ui-designer found every look gap to be a styling choice made inside the time-box, not a framework limit (`design-scoring.md` §5). Text and accessibility are framework properties. GPUI has native CoreText text (5.0) and a real AccessKit → `NSAccessibility` tree (3.5). iced has no accessibility at all, which blocks an accessible 1.0.
+- **Speed is a core promise, and GPUI wins on it.** It has the fastest cold start, a viewport with no blit and no UI redraw coupling, and no wgpu pin. Its main costs are churn and size: about 21.75 MB, which with OCCT's +22.3 MB (ADR 0003) uses about 44 MB of the ~50 MB budget uncompressed. Both risks are mitigated and tracked in ADR 0002.
+- **Decision: GPUI** (`gpui-pre` 0.3.16 + `gpui-component` 0.13.0), with `cad-render` on **wgpu 31**. See [ADR 0002](../decisions/0002-ui-framework.md).
