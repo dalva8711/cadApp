@@ -6,7 +6,7 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ## 2026-12-14: Phase 1 complete: summary (Technical spikes and key decisions)
 
-**Status:** Done, except the CI-green box, which the main session will tick once `main` is confirmed green. See [phase-plans/phase-1.md](phase-plans/phase-1.md).
+**Status:** ✅ Done. Every exit-check item is met, including CI green on `main` at `04a7936` (run 49359100555, both the `check` and `licenses` jobs). See [phase-plans/phase-1.md](phase-plans/phase-1.md).
 
 **Decisions** (all Accepted 2026-12-14 after the 1.20 ADR review, [adr-review.md](specs/adr-review.md), APPROVE):
 - **UI: GPUI** with gpui-component, viewport through `NativeView` + `CAMetalLayer`, wgpu 31. [ADR 0002](decisions/0002-ui-framework.md)
