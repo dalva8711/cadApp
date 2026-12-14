@@ -22,7 +22,7 @@ Make the four expensive-to-reverse decisions with measured evidence, then prove 
 - [x] **ADR 0002 (UI framework)**, **0003 (geometry kernel)**, **0004 (sketch solver)**, and **0005 (project file format)** are written, set to `Accepted`, and merged to `main`. Each one cites its evidence doc and states the license obligations of every dependency it adds.
 - [x] **ADR 0006 (project license)** is accepted, and `Cargo.toml` `license` matches it.
 - [x] **Hello cube:** `cargo run -p cad-app --release` opens a window in the chosen UI that has a toolbar and an embedded wgpu viewport. The viewport shows a box built by the chosen kernel, tessellated through `cad-kernel`, and drawn by `cad-render`. It runs at ≥ 60 fps at 1440×900 and supports light and dark themes.
-- [ ] CI is green on `main` with the real kernel and UI dependencies. fmt, clippy `-D warnings`, and tests all pass.
+- [x] CI is green on `main` with the real kernel and UI dependencies. fmt, clippy `-D warnings`, and tests all pass. (Run 49359100555 on `04a7936`: `check` and `licenses` both succeeded.)
 - [x] `docs/perf-log.md` exists with a baseline covering cold start, binary size, idle CPU, and clean and CI build times.
 
 ## Approach
@@ -282,7 +282,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.27 Phase review** (owner: code-reviewer)
   - Review the whole phase diff in `crates/` and CI, and check the exit check.
   - Acceptance: approved.
-- [ ] **1.28 Phase summary** (owner: docs-keeper)
+- [x] **1.28 Phase summary** (owner: docs-keeper)
   - Write the phase summary in `PROGRESS.md`, mark Phase 1 done in `PLAN.md`, set this plan's status to Done, and add the new ADRs and specs plus `perf-log.md` and `spikes/` to the `docs/README.md` index.
   - Acceptance: every exit-check box above is ticked with links to its evidence.
 

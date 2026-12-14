@@ -43,3 +43,5 @@ Measured in task 1.25 (`check` job run time, excluding time queued for a macOS r
 - **Cached** (OCCT tree and target dir restored; runs 49350933627 and 49351896594): 2 min 9 s and 2 min 32 s. Those runs took 12 min 14 s and 7 min 37 s end to end, most of it waiting for a macOS arm64 runner.
 
 If a macOS job is cancelled because it was "not acquired by Runner", that is runner capacity, not a red build: `gh run rerun <run-id> --failed`.
+
+**GPU in CI:** GitHub's macOS runners expose a Metal adapter ("Apple Paravirtual device"), so `cad-render`'s offscreen GPU tests actually run in CI instead of skipping. Confirmed in run 49359100555.
