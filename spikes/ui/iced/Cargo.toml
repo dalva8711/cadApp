@@ -1,0 +1,21 @@
+[package]
+name = "iced-mock"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+iced = { version = "0.14", default-features = false, features = ["wgpu", "crisp", "web-colors", "smol", "svg", "advanced", "selector"] }
+raw-window-handle = "0.6"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSApplication", "NSWindow", "NSView", "NSResponder", "NSGraphicsContext", "NSRunningApplication"] }
+bytemuck = { version = "1", features = ["derive"] }
+glam = "0.30"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

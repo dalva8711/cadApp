@@ -212,7 +212,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: `kernel-benchmark.md` has the raw tables, the weighted scores, and the gate results. ADR 0003 states the decision, the dependency licenses and their obligations, and what would make us revisit it. code-reviewer has checked the harness math.
 
 ### Track A: UI bake-off
-- [ ] **1.11a iced viewport and mock screen** (owner: graphics-engineer for the viewport, ui-designer for the screen; time-box: 4 h)
+- [x] **1.11a iced viewport and mock screen** (owner: graphics-engineer for the viewport, ui-designer for the screen; time-box: 4 h)
   - Use the `shader` widget for the cube.
   - Acceptance: the mock screen spec is met, and light and dark screenshots are captured.
 - [ ] **1.11b Slint viewport and mock screen** (owners and time-box as 1.11a)
