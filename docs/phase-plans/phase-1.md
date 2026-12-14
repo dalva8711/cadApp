@@ -226,7 +226,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [ ] **1.12 UI measurements** (owner: performance-auditor)
   - Measure cold start, binary size, idle CPU, and fps for every surviving candidate using the protocol above.
   - Acceptance: a numbers table in `ui-spike-results.md`, with scripts saved in `spikes/ui/measure/`.
-- [ ] **1.13 Blind design scoring** (owner: ui-designer)
+- [x] **1.13 Blind design scoring** (owner: ui-designer)
   - Score the look and tool access, text rendering, and accessibility (with a VoiceOver check) for each candidate.
   - Acceptance: scores with a short rationale per criterion and annotated screenshots.
 - [ ] **1.14 UI scoring and ADR 0002** (owner: rust-architect)
