@@ -218,10 +218,10 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.11b Slint viewport and mock screen** (owners and time-box as 1.11a)
   - Use `unstable-wgpu-30` with an underlay or `Image::try_from(wgpu::Texture)`.
   - Acceptance: as 1.11a.
-- [ ] **1.11c GPUI and gpui-component mock screen** (owners and time-box as 1.11a)
+- [x] **1.11c GPUI and gpui-component mock screen** (owners and time-box as 1.11a)
   - Only if task 1.3 passed. If it failed, record GPUI as eliminated.
   - Acceptance: as 1.11a.
-- [ ] **1.11d egui fallback** (owners as 1.11a; time-box: 3 h)
+- [x] **1.11d egui fallback** (skipped 2026-12-14: no candidate failed a hard gate, so the condition wasn't met) (owners as 1.11a; time-box: 3 h)
   - **Conditional:** only if two or more candidates fail a gate.
 - [ ] **1.12 UI measurements** (owner: performance-auditor)
   - Measure cold start, binary size, idle CPU, and fps for every surviving candidate using the protocol above.

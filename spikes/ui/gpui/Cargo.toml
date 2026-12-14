@@ -1,0 +1,30 @@
+[package]
+name = "spike-ui-gpui"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone project: not part of the main workspace.
+[workspace]
+
+[dependencies]
+# gpui-component 0.13.0 depends on `gpui-pre` =0.3.16 (a newer Zed snapshot), NOT `gpui` 0.3.0.
+# The two are distinct crates whose types don't unify, so we use the gpui-pre stack.
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["font-kit"] }
+# runtime_shaders: the default build needs Xcode's separately downloaded Metal Toolchain.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders"] }
+gpui-component = { version = "=0.13.0" }
+wgpu = "31"
+glam = "0.30"
+bytemuck = { version = "1", features = ["derive"] }
+objc2 = "0.6"
+objc2-core-foundation = "=0.3.2"
+libc = "0.2"
+raw-window-handle = "0.6"
+gpui-kit-assets = "=0.13.0"
+gpui-base = "=0.13.0"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
