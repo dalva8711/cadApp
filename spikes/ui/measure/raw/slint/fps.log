@@ -1,0 +1,31 @@
+FIRST_PRESENT_MS=183.8
+STATS fps=56.5 frame_p50=16.67ms frame_p95=17.20ms wgpu_cpu_p50=0.345ms wgpu_cpu_p95=0.662ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.58ms frame_p95=17.44ms wgpu_cpu_p50=0.584ms wgpu_cpu_p95=0.672ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.66ms frame_p95=17.20ms wgpu_cpu_p50=0.575ms wgpu_cpu_p95=0.674ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.64ms frame_p95=17.12ms wgpu_cpu_p50=0.607ms wgpu_cpu_p95=0.680ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.68ms frame_p95=17.20ms wgpu_cpu_p50=0.551ms wgpu_cpu_p95=0.662ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.69ms frame_p95=17.21ms wgpu_cpu_p50=0.562ms wgpu_cpu_p95=0.680ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.61ms frame_p95=17.43ms wgpu_cpu_p50=0.573ms wgpu_cpu_p95=0.671ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.67ms frame_p95=17.24ms wgpu_cpu_p50=0.574ms wgpu_cpu_p95=0.661ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.66ms frame_p95=17.15ms wgpu_cpu_p50=0.589ms wgpu_cpu_p95=0.659ms viewport=1816x1696 wgpu_errors=0
+STATS fps=60.0 frame_p50=16.62ms frame_p95=17.38ms wgpu_cpu_p50=0.555ms wgpu_cpu_p95=0.666ms viewport=1816x1696 wgpu_errors=0
+SUMMARY frames=1314 steady_mean_fps=60.0 steady_p50=16.65ms steady_p95=17.24ms wgpu_errors=0
+STATS fps=60.0 frame_p50=16.65ms frame_p95=17.27ms wgpu_cpu_p50=0.578ms wgpu_cpu_p95=0.683ms viewport=1816x1696 wgpu_errors=0
+       22.09 real         4.95 user         2.23 sys
+           115965952  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               10255  page reclaims
+                 250  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  12  voluntary context switches
+               68645  involuntary context switches
+         10822435978  instructions retired
+         10643097371  cycles elapsed
+           343360592  peak memory footprint

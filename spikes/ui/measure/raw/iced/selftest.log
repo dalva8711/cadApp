@@ -1,0 +1,5 @@
+FIRST_PRESENT_MS=130.4
+fps=58.1 frame_ms p50=16.66 p95=17.17 (n=117)
+fps=60.0 frame_ms p50=16.66 p95=17.00 (n=120)
+SELFTEST PASS (orbit dyaw=1.92rad; cmd+K palette; key e->Extrude; key l->Line; key f->Fillet; key m->Measure; key v->Select; scrub Width 40.00->46.00; toolbar click->Revolve)
+SUMMARY frames=354 mean_fps=59.1 frame_ms p50=16.66 p95=17.01 uptime_ms=6078

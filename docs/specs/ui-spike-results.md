@@ -56,3 +56,55 @@ Use **(b) `NativeView` + `CAMetalLayer`**: zero copies, full quality, about 50 l
 
 ### Drag verification (closed in 1.11c)
 The open item above (`drag_events=0`, because CGEvent injection to the HID tap needs the Accessibility permission) is **closed: drags over the native viewport work.** The 1.11c spike (`spikes/ui/gpui`, `SELFTEST=1`) creates real `NSEvent`s in-process (`mouseEventWithType:…` with `LeftMouseDown` → 15× `LeftMouseDragged` → `LeftMouseUp`) and delivers them through `-[NSApplication sendEvent:]`, the same path the run loop uses for hardware events, so AppKit hit-testing runs against the `NSView` that hosts the `CAMetalLayer`. Result: the drag reached the GPUI `.occlude()` overlay with `drag_events 0→15`, and the cube orbited (yaw 0→1.20 rad, pitch 0→0.36 rad). **The native `NSView` did not swallow the events.** A control drag over the sidebar left yaw unchanged, so there was no leak. This was verified on gpui-pre 0.3.16 (the snapshot that gpui-component 0.13.0 requires), whose `NativeView` documents the same occlusion-based routing as gpui 0.3.0. Details are in `docs/specs/ui-spike/gpui.md`.
+
+## 1.12 Measurements (quiet machine)
+
+Owner: performance-auditor. These numbers replace the contended figures in the per-candidate specs, which were taken at load averages of 23–63.
+- **Script:** `spikes/ui/measure/measure.sh`. Raw numbers and logs: `spikes/ui/measure/results.md` and `spikes/ui/measure/raw/`.
+- **Setup:** Apple M4, macOS 27.2.1, 60 Hz display at 2×, rustc 1.100.1. Release builds with thin LTO, cgu=1, and strip, the same profile as the workspace.
+- **Method:** candidates were run one at a time, with a wait for a 1-minute load below 4 before each block. The load is listed per measurement as start → end.
+- **When:** iced on 2026-12-13 at 21:41–21:44; Slint and GPUI on 2026-12-14 at 08:12–08:19. The gap is because the display slept and the screen locked, which stops rendering. The script now refuses to measure in that state.
+
+### Comparison
+| Metric | iced 0.14 | Slint 1.19.1 (Skia) | GPUI (gpui-pre 0.3.16) |
+|---|---|---|---|
+| Cold start, ext median / p90 (10 runs after 1 warm-up) | **162.7 / 169.3 ms** (load 3.73→2.99) | **181.4 / 187.2 ms** (load 2.33→2.79) | **123.6 / 141.6 ms** (load 2.60→2.21) |
+| Cold start, app `FIRST_PRESENT_MS` median | 155.9 ms (from `main()`) | 181.2 ms (from exec) | 123.3 ms (from exec) |
+| Stripped binary | 9,442,976 B = **9.44 MB** | 18,157,456 B = **18.16 MB** | 21,746,112 B = **21.75 MB** |
+| Idle CPU, `PAUSE=1`, mean over 30 s | **0.00 %** (load 2.99→2.28) | **0.00 %** (load 2.79→2.43) | **0.11 %** (load 2.71→2.39) |
+| fps at 1440×900, spinning, about 20 s: mean / p50 / p95 | **60.0** / 16.66 / 16.97 ms (load 2.28→2.17) | **60.0** / 16.65 / 17.26 ms (load 2.43→2.69) | **60.0** / 16.67 / 16.92 ms (load 2.39→1.96) |
+| Peak RSS (`/usr/bin/time -l`, spin run) | 97.9 MiB (load 2.17) | 110.6 MiB (load 2.69) | 96.6 MiB (load 1.96) |
+| `SELFTEST=1` | PASS (load 2.16) | PASS (load 2.69) | PASS (load 1.96) |
+| Clean release build | 42.0 s (start load 3.82) | 54.0 s (start load 3.70; prebuilt Skia) | 104.0 s (start load 3.60) |
+
+How to read the cold-start rows:
+- "ext" is the wall time from spawn until the `FIRST_PRESENT_MS` line appears on stdout. It is the same clock for every candidate and includes exec.
+- iced's own stamp starts at `main()`, so its app figure omits dyld time. The ext figure is the one used for scoring.
+- fps is vsync-capped at 60 Hz for all three, so the fps row doesn't separate them.
+
+### Scores on the measured criteria (0–5, then weighted)
+Each number maps linearly to a 0–5 score, clamped to [0, 5]:
+- **Cold start:** score = 5 × (1 − t_ext / 1000 ms). At the 1 s gate the score is 0.
+- **Size:** score = 5 × (1 − MB / 50). 50 MB is the whole-app download budget.
+- **Idle CPU:** score = 5.5 − %CPU. Anything at or below 0.5 % counts as 5, because that is the `ps` noise floor for true on-demand redraw.
+- **Weighted points** = score / 5 × weight.
+
+| Criterion (weight) | iced | Slint | GPUI |
+|---|---|---|---|
+| Cold start (8) | 162.7 ms → 4.19 → **6.70** | 181.4 ms → 4.09 → **6.55** | 123.6 ms → 4.38 → **7.01** |
+| Size (5) | 9.44 MB → 4.06 → **4.06** | 18.16 MB → 3.18 → **3.18** | 21.75 MB → 2.83 → **2.83** |
+| Idle CPU (5) | 0.00 % → 5.0 → **5.00** | 0.00 % → 5.0 → **5.00** | 0.11 % → 5.0 → **5.00** |
+| **Subtotal (out of 18)** | **15.76** | **14.73** | **14.84** |
+
+### Hard gates
+| Gate | iced | Slint | GPUI |
+|---|---|---|---|
+| ≥ 60 fps at 1440×900 (vsync cap; ≥ 59.5 mean counts as at the cap) | PASS (60.0) | PASS (60.0) | PASS (60.0) |
+| Cold start < 1 s (ext median) | PASS (163 ms) | PASS (181 ms) | PASS (124 ms) |
+
+### Notes for ADR 0002
+- On a quiet machine every candidate is 5–8× under the 1 s cold-start gate and idles at 0 %. The measured criteria separate the candidates by only about 1 point out of 18, so the qualitative criteria decide.
+- GPUI starts fastest even though it compiles its Metal shaders at runtime (`runtime_shaders`).
+- iced is smallest by 9–12 MB.
+- **iced redraw caveat:** iced redraws the full window on every message. The spike's `RUN_SECS` 120 ms timer alone drove paused CPU to 2.74 %. In the real app, periodic subscriptions must be avoided or kept off the view path.
+- Not measured here: fps headroom beyond 60 Hz, which the display caps. The 500k-triangle viewport target is covered for GPUI in 1.3.

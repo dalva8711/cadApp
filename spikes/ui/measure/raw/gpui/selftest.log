@@ -1,0 +1,16 @@
+viewport: adapter="Apple M4" triangles=12 wgpu=31 (NativeView + CAMetalLayer)
+FIRST_PRESENT_MS=143.3
+selftest: window #38379 key=true content_h=901
+[  2.0s] fps= 59.0 frame_ms p50=16.68 p95=16.94 frames=118 paused=false
+A11Y nodes=52 buttons=21 labeled_buttons=21 text_fields=4 radio_buttons=3 tree_rows=10 toolbars=1
+A11Y labeled buttons: ["Select", "Sketch", "Extrude", "Revolve", "Fillet", "Chamfer", "Shell", "Hole", "Measure", "Command palette", "Match system", "Light", "Dark", "Decrement", "Increment", "Decrement", "Increment", "Decrement", "Increment", "Decrement", "Increment"]
+A11Y text fields: ["label=\"\" value=\"40.00\" parent_title=\"Width\" parent_label=\"\"", "label=\"\" value=\"30.00\" parent_title=\"Depth\" parent_label=\"\"", "label=\"\" value=\"20.00\" parent_title=\"Height\" parent_label=\"\"", "label=\"\" value=\"3.00\" parent_title=\"Fillet radius\" parent_label=\"\""]
+selftest: drag via NSApp.sendEvent: yaw 0.000->1.200 pitch 0.000->0.360 drag_events 0->15
+selftest: sidebar drag did not orbit (yaw unchanged)
+selftest: cmd-k via NSApp.sendEvent: dialog_open=true palette_opens=1
+[  4.0s] fps= 59.0 frame_ms p50=16.67 p95=17.02 frames=118 paused=false
+selftest: escape closed palette = true
+selftest: all 9 tool shortcuts switched the active tool
+selftest: scrub 'Width' 40.00 -> 50.00 (field shows "50.00")
+selftest: viewport frames=249 fps_mean=59.8 frame_ms p50=16.67 p95=22.30 p99=28.99 max=56.65 drag_events=15
+SELFTEST PASS

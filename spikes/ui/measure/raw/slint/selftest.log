@@ -1,0 +1,8 @@
+FIRST_PRESENT_MS=177.7
+  ok orbit: yaw 0.650 -> -0.950, pitch 0.420 -> 0.900
+  ok sidebar drag does not leak into the viewport
+  ok Cmd+K opened the palette
+  ok Escape closed the palette
+  ok 10 tool shortcuts switched the active tool
+  ok scrub: Width 40.00 mm -> 50.00 mm
+SELFTEST PASS

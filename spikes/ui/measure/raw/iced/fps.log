@@ -1,0 +1,30 @@
+FIRST_PRESENT_MS=148.2
+fps=59.9 frame_ms p50=16.67 p95=17.11 (n=120)
+fps=60.0 frame_ms p50=16.65 p95=17.04 (n=120)
+fps=60.0 frame_ms p50=16.66 p95=16.96 (n=121)
+fps=60.0 frame_ms p50=16.67 p95=17.03 (n=121)
+fps=60.0 frame_ms p50=16.66 p95=16.93 (n=120)
+fps=60.0 frame_ms p50=16.67 p95=16.95 (n=120)
+fps=60.0 frame_ms p50=16.66 p95=17.01 (n=121)
+fps=60.0 frame_ms p50=16.65 p95=16.98 (n=120)
+fps=60.0 frame_ms p50=16.66 p95=16.97 (n=121)
+fps=60.0 frame_ms p50=16.66 p95=16.89 (n=120)
+SUMMARY frames=1314 mean_fps=60.0 frame_ms p50=16.66 p95=17.00 uptime_ms=22035
+       22.09 real         2.67 user         1.84 sys
+           102612992  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                9275  page reclaims
+                  40  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   5  voluntary context switches
+               70518  involuntary context switches
+          6554893348  instructions retired
+          6221297742  cycles elapsed
+           318506040  peak memory footprint

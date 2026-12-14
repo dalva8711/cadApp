@@ -1,0 +1,346 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling bitflags v2.13.2
+   Compiling libc v0.2.191
+   Compiling libm v0.2.16
+   Compiling autocfg v1.5.2
+   Compiling cfg-if v1.0.5
+   Compiling log v0.4.35
+   Compiling pin-project-lite v0.2.19
+   Compiling parking v2.2.1
+   Compiling futures-core v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling thiserror v2.0.21
+   Compiling cfg_aliases v0.2.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling smallvec v1.16.6
+   Compiling objc2-encode v4.1.0
+   Compiling fastrand v2.5.0
+   Compiling num-traits v0.2.19
+   Compiling event-listener v5.4.2
+   Compiling futures-lite v2.7.0
+   Compiling rustix v1.1.6
+   Compiling slab v0.4.12
+   Compiling event-listener-strategy v0.5.4
+   Compiling once_cell v1.21.4
+   Compiling core-foundation-sys v0.8.7
+   Compiling async-io v2.6.0
+   Compiling zerocopy v0.8.66
+   Compiling concurrent-queue v2.5.0
+   Compiling smol_str v0.2.2
+   Compiling arrayvec v0.7.9
+   Compiling atomic-waker v1.1.2
+   Compiling async-task v4.8.0
+   Compiling raw-window-handle v0.6.2
+   Compiling version_check v0.9.5
+   Compiling piper v0.2.5
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling errno v0.3.15
+   Compiling async-channel v2.5.0
+   Compiling rustc-hash v1.1.0
+   Compiling foreign-types-shared v0.3.1
+   Compiling async-lock v3.5.0
+   Compiling core_maths v0.1.1
+   Compiling slotmap v1.1.1
+   Compiling signal-hook-registry v1.4.9
+   Compiling blocking v1.7.0
+   Compiling ttf-parser v0.25.1
+   Compiling rustc-hash v2.1.4
+   Compiling objc2 v0.6.5
+   Compiling futures-sink v0.3.34
+   Compiling web-time v1.1.0
+   Compiling lilt v0.8.2
+   Compiling futures-channel v0.3.34
+   Compiling memmap2 v0.9.12
+   Compiling glam v0.25.0
+   Compiling simd-adler32 v0.3.10
+   Compiling memchr v2.8.4
+   Compiling bytes v1.12.2
+   Compiling parking_lot_core v0.9.12
+   Compiling paste v1.0.15
+   Compiling tinyvec v1.13.3
+   Compiling unicode-script v0.5.9
+   Compiling futures-task v0.3.34
+   Compiling async-fs v2.3.0
+   Compiling core-foundation v0.10.1
+   Compiling malloc_buf v0.0.6
+   Compiling async-executor v1.14.1
+   Compiling naga v27.0.3
+   Compiling equivalent v1.0.3
+   Compiling unicode-bidi v0.3.18
+   Compiling unicode-width v0.2.3
+   Compiling scopeguard v1.2.0
+   Compiling bitflags v1.3.2
+   Compiling objc-sys v0.3.5
+   Compiling adler2 v2.0.1
+   Compiling bit-vec v0.8.0
+   Compiling hashbrown v0.17.2
+   Compiling polling v3.12.0
+   Compiling crc32fast v1.5.6
+   Compiling foldhash v0.2.0
+   Compiling fontdb v0.23.0
+   Compiling hashbrown v0.16.1
+   Compiling indexmap v2.15.0
+   Compiling async-signal v0.2.15
+   Compiling zerocopy-derive v0.8.66
+   Compiling async-process v2.6.0
+   Compiling async-net v2.0.0
+   Compiling bit-set v0.8.0
+   Compiling lock_api v0.4.14
+   Compiling codespan-reporting v0.12.0
+   Compiling smol v2.0.2
+   Compiling core-graphics-types v0.2.0
+   Compiling objc v0.2.7
+   Compiling wgpu-hal v27.0.4
+   Compiling zeno v0.3.3
+   Compiling yazi v0.2.2
+   Compiling block v0.1.6
+   Compiling hexf-parse v0.2.1
+   Compiling parking_lot v0.12.5
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling foreign-types-macros v0.2.4
+   Compiling futures-macro v0.3.34
+   Compiling objc2-core-foundation v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling unicode-linebreak v0.1.5
+   Compiling float-cmp v0.9.0
+   Compiling rangemap v1.9.0
+   Compiling foreign-types v0.5.0
+   Compiling unicode-segmentation v1.14.0
+   Compiling futures-util v0.3.34
+   Compiling metal v0.32.0
+   Compiling bytemuck v1.25.2
+   Compiling sys-locale v0.3.2
+   Compiling profiling v1.0.18
+   Compiling linebender_resource_handle v0.1.1
+   Compiling self_cell v1.3.0
+   Compiling flate2 v1.1.11
+   Compiling strict-num v0.1.1
+   Compiling font-types v0.12.7
+   Compiling font-types v0.10.1
+   Compiling iced_core v0.14.0
+   Compiling wgpu-types v27.0.1
+   Compiling objc2 v0.5.3
+   Compiling wgpu-core v27.0.3
+   Compiling read-fonts v0.35.0
+   Compiling read-fonts v0.41.0
+   Compiling arrayref v0.3.9
+   Compiling litrs v1.1.0
+   Compiling tiny-skia-path v0.11.4
+   Compiling document-features v0.2.12
+   Compiling block2 v0.5.1
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling euclid v0.22.14
+   Compiling kurbo v0.11.3
+   Compiling wgpu v27.0.1
+   Compiling unicode-ccc v0.4.0
+   Compiling siphasher v1.0.5
+   Compiling unicode-bidi-mirroring v0.4.0
+   Compiling unicode-properties v0.1.5
+   Compiling svg_fmt v0.4.5
+   Compiling dispatch v0.2.0
+   Compiling rustybuzz v0.20.1
+   Compiling objc2-foundation v0.2.2
+   Compiling futures v0.3.34
+   Compiling iced_futures v0.14.0
+   Compiling svgtypes v0.15.3
+   Compiling png v0.17.16
+   Compiling block2 v0.6.2
+   Compiling simplecss v0.2.2
+   Compiling data-url v0.3.2
+   Compiling zune-core v0.4.12
+   Compiling static_assertions v1.1.0
+   Compiling weezl v0.1.12
+   Compiling base64 v0.22.1
+   Compiling quick-error v2.0.1
+   Compiling color_quant v1.1.0
+   Compiling half v2.7.1
+   Compiling roxmltree v0.20.0
+   Compiling xmlwriter v0.1.0
+   Compiling byteorder-lite v0.1.0
+   Compiling imagesize v0.13.0
+   Compiling unicode-vo v0.1.0
+   Compiling pico-args v0.5.0
+   Compiling image-webp v0.2.5
+   Compiling gif v0.13.3
+   Compiling usvg v0.45.1
+   Compiling zune-jpeg v0.4.21
+   Compiling tiny-skia v0.11.4
+   Compiling objc2-foundation v0.3.2
+   Compiling iced_debug v0.14.0
+   Compiling etagere v0.2.15
+   Compiling rgb v0.8.53
+   Compiling core-foundation v0.9.4
+   Compiling objc2-app-kit v0.2.2
+   Compiling lru v0.16.4
+   Compiling resvg v0.45.1
+   Compiling skrifa v0.37.0
+   Compiling skrifa v0.44.0
+   Compiling harfrust v0.3.2
+   Compiling core-graphics-types v0.1.3
+   Compiling guillotiere v0.6.2
+   Compiling iced_selector v0.14.0
+   Compiling tracing-attributes v0.1.32
+   Compiling winit v0.30.13
+   Compiling swash v0.2.10
+   Compiling tracing-core v0.1.37
+   Compiling tracing v0.1.44
+   Compiling iced_runtime v0.14.0
+   Compiling core-graphics v0.23.2
+   Compiling clipboard_macos v0.1.1
+   Compiling dpi v0.1.2
+   Compiling cursor-icon v1.2.0
+   Compiling window_clipboard v0.5.1
+   Compiling wgpu-core-deps-apple v27.0.0
+   Compiling objc2-core-graphics v0.3.2
+   Compiling objc2-core-video v0.3.2
+   Compiling cosmic-text v0.15.0
+   Compiling objc2-core-text v0.3.2
+   Compiling glam v0.30.10
+   Compiling iced_graphics v0.14.0
+   Compiling iced_program v0.14.0
+   Compiling iced_winit v0.14.1
+   Compiling objc2-core-image v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-core-data v0.3.2
+   Compiling objc2-cloud-kit v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling cryoglyph v0.1.0
+   Compiling iced_wgpu v0.14.0
+   Compiling iced_renderer v0.14.0
+   Compiling iced_widget v0.14.2
+   Compiling iced v0.14.0
+   Compiling iced-mock v0.1.0 (/Users/diegoalvarezdejesus/Documents/cadApp/spikes/ui/iced)
+warning: unreachable expression
+   --> src/main.rs:380:21
+    |
+380 |                     return fail(&format!("posting events failed: {e}"));
+    |                     ^^^^^^^--------------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+    |
+    = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable expression
+   --> src/main.rs:428:13
+    |
+428 |             return fail(&format!("timeout at step {} (passed: {:?})", t.step, t.done));
+    |             ^^^^^^^-------------------------------------------------------------------
+    |             |      |
+    |             |      any code following this expression is unreachable
+    |             unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:445:21
+    |
+445 |                     return fail("could not locate viewport / scrub label via selector");
+    |                     ^^^^^^^------------------------------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:455:21
+    |
+455 |                     return fail(&format!("orbit drag did not change yaw enough (dyaw={d:.3})"));
+    |                     ^^^^^^^--------------------------------------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:462:21
+    |
+462 |                     return fail("cmd+K did not open the palette");
+    |                     ^^^^^^^--------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:469:21
+    |
+469 |                     return fail("Escape did not close the palette");
+    |                     ^^^^^^^----------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:475:25
+    |
+475 |                         return fail(&format!("shortcut '{c}' -> {:?}, expected {want:?}", self.tool));
+    |                         ^^^^^^^----------------------------------------------------------------------
+    |                         |      |
+    |                         |      any code following this expression is unreachable
+    |                         unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:497:21
+    |
+497 |                     return fail(&format!("scrub did not change Width (delta={d:.2})"));
+    |                     ^^^^^^^-----------------------------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+
+warning: unreachable expression
+   --> src/main.rs:505:21
+    |
+505 |                     return fail(&format!("clicking the Revolve toolbar button gave {:?}", self.tool));
+    |                     ^^^^^^^--------------------------------------------------------------------------
+    |                     |      |
+    |                     |      any code following this expression is unreachable
+    |                     unreachable expression
+
+warning: type `Mode` is more private than the item `Message::Mode::0`
+   --> src/main.rs:140:10
+    |
+140 |     Mode(Mode),
+    |          ^^^^ field `Message::Mode::0` is reachable at visibility `pub`
+    |
+note: but type `Mode` is only usable at visibility `pub(crate)`
+   --> src/main.rs:67:1
+    |
+ 67 | enum Mode {
+    | ^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `ThemeChoice` is more private than the item `Message::ThemeChoice::0`
+   --> src/main.rs:141:17
+    |
+141 |     ThemeChoice(ThemeChoice),
+    |                 ^^^^^^^^^^^ field `Message::ThemeChoice::0` is reachable at visibility `pub`
+    |
+note: but type `ThemeChoice` is only usable at visibility `pub(crate)`
+   --> src/main.rs:74:1
+    |
+ 74 | enum ThemeChoice {
+    | ^^^^^^^^^^^^^^^^
+
+warning: function `sidebar` is never used
+  --> src/icons.rs:46:7
+   |
+46 | icon!(sidebar, r#"<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14"/>"#);
+   |       ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+   = note: this warning originates in the macro `icon` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: function `share` is never used
+  --> src/icons.rs:47:7
+   |
+47 | icon!(share, r#"<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M6 11H5v9h14v-9h-1"/>"#);
+   |       ^^^^^
+   |
+   = note: this warning originates in the macro `icon` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `iced-mock` (bin "iced-mock") generated 13 warnings
+    Finished `release` profile [optimized] target(s) in 41.94s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

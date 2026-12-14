@@ -223,7 +223,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: as 1.11a.
 - [x] **1.11d egui fallback** (skipped 2026-12-14: no candidate failed a hard gate, so the condition wasn't met) (owners as 1.11a; time-box: 3 h)
   - **Conditional:** only if two or more candidates fail a gate.
-- [ ] **1.12 UI measurements** (owner: performance-auditor)
+- [x] **1.12 UI measurements** (owner: performance-auditor)
   - Measure cold start, binary size, idle CPU, and fps for every surviving candidate using the protocol above.
   - Acceptance: a numbers table in `ui-spike-results.md`, with scripts saved in `spikes/ui/measure/`.
 - [x] **1.13 Blind design scoring** (owner: ui-designer)

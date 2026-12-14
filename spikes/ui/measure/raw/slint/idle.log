@@ -1,0 +1,17 @@
+FIRST_PRESENT_MS=174.8
+STATS fps=0.5 frame_p50=14.33ms frame_p95=14.33ms wgpu_cpu_p50=0.552ms wgpu_cpu_p95=0.552ms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.5 frame_p50=1882.76ms frame_p95=1882.76ms wgpu_cpu_p50=0.347ms wgpu_cpu_p95=0.347ms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
+STATS fps=0.0 frame_p50=NaNms frame_p95=NaNms wgpu_cpu_p50=NaNms wgpu_cpu_p95=NaNms viewport=1816x1696 wgpu_errors=0
