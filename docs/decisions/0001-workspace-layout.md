@@ -36,6 +36,9 @@ Shared settings (edition, lints, and versions) live in the root `Cargo.toml` thr
 | `wgpu` (31.x; `std`, `metal`, `wgsl`) | `cad-render` only | The renderer owns the device and surface. `cad-app` doesn't need it: it hands `cad-render` a layer handle | 0002 |
 | `gpui` (`gpui-pre =0.3.16`), `gpui_platform` (`gpui-pre-platform =0.3.16`, `runtime_shaders`), `gpui-component`, `gpui-base`, `gpui-kit-assets` (`=0.13.0`) | `cad-app` only | UI types never leave the shell; `cad-render` must contain no `gpui*` crate | 0002 |
 | `objc2`, `objc2-app-kit`, `objc2-quartz-core` | `cad-app` only (macOS target table) | The `NSView` + `CAMetalLayer` glue lives in the shell | 0002 |
+| `bytemuck` (1.x) | `cad-render` only | Safe casts of vertex and uniform data into GPU buffers | 0002 |
+| `objc2-core-foundation` (0.3) | `cad-app` only (macOS target table) | Core Foundation types for the `CAMetalLayer` glue | 0002 |
+| `libc` (0.2) | `cad-app` only | Low-level OS calls in the viewport glue and self-test | 0002 |
 | `thiserror` | any library crate | Typed errors (CLAUDE.md) | — |
 | `anyhow` | `cad-app` only | Library crates use typed errors | — |
 | `proptest` | dev-dependency of any crate | Property tests (ADR 0003, condition 2) | 0003 |
