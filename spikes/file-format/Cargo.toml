@@ -1,0 +1,23 @@
+[package]
+name = "spike-file-format"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Task 1.18: throwaway prototype of the .cad project file format (ADR 0005)"
+
+# Standalone project: not part of the main workspace.
+[workspace]
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+# float_roundtrip: f64 values parse back bit-exactly (default parsing can be off by 1 ULP).
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+# Only DEFLATE (flate2 on the pure-Rust zlib-rs backend). The default features
+# pull in AES, bzip2, zstd, lzma, xz, ppmd and zopfli, which we don't need.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+thiserror = "2.0.21"
+# Only for the RON-vs-JSON comparison in the benchmark.
+ron = "0.12.3"
+
+[profile.release]
+debug = false

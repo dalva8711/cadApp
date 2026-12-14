@@ -244,7 +244,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: weighted scores, a p95 drag time below 8 ms for the chosen solver, and an ADR that includes licenses and obligations. code-reviewer has checked the timing and DOF test code.
 
 ### Track D: file format
-- [ ] **1.18 File-format prototype and ADR 0005** (owner: rust-architect)
+- [x] **1.18 File-format prototype and ADR 0005** (owner: rust-architect)
   - Build a serde prototype in `spikes/file-format`: a zip round trip, a v1→v2 migration test, a check that unknown fields are preserved, and the load time for a synthetic document with 1,000 features.
   - Acceptance: ADR 0005 covers the container, encoding, versioning and migration policy, persistent-ID references, and diffability, and the prototype numbers are quoted in it.
 

@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "units": "mm",
+  "next_id": 21,
+  "parameters": [
+    { "id": "p1", "name": "plate_x", "expr": "60", "note": "split into plate_x / plate_y" },
+    { "id": "p20", "name": "plate_y", "expr": "40", "note": "split into plate_x / plate_y" },
+    { "id": "p2", "name": "thickness", "expr": "5" },
+    { "id": "p3", "name": "edge_r", "expr": "thickness / 2" },
+    { "id": "p4", "name": "half_h", "expr": "plate_y / 2" }
+  ],
+  "sketches": [
+    {
+      "id": "s5",
+      "name": "Base",
+      "plane": { "type": "origin", "plane": "xy" },
+      "entities": [
+        { "type": "point", "id": "e6", "x": 0.0, "y": 0.0 },
+        { "type": "point", "id": "e7", "x": 60.0, "y": 0.0 },
+        { "type": "line", "id": "e8", "start": "e6", "end": "e7" }
+      ],
+      "constraints": [
+        { "id": "c9", "type": "distance", "entities": ["e6", "e7"], "value": "plate_x" },
+        { "id": "c10", "type": "horizontal", "entities": ["e8"] },
+        { "id": "c13", "type": "distance", "entities": ["e6", "e7"], "value": "12.5" }
+      ]
+    }
+  ],
+  "features": [
+    {
+      "id": "f11",
+      "name": "Extrude",
+      "op": { "type": "extrude", "sketch": "s5", "profile": ["e8"], "distance": "thickness", "operation": "new" }
+    },
+    {
+      "id": "f12",
+      "name": "Fillet",
+      "op": {
+        "type": "fillet",
+        "edges": [
+          { "faces": [ { "feature": "f11", "role": "side", "source": "e8" }, { "feature": "f11", "role": "end_cap" } ] }
+        ],
+        "radius": "2"
+      }
+    }
+  ]
+}
