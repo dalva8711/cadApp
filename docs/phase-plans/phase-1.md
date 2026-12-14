@@ -196,7 +196,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: clean and cached build times (local and CI), the required toolchain, and the binary size delta are recorded in `kernel-benchmark.md`, along with which wrappers are viable.
 
 ### Track B: kernel bake-off
-- [ ] **1.5 Benchmark harness and spec** (owner: geometry-engineer; test-engineer reviews the checks)
+- [x] **1.5 Benchmark harness and spec** (owner: geometry-engineer; test-engineer reviews the checks)
   - Build `spikes/kernel-bench/common` (signed volume, watertightness check, JSON rows), and write the method and cases K1–K11 into `docs/specs/kernel-benchmark.md`.
   - Acceptance: the harness unit tests pass on a hand-built cube and tetrahedron (exact volume, watertight) and on a cube with a deleted triangle (not watertight).
 - [ ] **1.6 truck adapter: K1–K6** (owner: geometry-engineer; time-box: 4 h)

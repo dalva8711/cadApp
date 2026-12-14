@@ -1,0 +1,23 @@
+[package]
+name = "kernel-bench-common"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Kernel-agnostic measurement harness for the Phase 1 kernel bake-off (task 1.5). Throwaway spike code."
+
+[workspace]
+
+[lib]
+name = "kernel_bench_common"
+
+[[bin]]
+# Test-only probe used by tests/isolated.rs to exercise `run_case_isolated`.
+name = "isolation-probe"
+path = "src/bin/isolation_probe.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"
