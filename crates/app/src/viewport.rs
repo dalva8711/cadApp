@@ -1,0 +1,305 @@
+//! The 3D viewport element: a native `CAMetalLayer` view rendered by `cad-render` on its own
+//! thread, with a transparent GPUI input layer on top (ADR 0002, "Viewport integration").
+//!
+//! GPUI is asked for a frame only when the UI changes. Orbit drags go straight to the render
+//! thread and never call `cx.notify()`, and the spinning box never causes a GPUI frame.
+
+use crate::geometry::{self, BOX_MM};
+use crate::native::MetalLayerView;
+use crate::perf;
+use crate::ui::theme::{self, Tokens};
+use cad_render::{
+    CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
+};
+use gpui::{
+    App, Bounds, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    NativeView, ParentElement, Pixels, Point, Render, ScrollEvent, Styled, Window, canvas, div,
+    prelude::*, px,
+};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// Radians of orbit per pixel dragged.
+const ORBIT_RAD_PER_PX: f32 = 0.008;
+
+pub struct Viewport {
+    // Field order is the drop order. `render` must go first: its thread owns a wgpu surface that
+    // refers to the layer, and joining it is what makes releasing `native` below sound. `Drop`
+    // below also does this explicitly.
+    render: Option<ViewportHandle>,
+    view: Option<NativeView>,
+    native: Option<MetalLayerView>,
+    /// Why the viewport is unavailable, if it is.
+    status: Option<String>,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    last_resize: Rc<Cell<(u32, u32, u32)>>,
+    drag_from: Option<Point<Pixels>>,
+    drag_events: u32,
+    dark: bool,
+    scale: f32,
+}
+
+impl Viewport {
+    pub fn new(
+        dark: bool,
+        auto_rotate: bool,
+        process_start_ms: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let scale = window.scale_factor();
+        let mut this = Self {
+            render: None,
+            view: None,
+            native: None,
+            status: None,
+            bounds: Rc::new(Cell::new(Bounds::default())),
+            last_resize: Rc::new(Cell::new((0, 0, 0))),
+            drag_from: None,
+            drag_events: 0,
+            dark,
+            scale,
+        };
+        match Self::start(dark, auto_rotate, process_start_ms, window, cx) {
+            Ok((render, view, native)) => {
+                geometry::spawn_box_worker(render.sender());
+                this.render = Some(render);
+                this.view = Some(view);
+                this.native = Some(native);
+                this.apply_background(cx);
+            }
+            Err(why) => {
+                eprintln!("viewport unavailable: {why}");
+                this.status = Some(why);
+            }
+        }
+        this
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn start(
+        dark: bool,
+        auto_rotate: bool,
+        process_start_ms: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(ViewportHandle, NativeView, MetalLayerView), String> {
+        let native = MetalLayerView::new(f64::from(window.scale_factor()))
+            .ok_or("the viewport must be created on the main thread")?;
+        // SAFETY: `native.view_ptr()` is a live NSView that is not in any hierarchy yet; GPUI
+        // retains it, and `native` keeps its own reference too.
+        let view = unsafe { NativeView::new(native.view_ptr(), window, cx) }
+            .map_err(|e| format!("NativeView: {e}"))?;
+        let config = ViewportConfig {
+            theme: theme::viewport_theme(dark),
+            auto_rotate,
+            on_event: Some(Arc::new(move |event| match event {
+                RenderEvent::FirstPresent => {
+                    println!(
+                        "FIRST_PRESENT_MS={:.1}",
+                        perf::now_unix_ms() - process_start_ms
+                    );
+                }
+                RenderEvent::Stats(s) => eprintln!(
+                    "fps={:5.1} frame_ms p50={:.2} p95={:.2} max={:.2} frames={}",
+                    s.fps, s.p50_ms, s.p95_ms, s.max_ms, s.frames
+                ),
+                RenderEvent::Error(e) => eprintln!("render error: {e}"),
+            })),
+        };
+        // SAFETY: `native.layer_ptr()` is the live CAMetalLayer of `native`. The returned handle
+        // is stored in `Viewport::render`, which is dropped (thread joined, surface destroyed)
+        // before `Viewport::native` is released: by field order and by `Viewport::drop`.
+        let render = unsafe { ViewportHandle::spawn_on_metal_layer(native.layer_ptr(), config) }
+            .map_err(|e| e.to_string())?;
+        Ok((render, view, native))
+    }
+
+    fn apply_background(&self, cx: &mut App) {
+        if let Some(view) = &self.view {
+            view.set_background(theme::viewport_background(self.dark), cx);
+        }
+    }
+
+    pub fn set_dark(&mut self, dark: bool, cx: &mut App) {
+        self.dark = dark;
+        self.apply_background(cx);
+        if let Some(r) = &self.render {
+            r.send(Command::Theme(theme::viewport_theme(dark)));
+        }
+    }
+
+    pub fn is_dark(&self) -> bool {
+        self.dark
+    }
+
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds.get()
+    }
+
+    pub fn drag_events(&self) -> u32 {
+        self.drag_events
+    }
+
+    pub fn handle(&self) -> Option<&ViewportHandle> {
+        self.render.as_ref()
+    }
+
+    pub fn device_scale(&self) -> f32 {
+        self.scale
+    }
+
+    pub fn set_auto_rotate(&self, on: bool) {
+        if let Some(r) = &self.render {
+            r.send(Command::Camera(CameraCommand::AutoRotate(on)));
+        }
+    }
+
+    /// Stop the render thread and return the whole-run frame statistics.
+    pub fn finish(&mut self) -> FrameStats {
+        self.render
+            .take()
+            .map_or_else(FrameStats::default, ViewportHandle::shutdown)
+    }
+
+    fn send_camera(&self, command: CameraCommand) {
+        if let Some(r) = &self.render {
+            r.send(Command::Camera(command));
+        }
+    }
+
+    /// Report the element's device-pixel size to the render thread when it changes.
+    fn resize_reporter(
+        sender: Option<ViewportSender>,
+        bounds_cell: Rc<Cell<Bounds<Pixels>>>,
+        last: Rc<Cell<(u32, u32, u32)>>,
+    ) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static {
+        move |bounds, window, _cx| {
+            bounds_cell.set(bounds);
+            let scale = window.scale_factor();
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let (w, h) = (
+                (f32::from(bounds.size.width) * scale).round().max(0.0) as u32,
+                (f32::from(bounds.size.height) * scale).round().max(0.0) as u32,
+            );
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let key = (w, h, (scale * 100.0) as u32);
+            if last.get() != key {
+                last.set(key);
+                if let Some(s) = &sender {
+                    s.send(Command::Resize {
+                        width_px: w,
+                        height_px: h,
+                        scale,
+                    });
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Viewport {
+    fn drop(&mut self) {
+        // Order matters (ADR 0002 step 2): stop and join the render thread first, so the surface
+        // is gone before the NSView and CAMetalLayer it refers to are released.
+        drop(self.render.take());
+        drop(self.view.take());
+        drop(self.native.take());
+    }
+}
+
+impl Render for Viewport {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = Tokens::get(self.dark);
+        let reporter = Self::resize_reporter(
+            self.render.as_ref().map(ViewportHandle::sender),
+            self.bounds.clone(),
+            self.last_resize.clone(),
+        );
+        let (dx, dy, dz) = BOX_MM;
+        let mut root = div().relative().size_full();
+        if let Some(view) = &self.view {
+            root = root.child(view.clone());
+        }
+        if let Some(why) = &self.status {
+            root = root.child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(tokens.text_secondary)
+                    .child(format!("3D viewport unavailable: {why}")),
+            );
+        }
+        root
+            // Transparent input layer over the native view. `occlude` keeps the mouse in GPUI,
+            // so an orbit drag is handled here and never leaks into the side panel.
+            .child(
+                div()
+                    .id("viewport-input")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .occlude()
+                    .cursor_grab()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, e: &MouseDownEvent, _, _| {
+                            this.drag_from = Some(e.position);
+                        }),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseUpEvent, _, _| {
+                            this.drag_from = None;
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, _| {
+                        if e.pressed_button != Some(MouseButton::Left) {
+                            this.drag_from = None;
+                            return;
+                        }
+                        let Some(from) = this.drag_from else { return };
+                        let d = e.position - from;
+                        let (ddx, ddy) = (f32::from(d.x), f32::from(d.y));
+                        if e.modifiers.shift {
+                            let h = f32::from(this.bounds.get().size.height).max(1.0);
+                            this.send_camera(CameraCommand::Pan {
+                                dx: ddx / h,
+                                dy: -ddy / h,
+                            });
+                        } else {
+                            this.send_camera(CameraCommand::Orbit {
+                                dyaw: -ddx * ORBIT_RAD_PER_PX,
+                                dpitch: ddy * ORBIT_RAD_PER_PX,
+                            });
+                        }
+                        this.drag_from = Some(e.position);
+                        this.drag_events += 1;
+                    }))
+                    .on_scroll(cx.listener(|this, e: &ScrollEvent, _, _| {
+                        let delta = e.delta.pixel_delta(px(16.));
+                        this.send_camera(CameraCommand::Zoom((f32::from(delta.y) * 0.004).exp()));
+                    }))
+                    .child(canvas(reporter, |_, (), _, _| {}).size_full()),
+            )
+            .child(
+                // A GPUI overlay drawn above the native viewport (composition check).
+                div()
+                    .absolute()
+                    .top(px(12.))
+                    .left(px(12.))
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .text_size(px(11.))
+                    .bg(tokens.chip_background)
+                    .text_color(tokens.text_secondary)
+                    .child(format!("Perspective  ·  {dx:.0} × {dy:.0} × {dz:.0} mm")),
+            )
+    }
+}

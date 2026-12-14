@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 cad-doc.workspace = true
+cad-kernel.workspace = true
 cad-render.workspace = true
 cad-ai.workspace = true
 gpui.workspace = true
@@ -20,6 +21,8 @@ gpui-kit-assets.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-quartz-core.workspace = true
+objc2-core-foundation.workspace = true
+libc.workspace = true
 
 [lints]
 workspace = true

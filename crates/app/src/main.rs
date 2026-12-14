@@ -1,20 +1,62 @@
-//! cadApp desktop application entry point.
+//! cadApp desktop application entry point: the Phase 1 "hello cube".
 //!
-//! Phase 0 placeholder: the real window and UI shell arrive in Phases 1–2.
+//! A GPUI window with a toolbar stub and a side panel, whose viewport shows a box built by
+//! `cad-kernel` and drawn by `cad-render` on its own render thread.
+//!
+//! Environment contract (shared with the UI spikes):
+//! - `THEME=light|dark`: force the theme (otherwise follow the system; the toolbar overrides it)
+//! - `RUN_SECS=N`: quit after N seconds and print a frame-rate summary
+//! - `PAUSE=1`: start with the camera still (idle measurements)
+//! - `SELFTEST=1`: drive the app with synthetic `NSEvent`s and exit 0 on `SELFTEST PASS`
+//!
+//! It prints `FIRST_PRESENT_MS=<ms since process start>` once and frame-rate lines every 2 s.
 
-// The GPUI stack is wired in task 1.21 (ADR 0002); the window that uses it arrives in task 1.24.
-use gpui as _;
-use gpui_base as _;
-use gpui_component as _;
-use gpui_kit_assets as _;
-use gpui_platform as _;
+mod geometry;
+mod native;
+mod perf;
+mod selftest;
+mod ui;
+mod viewport;
+mod workspace;
+
+use gpui::{
+    App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, point, px, size,
+};
+use gpui_component::Root;
+use ui::widgets;
+use workspace::Workspace;
 
 fn main() {
-    println!(
-        "cadApp {} — crates: {}, {}, {}",
+    eprintln!(
+        "cadApp {} (crates: {}, {}, {}, {})",
         env!("CARGO_PKG_VERSION"),
         cad_doc::NAME,
+        cad_kernel::NAME,
         cad_render::NAME,
         cad_ai::NAME,
     );
+    let app = gpui_platform::application().with_assets(widgets::AppAssets);
+    app.run(|cx: &mut App| {
+        widgets::init(cx);
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Hello cube".into()),
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(18.), px(19.))),
+                }),
+                window_background: WindowBackgroundAppearance::Blurred,
+                ..Default::default()
+            },
+            |window, cx| {
+                let workspace = cx.new(|cx| Workspace::new(window, cx));
+                cx.new(|cx| Root::new(workspace, window, cx))
+            },
+        )
+        .detach();
+        cx.activate(true);
+    });
 }
