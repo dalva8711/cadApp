@@ -1,0 +1,15 @@
+[package]
+name = "cad-app"
+description = "cadApp desktop application."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cad-doc.workspace = true
+cad-render.workspace = true
+cad-ai.workspace = true
+
+[lints]
+workspace = true

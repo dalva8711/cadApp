@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+.DS_Store
+*.stl
+*.3mf
+!tests/**/*.stl
+!tests/**/*.3mf
+.env
+.claude/settings.local.json

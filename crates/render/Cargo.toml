@@ -1,0 +1,13 @@
+[package]
+name = "cad-render"
+description = "wgpu viewport rendering, camera, and picking."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cad-kernel.workspace = true
+
+[lints]
+workspace = true

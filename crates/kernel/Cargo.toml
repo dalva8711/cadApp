@@ -1,0 +1,12 @@
+[package]
+name = "cad-kernel"
+description = "Geometry kernel wrapper: solids, tessellation, mass properties."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
