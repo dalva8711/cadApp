@@ -1,0 +1,21 @@
+[package]
+name = "kernel-bench-occt"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Phase 1 kernel bake-off adapter (tasks 1.8-1.9): OCCT 8.0.2 through cadrum 0.9.3. Throwaway spike code."
+
+# Standalone project: not part of the main workspace.
+[workspace]
+
+[[bin]]
+name = "kbench-occt"
+path = "src/main.rs"
+
+[dependencies]
+kernel-bench-common = { path = "../common" }
+# Prebuilt static OCCT 8.0.2 downloaded at build time (see docs/specs/kernel-benchmark.md, 1.4 and 1.8-1.9).
+cadrum = { version = "=0.9.3", default-features = false }
+
+[profile.release]
+# Stripped size is measured separately with `strip`; keep defaults otherwise.
