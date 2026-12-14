@@ -3,8 +3,10 @@
 #
 # Usage: scripts/fetch-occt.sh [<rust-target-triple>]   (default: the host triple from `rustc -vV`)
 #
-# - Downloads `occt-8_0_2_rev0-<target>.tar.xz` from cadrum's GitHub release, falling back to
-#   cadApp's mirror release if that fails.
+# - Downloads `occt-8_0_2_rev0-<target>.tar.xz` from cadrum's GitHub release. If that fails and
+#   `OCCT_MIRROR_URL` is set, it tries that mirror. cadApp's own mirror release is deferred until
+#   the user approves publishing third-party binaries (ADR 0003, follow-ups), so by default there is
+#   no mirror and an upstream failure is a clean, explained error.
 # - Verifies it with `shasum -a 256 -c` against `third_party/occt/SHA256SUMS` (the single source of
 #   truth). On a mismatch the file is deleted and the script exits non-zero.
 # - Extracts it to `third_party/occt/<release-name>/`, which `.cargo/config.toml` points `OCCT_ROOT`
@@ -14,12 +16,11 @@
 #
 # Environment overrides (the hash check applies whatever the URL):
 #   OCCT_FETCH_URL   primary download URL (default: cadrum's release asset)
-#   OCCT_MIRROR_URL  fallback download URL (default: cadApp's mirror release asset)
+#   OCCT_MIRROR_URL  fallback download URL (default: none; no cadApp mirror is published yet)
 set -euo pipefail
 
 # Keep in step with cadrum's build.rs (`OCCT_VERSION`, `BUILD_REVISION`) and `Cargo.toml`.
 OCCT_TAG="occt-8_0_2_rev0"
-MIRROR_REPO="dalva8711/cadApp"
 
 die() {
 	echo "fetch-occt: error: $*" >&2
@@ -78,12 +79,13 @@ fi
 
 if [[ ! -f "$cached" ]]; then
 	primary="${OCCT_FETCH_URL:-https://github.com/lzpel/cadrum/releases/download/$OCCT_TAG/$tarball}"
-	mirror="${OCCT_MIRROR_URL:-https://github.com/$MIRROR_REPO/releases/download/$OCCT_TAG/$tarball}"
+	mirror="${OCCT_MIRROR_URL:-}"
 	partial="$cached.part"
 	rm -f "$partial"
 	if ! download "$primary" "$partial"; then
-		echo "fetch-occt: primary download failed; trying the mirror" >&2
 		rm -f "$partial"
+		[[ -n "$mirror" ]] || die "download failed from $primary, and no mirror is configured (cadApp's mirror is deferred pending approval; set OCCT_MIRROR_URL to a copy of the same tarball, it is still sha256-checked)"
+		echo "fetch-occt: primary download failed; trying the mirror" >&2
 		download "$mirror" "$partial" || {
 			rm -f "$partial"
 			die "download failed from both $primary and $mirror"

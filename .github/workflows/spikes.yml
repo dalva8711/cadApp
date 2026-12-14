@@ -25,6 +25,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: spikes/${{ inputs.spike }}
+      # The root .cargo/config.toml pins OCCT_ROOT for spikes too (ADR 0003 §1).
+      - name: Fetch OCCT (sha256-verified)
+        run: scripts/fetch-occt.sh
       - name: Build (timed)
         working-directory: spikes/${{ inputs.spike }}
         run: |

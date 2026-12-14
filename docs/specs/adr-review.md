@@ -198,15 +198,15 @@ Source references are given as ADR § or finding ID. Re-verify every version at 
 - [ ] 37. Run `make_box` and `tessellate` on a worker thread, never on the main or render thread, and hand the result over as an `Arc` mesh (0002, "Geometry work").
 
 ### 1.25 CI for the real stack (rust-architect)
-- [ ] 38. Every workflow that builds `cad-kernel` runs `scripts/fetch-occt.sh` before `cargo`. That includes the `check` job, and `spikes.yml` if it builds cadrum (0003 §1).
-- [ ] 39. Add a CI step that fails if the build log contains `Downloading prebuilt OCCT from https` (0003 §1).
-- [ ] 40. Cache `third_party/occt/<release-name>/` with `actions/cache`, keyed on `hashFiles('third_party/occt/SHA256SUMS')`, and keep `Swatinem/rust-cache` for the target dir (0003 §6).
-- [ ] 41. Add a CI check that `cargo tree --invert cadrum` lists only `cad-kernel` (0003 §3).
-- [ ] 42. Mirror the verified tarball (same hash) on a release in our repository, and make the fetch script fall back to it (0003 §1, "Mirror").
-- [ ] 43. Record the cached CI time, and keep the `licenses` job green (0003 §6; 1.25 acceptance).
-- [ ] 44. Confirm that `runtime_shaders` avoids the Metal Toolchain on `macos-latest`. If not, add `xcodebuild -downloadComponent MetalToolchain` (0002 Risks).
-- [ ] 45. Optionally, add a `workflow_dispatch` job that exercises the `source` escape hatch with a sha256-verified `CADRUM_SOURCE_URL` (0003 §1, "Escape hatch").
-- [ ] 46. Set `timeout-minutes` and a re-run policy for macOS runner-acquisition failures (N8).
+- [x] 38. Every workflow that builds `cad-kernel` runs `scripts/fetch-occt.sh` before `cargo`. That includes the `check` job, and `spikes.yml` if it builds cadrum (0003 §1).
+- [x] 39. Add a CI step that fails if the build log contains `Downloading prebuilt OCCT from https` (0003 §1).
+- [x] 40. Cache `third_party/occt/<release-name>/` with `actions/cache`, keyed on `hashFiles('third_party/occt/SHA256SUMS')`, and keep `Swatinem/rust-cache` for the target dir (0003 §6).
+- [x] 41. Add a CI check that `cargo tree --invert cadrum` lists only `cad-kernel` (0003 §3).
+- [ ] 42. Mirror the verified tarball (same hash) on a release in our repository, and make the fetch script fall back to it (0003 §1, "Mirror"). **Mirror: deferred, needs user approval** (1.25): nothing is published; the script falls back only when `OCCT_MIRROR_URL` is set and otherwise fails with a clear message.
+- [x] 43. Record the cached CI time, and keep the `licenses` job green (0003 §6; 1.25 acceptance).
+- [x] 44. Confirm that `runtime_shaders` avoids the Metal Toolchain on `macos-latest`. If not, add `xcodebuild -downloadComponent MetalToolchain` (0002 Risks).
+- [ ] 45. (Not done in 1.25; optional.) Optionally, add a `workflow_dispatch` job that exercises the `source` escape hatch with a sha256-verified `CADRUM_SOURCE_URL` (0003 §1, "Escape hatch").
+- [x] 46. Set `timeout-minutes` and a re-run policy for macOS runner-acquisition failures (N8).
 
 **Total: 46 checklist items** (1.21: 16, 1.22: 8, 1.23: 5, 1.24: 8, 1.25: 9).
 

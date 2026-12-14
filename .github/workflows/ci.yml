@@ -8,26 +8,73 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Re-run policy (adr-review.md N8): a macOS job cancelled with "The job was not acquired by Runner"
+# (or any other runner-capacity cancellation) is an infrastructure failure, not a red build. Re-run
+# it with `gh run rerun <run-id> --failed`. The timeouts below turn a hung runner into a failure
+# instead of a six-hour wait.
+
 jobs:
   check:
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+
+      # ADR 0003 §1 and §6: the verified OCCT tree (and its tarball, which test-fetch-occt.sh needs)
+      # is cached by the hash of the pinned digests. fetch-occt.sh still runs on every build.
+      - name: Cache verified OCCT
+        uses: actions/cache@v6
+        with:
+          path: |
+            third_party/occt/occt-*
+            third_party/occt/downloads
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/occt/SHA256SUMS') }}
+      - name: Fetch OCCT (sha256-verified)
+        run: |
+          scripts/fetch-occt.sh
+          # Re-verify the tarball on every run, cached or not.
+          (cd third_party/occt/downloads && grep -v '^#' ../SHA256SUMS | shasum -a 256 -c -)
+      - name: Fetch script self-test
+        run: scripts/test-fetch-occt.sh
+
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tee clippy.log
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace 2>&1 | tee test.log
+
+      # ADR 0003 §1: cadrum's build script must never download OCCT itself.
+      - name: No unverified OCCT download
+        run: |
+          shopt -s nullglob
+          if grep -l "Downloading prebuilt OCCT from https" clippy.log test.log target/*/build/cadrum-*/output; then
+            echo "::error::cadrum downloaded an unverified OCCT; the OCCT_ROOT pin was bypassed"
+            exit 1
+          fi
+      # ADR 0003 §3: cadrum (and so OCCT) is a direct dependency of cad-kernel only.
+      - name: cadrum stays in cad-kernel
+        run: |
+          dependents=$(cargo tree -i cadrum --depth 1 --prefix none -e normal,build,dev --target all | tail -n +2 | awk '{print $1}' | sort -u)
+          echo "direct dependents of cadrum: $dependents"
+          if [ "$dependents" != "cad-kernel" ]; then
+            echo "::error::cadrum must be a dependency of cad-kernel only (ADR 0003 §3)"
+            exit 1
+          fi
+      # GPU tests skip themselves when wgpu finds no adapter; this logs what the runner exposes.
+      - name: Report GPU
+        if: always()
+        run: system_profiler SPDisplaysDataType
 
   # License policy check (ADR 0006, deny.toml). cargo-deny-action is a Docker
   # container action, so it runs on Linux; license metadata is host-independent.
   licenses:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: License check
