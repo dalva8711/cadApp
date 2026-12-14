@@ -468,7 +468,7 @@ impl RenderThread {
             CameraCommand::Orbit { dyaw, dpitch } => self.camera.orbit(dyaw, dpitch),
             CameraCommand::Zoom(f) => self.camera.zoom(f),
             CameraCommand::Pan { dx, dy } => self.camera.pan(dx, dy),
-            CameraCommand::Set(cam) => self.camera = cam,
+            CameraCommand::Set(cam) => self.camera = cam.sanitized(),
             CameraCommand::AutoRotate(on) => self.auto_rotate = on,
             CameraCommand::Reframe => self.reframe(),
         }

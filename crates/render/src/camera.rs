@@ -56,6 +56,28 @@ impl Default for Camera {
 }
 
 impl Camera {
+    /// Returns a copy that is safe to render: non-finite fields fall back to the defaults, and
+    /// angles, distance, field of view and scene radius are clamped to their valid ranges. Used
+    /// whenever a whole camera is replaced from outside, so no input can poison the matrices.
+    #[must_use]
+    pub fn sanitized(self) -> Self {
+        let d = Self::default();
+        let fin = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
+        let target = if self.target.iter().all(|c| c.is_finite()) {
+            self.target
+        } else {
+            d.target
+        };
+        Self {
+            target,
+            distance: fin(self.distance, d.distance).clamp(MIN_DISTANCE, MAX_DISTANCE),
+            yaw: fin(self.yaw, d.yaw).rem_euclid(std::f32::consts::TAU),
+            pitch: fin(self.pitch, d.pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT),
+            fov_y: fin(self.fov_y, d.fov_y).clamp(1.0_f32.to_radians(), 170.0_f32.to_radians()),
+            scene_radius: fin(self.scene_radius, d.scene_radius).clamp(1.0e-3, MAX_DISTANCE),
+        }
+    }
+
     /// Position of the eye in world space.
     #[must_use]
     pub fn eye(&self) -> Vec3 {
@@ -288,6 +310,28 @@ mod tests {
         let pz = math::transform_point4(&vp, [0.0, 0.0, 5.0]);
         assert!(px[0] / px[3] > 0.0, "+X must be right of center");
         assert!(pz[1] / pz[3] > 0.0, "+Z must be above center");
+    }
+
+    #[test]
+    fn sanitized_repairs_poisoned_camera() {
+        let bad = Camera {
+            target: [f32::NAN, 0.0, 0.0],
+            distance: f32::INFINITY,
+            yaw: f32::NAN,
+            pitch: 10.0,
+            fov_y: -1.0,
+            scene_radius: f32::NEG_INFINITY,
+        };
+        let c = bad.sanitized();
+        let d = Camera::default();
+        assert_eq!(c.target, d.target);
+        assert!((c.distance - d.distance).abs() < 1e-6);
+        assert!((c.yaw - d.yaw.rem_euclid(std::f32::consts::TAU)).abs() < 1e-6);
+        assert!(c.pitch <= PITCH_LIMIT);
+        assert!(c.fov_y > 0.0);
+        assert!(c.scene_radius > 0.0);
+        let m = c.view_proj(1.5);
+        assert!(m.iter().flatten().all(|v| v.is_finite()));
     }
 
     #[test]

@@ -34,7 +34,8 @@ cadApp is licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-AP
 These crates are under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, 0BSD, BSL-1.0, CC0-1.0, Unlicense, Unicode-3.0, or combinations of them. They include, among others:
 - `wgpu` 31.0.1 and its `wgpu-*` and `naga` crates
 - `accesskit`, `accesskit_macos`
-- `objc2*`
+- `objc2*` (0.6 and 0.5 lines, with `objc2-*` 0.3 and 0.2 and `objc2-encode`)
+- `bytemuck`, `bytemuck_derive`, `libc`
 - `cadrum` 0.9.3 (MIT), `cxx`, `glam`
 - `foldhash` (Zlib)
 - `serde`, `serde_json`

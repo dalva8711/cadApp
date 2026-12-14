@@ -35,7 +35,8 @@ It also sets up the tooling that keeps the answer true: `deny.toml`, a CI licens
 | GPUI transitive: `cbindgen`; `dwrote` | 0.28.0; 0.11.5 | MPL-2.0 | `cbindgen` runs in a build script only and isn't linked. `dwrote` is Windows only. | No | None today. `dwrote` gets the MPL-2.0 duty when Windows ships. |
 | GPUI transitive: `enum-iterator` (+ `enum-iterator-derive`) | 2.3.0 (derive 1.5.0) | 0BSD | Linked | No | None. |
 | `wgpu` 31 and its `wgpu-*` and `naga` crates (0002) | 31.0.1 | MIT OR Apache-2.0 | Linked (`cad-render`) | No | Keep the notices. |
-| `accesskit`, `accesskit_macos`; `objc2*` (0002) | 0.25.2, 0.27.3; 0.6.5 / 0.3.2 | MIT OR Apache-2.0; MIT; Zlib OR Apache-2.0 OR MIT | Linked | No | Keep the notices. |
+| `accesskit`, `accesskit_macos`; `objc2*` (0002) | 0.25.2, 0.27.3; `objc2` 0.6.5 and 0.5.3, `objc2-*` 0.3.2 and 0.2.2, `objc2-encode` 4.1.0 | MIT OR Apache-2.0; MIT; Zlib OR Apache-2.0 OR MIT | Linked | No | Keep the notices. |
+| `bytemuck` (+ `bytemuck_derive`), `libc` (0002, tasks 1.23–1.24) | 1.25.2 (derive 1.12.1), 0.2.191 | Zlib OR Apache-2.0 OR MIT; MIT OR Apache-2.0 | Linked (`cad-render`; `cad-app`) | No | Keep the notices. |
 | `zip` (0005) | 9.9.0 | MIT | Linked (`cad-doc`) | No | Keep the notice. Default features are off. |
 | `proptest` (0003) | 1.12.0 | MIT OR Apache-2.0 | **Test-only** dev-dependency of `cad-kernel` (task 1.22) | No | Nothing for the shipped app. |
 | `serde`, `serde_derive`, `serde_json`, `flate2`, `thiserror` (0004, 0005) | 1.0.230, 1.0.157, 1.1.11, 2.0.21 | MIT OR Apache-2.0 | Linked | No | Keep the notices. |

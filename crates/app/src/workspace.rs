@@ -91,6 +91,8 @@ impl Workspace {
         if let Some(secs) = std::env::var("RUN_SECS")
             .ok()
             .and_then(|s| s.parse::<f32>().ok())
+            // Reject NaN, infinities, negatives and absurd values: `from_secs_f32` panics on them.
+            .filter(|s| s.is_finite() && *s > 0.0 && *s <= 86_400.0)
         {
             let viewport = this.viewport.clone();
             cx.spawn(async move |_, cx| {
