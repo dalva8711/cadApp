@@ -1,0 +1,23 @@
+# Repository-wide Cargo configuration.
+#
+# OCCT supply chain (ADR 0003, condition 1): cadrum's build script must link the sha256-verified
+# OCCT that `scripts/fetch-occt.sh` extracts, and must never download anything itself.
+#
+# - `OCCT_ROOT` points at the extracted tree. `relative = true` resolves it against this repo's
+#   root; cadrum would otherwise resolve a relative path against its own crate directory.
+# - `CADRUM_PREBUILT_URL` is a `file://` path that never exists. If `OCCT_ROOT` is missing or
+#   incomplete, cadrum falls back to this URL, fails to open it, and the build stops with this
+#   path in its output, instead of silently downloading an unverified tarball.
+# - `force = true` keeps a stray shell variable from bypassing either setting. To build against a
+#   different OCCT (LGPL-2.1 relinking, see BUILDING.md), override on the command line:
+#   `cargo build --config 'env.OCCT_ROOT.value="/abs/path/to/occt"' --config 'env.OCCT_ROOT.relative=false'`.
+#
+# Only aarch64-apple-darwin is pinned (third_party/occt/SHA256SUMS). Building for another target
+# fails closed, because cadrum checks for a marker file named after the target.
+#
+# Note: Cargo discovers this file from the current directory upward, so it also applies to the
+# OCCT spikes under spikes/ (see spikes/README.md).
+
+[env]
+OCCT_ROOT = { value = "third_party/occt/occt-8_0_2_rev0-aarch64_apple_darwin", relative = true, force = true }
+CADRUM_PREBUILT_URL = { value = "file:///nonexistent/run-scripts-fetch-occt.sh-first/occt-prebuilt.tar.xz", force = true }

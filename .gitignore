@@ -11,3 +11,7 @@
 # spike build outputs
 spikes/**/target
 spikes/ui/tools/winfind
+
+# OCCT prebuilt (ADR 0003): fetched and verified by scripts/fetch-occt.sh; only SHA256SUMS is committed
+/third_party/occt/*
+!/third_party/occt/SHA256SUMS

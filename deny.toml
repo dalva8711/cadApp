@@ -5,7 +5,7 @@
 #
 # cadApp is licensed `MIT OR Apache-2.0`. Every dependency we link must carry a
 # license whose obligations we can meet while keeping that license. The list
-# below is the permissive set plus LGPL-2.1 (see the comment on that entry).
+# below is the permissive set plus MPL-2.0 (see the comments on the entries).
 #
 # Limitation: cargo-deny reads only Cargo metadata. It cannot see C/C++ code
 # vendored or downloaded by build scripts (OCCT inside `cadrum`) or extra
@@ -29,7 +29,7 @@ all-features = true
 # A license text must match its SPDX identifier closely before it is accepted.
 confidence-threshold = 0.93
 # Some entries are pre-approved for dependencies that ADRs 0002-0005 add in
-# later tasks (tasks 1.21-1.22 and Phase 2), so don't fail while they're unused.
+# later tasks (Phase 2 onward), so don't fail while they're unused.
 unused-allowed-license = "allow"
 # Our own crates are `publish = false`; their license comes from the workspace.
 private = { ignore = true }
@@ -57,17 +57,13 @@ allow = [
     # `dwrote` (Windows only). `faer` also ships Eigen-derived MPL-2.0 code
     # under an `MIT` crate license (ADR 0004).
     "MPL-2.0",
-    # LGPL-2.1 (weak copyleft) is allowed on purpose. OCCT, our geometry
-    # kernel (ADR 0003), is LGPL-2.1 with the Open CASCADE exception and is
-    # statically linked through `cadrum`. LGPL lets cadApp keep its own
-    # `MIT OR Apache-2.0` license as long as we publish our complete source
-    # (so users can relink against a modified OCCT), ship the corresponding
-    # OCCT source and patches, and keep its notices (ADR 0006). Any *new*
-    # crate that declares LGPL needs the same review recorded in an ADR before
-    # it is added. GPL (any version) and AGPL are deliberately NOT listed: they
-    # would force the project license to change (ADR 0006, "Revisit if").
-    "LGPL-2.1-only",
-    "LGPL-2.1-or-later",
+    # LGPL is deliberately NOT allowed (adr-review.md S2). OCCT (LGPL-2.1 with the Open CASCADE
+    # exception, ADR 0003) is invisible to cargo-deny because `cadrum` declares MIT, so its
+    # obligations are tracked by hand in ADR 0006 and THIRD_PARTY_NOTICES.md. A blanket LGPL
+    # allow would only let a *new* LGPL crate pass CI silently. If an LGPL crate is ever
+    # approved in an ADR, add it as a per-crate `[[licenses.exceptions]]` entry below.
+    # GPL (any version) and AGPL are absent too: they would force the project license to change
+    # (ADR 0006, "Revisit if").
 ]
 
 # `webpki-roots` (the Mozilla CA bundle as data) is reached only through

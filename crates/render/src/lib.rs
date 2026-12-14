@@ -2,6 +2,9 @@
 //!
 //! Placeholder crate created in Phase 0. See `docs/decisions/0001-workspace-layout.md`.
 
+// Wired in task 1.21 (ADR 0002); the renderer that uses it arrives in task 1.23.
+use wgpu as _;
+
 /// Name of this crate, used for startup diagnostics.
 pub const NAME: &str = env!("CARGO_PKG_NAME");
 

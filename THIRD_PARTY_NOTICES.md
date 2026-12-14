@@ -46,6 +46,7 @@ The obligation for each is to keep its copyright and license notice, which this 
 
 ## Not shipped (listed for completeness)
 - `ezpz` 0.2.29 (MIT): a test-only dev-dependency of `cad-sketch`, not linked into the app.
+- `proptest` 1.12.0 (MIT OR Apache-2.0): a test-only dev-dependency of `cad-kernel`, not linked into the app.
 - Build-time-only tools, not linked:
   - `cbindgen` (MPL-2.0), in GPUI's build script
   - `minreq`, `rustls`, `webpki-roots` (CDLA-Permissive-2.0), `aws-lc-sys`, `cxx-build`, `cc`, `tar`, `lzma-rust2`, in cadrum's build script

@@ -1,0 +1,3 @@
+# sha256 of cadrum's prebuilt OCCT tarballs (ADR 0003, condition 1).
+# Change only together with the cadrum version in Cargo.toml and a note in ADR 0003.
+953d8087ee14c8cdcd3c4ddc07efcd89bfede85ea3250a2300e35190249a3ef0  occt-8_0_2_rev0-aarch64_apple_darwin.tar.xz

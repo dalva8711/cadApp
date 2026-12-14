@@ -21,6 +21,8 @@ cd spikes/<name> && cargo run --release
 ```
 On CI, run the **Spikes** workflow manually (Actions → Spikes → Run workflow) and enter the spike's directory name.
 
+**OCCT spikes (`occt-smoke/cadrum`, `kernel-bench/occt`):** Cargo discovers `.cargo/config.toml` from the current directory upward, so the repository's root config also applies here. It points cadrum's `OCCT_ROOT` at the verified tree and blocks cadrum's own download (ADR 0003). Run `scripts/fetch-occt.sh` from the repository root first, or these spikes fail to build.
+
 ## Version census (crates.io, 2026-12-14)
 ### UI frameworks and their wgpu versions
 | Framework | Version | Renders through | wgpu version |

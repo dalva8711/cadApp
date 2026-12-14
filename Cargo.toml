@@ -16,6 +16,35 @@ cad-doc = { path = "crates/doc" }
 cad-render = { path = "crates/render" }
 cad-ai = { path = "crates/ai" }
 
+# Third-party crates. Convention (ADR 0001, "Third-party placement"): every external crate is
+# declared here once, and each crate opts in with `name.workspace = true`. Placement is enforced by
+# code review and the `cargo tree --invert` CI checks, not by where the version is written.
+
+# cad-kernel only (ADR 0003). `default-features = false` drops `png` / `tiny-skia`.
+cadrum = { version = "=0.9.3", default-features = false }
+
+# cad-render only (ADR 0002). Committed major: 31. Other backends are added per port.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "metal", "wgsl"] }
+
+# cad-app only (ADR 0002). gpui-component 0.13.0 requires exactly this gpui-pre snapshot; move all
+# five together. gpui-component 1.0.0 is deliberately not adopted (no macOS AccessKit adapter).
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["font-kit"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders"] }
+gpui-component = { version = "=0.13.0" }
+gpui-base = { version = "=0.13.0" }
+gpui-kit-assets = { version = "=0.13.0" }
+
+# cad-app macOS glue only (ADR 0002): NSView + CAMetalLayer creation.
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-quartz-core = "0.3.2"
+
+# Library crates' typed errors (CLAUDE.md).
+thiserror = "2.0.21"
+
+# Dev-only: property tests (ADR 0003, condition 2).
+proptest = "1.12.0"
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"

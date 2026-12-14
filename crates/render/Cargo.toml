@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 cad-kernel.workspace = true
+wgpu.workspace = true
 
 [lints]
 workspace = true

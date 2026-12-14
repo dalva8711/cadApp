@@ -37,6 +37,7 @@ It also sets up the tooling that keeps the answer true: `deny.toml`, a CI licens
 | `wgpu` 31 and its `wgpu-*` and `naga` crates (0002) | 31.0.1 | MIT OR Apache-2.0 | Linked (`cad-render`) | No | Keep the notices. |
 | `accesskit`, `accesskit_macos`; `objc2*` (0002) | 0.25.2, 0.27.3; 0.6.5 / 0.3.2 | MIT OR Apache-2.0; MIT; Zlib OR Apache-2.0 OR MIT | Linked | No | Keep the notices. |
 | `zip` (0005) | 9.9.0 | MIT | Linked (`cad-doc`) | No | Keep the notice. Default features are off. |
+| `proptest` (0003) | 1.12.0 | MIT OR Apache-2.0 | **Test-only** dev-dependency of `cad-kernel` (task 1.22) | No | Nothing for the shipped app. |
 | `serde`, `serde_derive`, `serde_json`, `flate2`, `thiserror` (0004, 0005) | 1.0.230, 1.0.157, 1.1.11, 2.0.21 | MIT OR Apache-2.0 | Linked | No | Keep the notices. |
 | `zlib-rs`, `foldhash` (0003, 0005) | 0.6.9, 0.2.0 | Zlib | Linked | No | Don't misrepresent their origin. Listing them in the notices is enough. |
 | `cxx`, `glam`, `hashbrown`, `indexmap`, and other transitive crates (0003–0005) | — | MIT, Apache-2.0, Unlicense, MIT-0, Unicode-3.0, BSD, ISC | Linked | No | Keep the notices. |
@@ -70,7 +71,7 @@ Contributions are accepted under the same dual license. This is Apache-2.0 §5's
   - **Allowed:**
     - the permissive set: MIT, MIT-0, Apache-2.0 (and WITH LLVM-exception), BSD-2/3-Clause, ISC, Zlib, 0BSD, BSL-1.0, CC0-1.0, Unlicense, Unicode-3.0
     - **MPL-2.0** (file-level, compatible with our license)
-    - **LGPL-2.1-only / LGPL-2.1-or-later**, for OCCT. A comment in the file explains why, and says that any new LGPL crate needs an ADR entry first.
+    - ~~LGPL-2.1-only / LGPL-2.1-or-later, for OCCT.~~ **Removed in task 1.21** ([`adr-review.md`](../specs/adr-review.md) S2): cadrum declares MIT, so cargo-deny never sees OCCT and these entries matched no crate; their only effect was to let a *new* LGPL crate pass silently. OCCT stays tracked by hand. An LGPL crate approved in a future ADR is added as a per-crate `[[licenses.exceptions]]` entry.
   - **One exception:** `webpki-roots`, under CDLA-Permissive-2.0. It's build-only.
   - **Settings:** our own unpublished crates are ignored, and the target platforms are listed (macOS on arm64 and x86_64, plus the planned Windows and Linux ports).
   - **GPL and AGPL are deliberately absent**, so adding one fails CI and forces this ADR to be revisited.
@@ -98,4 +99,4 @@ Contributions are accepted under the same dual license. This is Apache-2.0 §5's
 - A dependency licensed GPL (any version) or AGPL becomes necessary. CI will fail first. The choice is then to drop it, or to move to GPL-3.0-or-later. The second option needs user approval.
 - We want to distribute through the **Mac App Store**, which needs a legal review of LGPL-2.1 §6 and §10 against Apple's terms.
 - OCCT or cadrum changes its license or linking model, or `faer` adds code under another license.
-- A new LGPL dependency is proposed. It needs its own obligations entry here, even though `deny.toml` already allows LGPL-2.1.
+- A new LGPL dependency is proposed. It needs its own obligations entry here and a per-crate exception in `deny.toml` (CI fails without one).
