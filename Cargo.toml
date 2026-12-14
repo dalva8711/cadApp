@@ -39,6 +39,14 @@ objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
 objc2-quartz-core = "0.3.2"
 
+# cad-render only (ADR 0002): safe casting of vertex and uniform structs to bytes for GPU upload.
+bytemuck = { version = "1.25.2", features = ["derive"] }
+
+# cad-app macOS glue only: process start time (FIRST_PRESENT_MS) and synthetic NSEvent geometry for
+# the in-process SELFTEST.
+libc = "0.2.191"
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+
 # Library crates' typed errors (CLAUDE.md).
 thiserror = "2.0.21"
 

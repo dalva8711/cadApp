@@ -703,14 +703,17 @@ version = "0.1.0"
 dependencies = [
  "cad-ai",
  "cad-doc",
+ "cad-kernel",
  "cad-render",
  "gpui-base",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-platform",
+ "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
  "objc2-quartz-core 0.3.2",
 ]
 
@@ -735,7 +738,9 @@ dependencies = [
 name = "cad-render"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "cad-kernel",
+ "thiserror 2.0.21",
  "wgpu 31.0.1",
 ]
 

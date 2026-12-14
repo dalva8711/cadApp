@@ -23,7 +23,7 @@ Use a Cargo workspace under `crates/`:
 | `cad-sketch` (`crates/sketch`) | lib | 2D sketch entities and the constraint solver |
 | `cad-kernel` (`crates/kernel`) | lib | Geometry kernel wrapper, solids, tessellation, and mass properties |
 
-Dependencies flow one way only: `app → {render, ai, doc}`, `ai → doc`, `render → kernel`, and `doc → {kernel, sketch}`. `kernel` and `sketch` never depend on UI, rendering, or AI code.
+Dependencies flow one way only: `app → {render, ai, doc}` (plus `app → kernel` for the Phase 1 hello cube, until `cad-doc` owns geometry building), `ai → doc`, `render → kernel`, and `doc → {kernel, sketch}`. `kernel` and `sketch` never depend on UI, rendering, or AI code.
 
 Shared settings (edition, lints, and versions) live in the root `Cargo.toml` through `[workspace.package]` and `[workspace.lints]`.
 

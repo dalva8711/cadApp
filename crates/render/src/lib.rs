@@ -1,9 +1,38 @@
 //! wgpu-based 3D viewport: renderer, camera, and picking.
 //!
-//! Placeholder crate created in Phase 0. See `docs/decisions/0001-workspace-layout.md`.
+//! Layering (ADR 0001, 0002): this crate depends on `cad-kernel` for [`Mesh`] and on `wgpu`, and
+//! on **no UI framework**. The shell hands it a `CAMetalLayer` pointer and plain messages.
+//!
+//! - [`Camera`]: Z-up orbit camera with the matrix and picking-ray math.
+//! - [`MeshRenderer`]: the lit, depth-tested, MSAA mesh pipeline.
+//! - [`OffscreenRenderer`]: the same pipeline into a texture and back to the CPU, for tests.
+//! - [`ViewportHandle`]: a windowed viewport on its own render thread.
+//!
+//! Units are millimeters; the world is right-handed with Z up.
 
-// Wired in task 1.21 (ADR 0002); the renderer that uses it arrives in task 1.23.
-use wgpu as _;
+mod camera;
+mod error;
+mod gpu;
+mod math;
+mod mesh_renderer;
+mod offscreen;
+mod scene;
+mod stats;
+mod theme;
+mod viewport;
+
+pub use cad_kernel::Mesh;
+pub use camera::{Camera, Ray, ray_triangle};
+pub use error::RenderError;
+pub use mesh_renderer::{Frame, MeshRenderer, SAMPLES};
+pub use offscreen::{Image, OffscreenRenderer};
+pub use scene::{PickHit, SceneMeshes};
+pub use stats::FrameStats;
+pub use theme::Theme;
+pub use viewport::{
+    CameraCommand, Command, EventSink, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
+    collecting_sink,
+};
 
 /// Name of this crate, used for startup diagnostics.
 pub const NAME: &str = env!("CARGO_PKG_NAME");

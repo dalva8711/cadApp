@@ -1,0 +1,620 @@
+//! The windowed viewport: one render thread per viewport (ADR 0002, "Threading model").
+//!
+//! The thread owns the wgpu `Device`, `Queue`, `Surface`, the pipelines and the GPU meshes. The
+//! shell talks to it with plain [`Command`] messages over a `std::sync::mpsc` channel and hears
+//! back through a `Send` callback ([`RenderEvent`]), a pick reply channel, and a few atomics. No
+//! `GPUI` or `AppKit` type appears in this API: the shell hands over a raw `CAMetalLayer` pointer.
+//!
+//! Idle means zero frames. The thread blocks on the channel unless the camera is auto-rotating or
+//! a command made the picture dirty, and presents with `PresentMode::Fifo`, so vsync pacing
+//! happens here and never on the UI thread.
+
+use crate::camera::Camera;
+use crate::error::RenderError;
+use crate::gpu::{ErrorSink, Gpu};
+use crate::mesh_renderer::{Frame, MeshRenderer};
+use crate::scene::{PickHit, SceneMeshes};
+use crate::stats::FrameStats;
+use crate::theme::Theme;
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// Auto-rotation speed, radians per second.
+const SPIN_RAD_PER_SEC: f32 = 0.6;
+/// Intervals before this many seconds of rendering are warm-up and excluded from the summary.
+const WARMUP: Duration = Duration::from_secs(1);
+/// How often a [`RenderEvent::Stats`] is emitted while rendering continuously.
+const STATS_WINDOW: Duration = Duration::from_secs(2);
+/// Cap on stored intervals for the end-of-run summary (about 20 minutes at 120 Hz).
+const MAX_SAMPLES: usize = 150_000;
+
+/// Camera edits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CameraCommand {
+    /// Orbit by radians.
+    Orbit {
+        /// Change in yaw.
+        dyaw: f32,
+        /// Change in pitch.
+        dpitch: f32,
+    },
+    /// Dolly by a multiplicative factor (below 1 is closer).
+    Zoom(f32),
+    /// Pan by fractions of the view height.
+    Pan {
+        /// Rightward drag.
+        dx: f32,
+        /// Upward drag.
+        dy: f32,
+    },
+    /// Replace the camera.
+    Set(Camera),
+    /// Start or stop the slow auto-rotation.
+    AutoRotate(bool),
+    /// Re-aim at the scene's bounding sphere.
+    Reframe,
+}
+
+/// Messages from the shell to the render thread.
+pub enum Command {
+    /// The viewport's size in device pixels and its backing scale.
+    Resize {
+        /// Width in device pixels.
+        width_px: u32,
+        /// Height in device pixels.
+        height_px: u32,
+        /// Backing scale factor (device pixels per point).
+        scale: f32,
+    },
+    /// Edit the camera.
+    Camera(CameraCommand),
+    /// Replace the scene. The first non-empty scene also frames the camera.
+    SetScene(Arc<SceneMeshes>),
+    /// Change the appearance.
+    Theme(Theme),
+    /// Pick the nearest surface under the device-pixel position `(x, y)` (origin top-left).
+    Pick {
+        /// X in device pixels.
+        x: f32,
+        /// Y in device pixels.
+        y: f32,
+        /// Receives the result (`None` for a miss).
+        reply: Sender<Option<PickHit>>,
+    },
+    /// Stop the thread. [`ViewportHandle`] sends this on drop.
+    Shutdown,
+}
+
+/// Notifications from the render thread. Delivered on the render thread, so a callback must be
+/// quick and only post to its own executor.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RenderEvent {
+    /// The first frame reached the screen.
+    FirstPresent,
+    /// Frame statistics for the last window of continuous rendering.
+    Stats(FrameStats),
+    /// A wgpu validation error, or a scene that was rejected.
+    Error(String),
+}
+
+/// Receiver of [`RenderEvent`]s.
+pub type EventSink = Arc<dyn Fn(RenderEvent) + Send + Sync>;
+
+/// Starting state of a viewport.
+#[derive(Clone)]
+pub struct ViewportConfig {
+    /// Initial appearance.
+    pub theme: Theme,
+    /// Whether the camera starts auto-rotating.
+    pub auto_rotate: bool,
+    /// Optional event callback.
+    pub on_event: Option<EventSink>,
+}
+
+/// State the thread publishes for the shell to read without a round trip.
+#[derive(Default)]
+struct Shared {
+    frames: AtomicU64,
+    yaw_bits: AtomicU32,
+    pitch_bits: AtomicU32,
+    errors: AtomicU64,
+    /// Last presented size: width in the high 32 bits, height in the low 32 bits.
+    size: AtomicU64,
+}
+
+/// A cloneable, `Send` way to post [`Command`]s, for use from UI callbacks.
+#[derive(Clone)]
+pub struct ViewportSender(Sender<Command>);
+
+impl ViewportSender {
+    /// Post a command. A stopped render thread is ignored: there is nothing left to tell.
+    pub fn send(&self, command: Command) {
+        let _ = self.0.send(command);
+    }
+}
+
+/// Owner of the render thread. Dropping it (or calling [`ViewportHandle::shutdown`]) stops and
+/// joins the thread, which destroys the surface.
+pub struct ViewportHandle {
+    sender: ViewportSender,
+    join: Option<JoinHandle<FrameStats>>,
+    shared: Arc<Shared>,
+}
+
+impl ViewportHandle {
+    /// Start a render thread that draws into `layer`.
+    ///
+    /// Blocks until the GPU, surface and pipeline exist (or fail), so a headless machine reports
+    /// [`RenderError::NoAdapter`] here instead of on a background thread.
+    ///
+    /// # Safety
+    /// - `layer` must point to a live `CAMetalLayer`.
+    /// - The layer, and the `NSView` that retains it, must stay alive **until this handle is
+    ///   dropped or [`ViewportHandle::shutdown`] has returned**. The render thread owns a
+    ///   `wgpu::Surface` that refers to the layer, and joining the thread is what destroys the
+    ///   surface. The caller must therefore drop the handle **before** releasing the view.
+    /// - Only one surface may be created for a layer at a time.
+    ///
+    /// # Errors
+    /// [`RenderError::NoAdapter`], [`RenderError::Device`], [`RenderError::Surface`] or
+    /// [`RenderError::Thread`].
+    #[cfg(target_os = "macos")]
+    pub unsafe fn spawn_on_metal_layer(
+        layer: NonNull<c_void>,
+        config: ViewportConfig,
+    ) -> Result<Self, RenderError> {
+        /// Carries the layer pointer to the render thread.
+        struct LayerPtr(NonNull<c_void>);
+        // SAFETY: the pointer is only dereferenced by wgpu/Metal on the render thread, and
+        // `CAMetalLayer` may be used from any thread for drawable acquisition. The caller of
+        // `spawn_on_metal_layer` guarantees the layer outlives the thread (see its `# Safety`).
+        unsafe impl Send for LayerPtr {}
+
+        let (tx, rx) = mpsc::channel();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let shared = Arc::new(Shared::default());
+        let thread_shared = shared.clone();
+        let layer = LayerPtr(layer);
+        let join = std::thread::Builder::new()
+            .name("cad-render".into())
+            .spawn(move || {
+                let layer = layer;
+                // SAFETY: forwarded from the caller's `# Safety` contract: the layer is live and
+                // outlives this thread, because the handle joins this thread before the caller may
+                // release the view.
+                match unsafe { RenderThread::init(layer.0, &config, thread_shared) } {
+                    Ok(state) => {
+                        let _ = ready_tx.send(Ok(()));
+                        state.run(&rx)
+                    }
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e));
+                        FrameStats::default()
+                    }
+                }
+            })
+            .map_err(|e| RenderError::Thread(e.to_string()))?;
+        match ready_rx.recv() {
+            Ok(Ok(())) => Ok(Self {
+                sender: ViewportSender(tx),
+                join: Some(join),
+                shared,
+            }),
+            Ok(Err(e)) => {
+                let _ = join.join();
+                Err(e)
+            }
+            Err(_) => {
+                let _ = join.join();
+                Err(RenderError::Thread(
+                    "render thread exited during startup".into(),
+                ))
+            }
+        }
+    }
+
+    /// A cloneable sender for UI callbacks.
+    #[must_use]
+    pub fn sender(&self) -> ViewportSender {
+        self.sender.clone()
+    }
+
+    /// Post a command.
+    pub fn send(&self, command: Command) {
+        self.sender.send(command);
+    }
+
+    /// Frames presented so far. Stays constant while the viewport is idle.
+    #[must_use]
+    pub fn frames(&self) -> u64 {
+        self.shared.frames.load(Ordering::Relaxed)
+    }
+
+    /// The camera's current `(yaw, pitch)` in radians, as of the last rendered frame.
+    #[must_use]
+    pub fn camera_angles(&self) -> (f32, f32) {
+        (
+            f32::from_bits(self.shared.yaw_bits.load(Ordering::Relaxed)),
+            f32::from_bits(self.shared.pitch_bits.load(Ordering::Relaxed)),
+        )
+    }
+
+    /// The size, in device pixels, of the last presented frame (`(0, 0)` before the first).
+    #[must_use]
+    pub fn presented_size(&self) -> (u32, u32) {
+        let packed = self.shared.size.load(Ordering::Relaxed);
+        #[allow(clippy::cast_possible_truncation)]
+        ((packed >> 32) as u32, packed as u32)
+    }
+
+    /// Wgpu validation errors seen so far.
+    #[must_use]
+    pub fn validation_errors(&self) -> u64 {
+        self.shared.errors.load(Ordering::Relaxed)
+    }
+
+    /// Stop and join the render thread, destroying the surface, and return the whole-run frame
+    /// statistics (warm-up excluded).
+    #[must_use]
+    pub fn shutdown(mut self) -> FrameStats {
+        self.stop()
+    }
+
+    fn stop(&mut self) -> FrameStats {
+        self.sender.send(Command::Shutdown);
+        self.join
+            .take()
+            .and_then(|j| j.join().ok())
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for ViewportHandle {
+    fn drop(&mut self) {
+        if self.join.is_some() {
+            self.stop();
+        }
+    }
+}
+
+/// Everything the render thread owns.
+struct RenderThread {
+    gpu: Gpu,
+    surface: wgpu::Surface<'static>,
+    format: wgpu::TextureFormat,
+    renderer: MeshRenderer,
+    camera: Camera,
+    theme: Theme,
+    scene: Arc<SceneMeshes>,
+    size: (u32, u32),
+    configured: (u32, u32),
+    auto_rotate: bool,
+    dirty: bool,
+    last_tick: Option<Instant>,
+    started: Instant,
+    last_present: Option<Instant>,
+    window: Vec<f32>,
+    window_start: Option<Instant>,
+    samples: Vec<f32>,
+    first_present: bool,
+    on_event: Option<EventSink>,
+    shared: Arc<Shared>,
+}
+
+impl RenderThread {
+    /// # Safety
+    /// `layer` must be a live `CAMetalLayer` that outlives the returned value.
+    #[cfg(target_os = "macos")]
+    unsafe fn init(
+        layer: NonNull<c_void>,
+        config: &ViewportConfig,
+        shared: Arc<Shared>,
+    ) -> Result<Self, RenderError> {
+        let sink = config.on_event.clone();
+        let err_shared = shared.clone();
+        let on_error: ErrorSink = Arc::new(move |msg: String| {
+            err_shared.errors.fetch_add(1, Ordering::Relaxed);
+            eprintln!("WGPU VALIDATION ERROR: {msg}");
+            if let Some(s) = &sink {
+                s(RenderEvent::Error(msg));
+            }
+        });
+        let gpu = Gpu::new(on_error)?;
+        // SAFETY: the caller guarantees `layer` is a live CAMetalLayer that outlives this
+        // `RenderThread` (and so the surface): the handle that owns the thread joins it, dropping
+        // the surface, before the caller releases the view that retains the layer.
+        let surface = unsafe {
+            gpu.instance
+                .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(
+                    layer.as_ptr(),
+                ))
+        }
+        .map_err(|e| RenderError::Surface(e.to_string()))?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| *f == wgpu::TextureFormat::Bgra8UnormSrgb)
+            .or_else(|| {
+                caps.formats
+                    .iter()
+                    .copied()
+                    .find(|f| *f == wgpu::TextureFormat::Rgba8UnormSrgb)
+            })
+            .or_else(|| caps.formats.first().copied())
+            .ok_or_else(|| RenderError::Surface("surface reports no formats".into()))?;
+        let renderer = MeshRenderer::new(&gpu.device, format);
+        Ok(Self {
+            gpu,
+            surface,
+            format,
+            renderer,
+            camera: Camera::default(),
+            theme: config.theme,
+            scene: Arc::new(SceneMeshes::default()),
+            size: (0, 0),
+            configured: (0, 0),
+            auto_rotate: config.auto_rotate,
+            dirty: false,
+            last_tick: None,
+            started: Instant::now(),
+            last_present: None,
+            window: Vec::new(),
+            window_start: None,
+            samples: Vec::new(),
+            first_present: false,
+            on_event: config.on_event.clone(),
+            shared,
+        })
+    }
+
+    fn emit(&self, event: RenderEvent) {
+        if let Some(sink) = &self.on_event {
+            sink(event);
+        }
+    }
+
+    fn can_render(&self) -> bool {
+        self.size.0 >= 2 && self.size.1 >= 2
+    }
+
+    fn animating(&self) -> bool {
+        self.auto_rotate && self.can_render()
+    }
+
+    fn run(mut self, rx: &Receiver<Command>) -> FrameStats {
+        'outer: loop {
+            let first = if self.animating() || self.dirty {
+                match rx.try_recv() {
+                    Ok(c) => Some(c),
+                    Err(mpsc::TryRecvError::Empty) => None,
+                    Err(mpsc::TryRecvError::Disconnected) => break,
+                }
+            } else {
+                // Idle: no animation and nothing changed. Sleep until the shell says something.
+                self.last_tick = None;
+                self.last_present = None;
+                match rx.recv() {
+                    Ok(c) => Some(c),
+                    Err(_) => break,
+                }
+            };
+            let mut next = first;
+            while let Some(command) = next {
+                if !self.apply(command) {
+                    break 'outer;
+                }
+                next = rx.try_recv().ok();
+            }
+            if self.animating() || self.dirty {
+                self.frame();
+            }
+        }
+        self.summary()
+    }
+
+    /// Apply one command. Returns `false` on [`Command::Shutdown`].
+    fn apply(&mut self, command: Command) -> bool {
+        match command {
+            Command::Shutdown => return false,
+            Command::Resize {
+                width_px,
+                height_px,
+                ..
+            } => {
+                self.size = (width_px, height_px);
+                self.dirty = true;
+            }
+            Command::Camera(c) => {
+                self.apply_camera(c);
+                self.dirty = true;
+            }
+            Command::SetScene(scene) => {
+                let first = self.scene.bodies.is_empty();
+                match self.renderer.set_scene(&self.gpu.device, &scene) {
+                    Ok(()) => {
+                        self.scene = scene;
+                        if first {
+                            self.reframe();
+                        }
+                    }
+                    Err(e) => self.emit(RenderEvent::Error(e.to_string())),
+                }
+                self.dirty = true;
+            }
+            Command::Theme(theme) => {
+                self.theme = theme;
+                self.dirty = true;
+            }
+            Command::Pick { x, y, reply } => {
+                let hit = self
+                    .camera
+                    .pixel_ray(x, y, self.size.0, self.size.1)
+                    .and_then(|ray| self.scene.pick(&ray));
+                let _ = reply.send(hit);
+            }
+        }
+        true
+    }
+
+    fn apply_camera(&mut self, c: CameraCommand) {
+        match c {
+            CameraCommand::Orbit { dyaw, dpitch } => self.camera.orbit(dyaw, dpitch),
+            CameraCommand::Zoom(f) => self.camera.zoom(f),
+            CameraCommand::Pan { dx, dy } => self.camera.pan(dx, dy),
+            CameraCommand::Set(cam) => self.camera = cam,
+            CameraCommand::AutoRotate(on) => self.auto_rotate = on,
+            CameraCommand::Reframe => self.reframe(),
+        }
+    }
+
+    fn reframe(&mut self) {
+        if let Some((center, radius)) = self.scene.bounding_sphere() {
+            self.camera.frame_sphere(center, radius, 1.0);
+        }
+    }
+
+    fn configure(&mut self) {
+        let (width, height) = self.size;
+        self.surface.configure(
+            &self.gpu.device,
+            &wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                format: self.format,
+                width,
+                height,
+                present_mode: wgpu::PresentMode::Fifo,
+                desired_maximum_frame_latency: 2,
+                alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+                view_formats: vec![],
+                color_space: wgpu::SurfaceColorSpace::default(),
+            },
+        );
+        self.configured = self.size;
+    }
+
+    fn frame(&mut self) {
+        if !self.can_render() {
+            self.dirty = false;
+            return;
+        }
+        let now = Instant::now();
+        if self.animating() {
+            if let Some(last) = self.last_tick {
+                let dt = (now - last).as_secs_f32().min(0.1);
+                self.camera.orbit(dt * SPIN_RAD_PER_SEC, 0.0);
+            }
+            self.last_tick = Some(now);
+        } else {
+            self.last_tick = None;
+        }
+        if self.configured != self.size {
+            self.configure();
+        }
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f) => f,
+            wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
+                self.configured = (0, 0);
+                f
+            }
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.configured = (0, 0);
+                std::thread::sleep(Duration::from_millis(2));
+                return;
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                std::thread::sleep(Duration::from_millis(8));
+                return;
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                self.dirty = false;
+                return;
+            }
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let result = self.renderer.encode(
+            &self.gpu.device,
+            &self.gpu.queue,
+            &mut encoder,
+            &Frame {
+                target: &view,
+                size: self.size,
+                camera: &self.camera,
+                theme: &self.theme,
+            },
+        );
+        if let Err(e) = result {
+            self.emit(RenderEvent::Error(e.to_string()));
+            self.dirty = false;
+            return;
+        }
+        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.queue.present(frame);
+        self.dirty = false;
+        self.after_present(now);
+    }
+
+    fn after_present(&mut self, now: Instant) {
+        self.shared.frames.fetch_add(1, Ordering::Relaxed);
+        self.shared.size.store(
+            (u64::from(self.size.0) << 32) | u64::from(self.size.1),
+            Ordering::Relaxed,
+        );
+        self.shared
+            .yaw_bits
+            .store(self.camera.yaw.to_bits(), Ordering::Relaxed);
+        self.shared
+            .pitch_bits
+            .store(self.camera.pitch.to_bits(), Ordering::Relaxed);
+        if !self.first_present {
+            self.first_present = true;
+            self.emit(RenderEvent::FirstPresent);
+        }
+        // Intervals only count while rendering continuously.
+        if let Some(last) = self.last_present.filter(|_| self.animating()) {
+            let ms = (now - last).as_secs_f32() * 1000.0;
+            self.window.push(ms);
+            if self.started.elapsed() > WARMUP && self.samples.len() < MAX_SAMPLES {
+                self.samples.push(ms);
+            }
+        }
+        self.last_present = Some(now);
+        let start = *self.window_start.get_or_insert(now);
+        if now - start >= STATS_WINDOW {
+            if !self.window.is_empty() {
+                self.emit(RenderEvent::Stats(FrameStats::from_intervals(&self.window)));
+            }
+            self.window.clear();
+            self.window_start = Some(now);
+        }
+    }
+
+    fn summary(&self) -> FrameStats {
+        FrameStats::from_intervals(&self.samples)
+    }
+}
+
+/// Convenience for callers that want to collect events, mainly tests.
+#[must_use]
+pub fn collecting_sink() -> (EventSink, Arc<Mutex<Vec<RenderEvent>>>) {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sink_log = log.clone();
+    let sink: EventSink = Arc::new(move |e| {
+        if let Ok(mut v) = sink_log.lock() {
+            v.push(e);
+        }
+    });
+    (sink, log)
+}
