@@ -1,0 +1,37 @@
+name: Spikes
+
+on:
+  workflow_dispatch:
+    inputs:
+      spike:
+        description: "Spike directory under spikes/ (e.g. occt-smoke)"
+        required: true
+        default: "hello"
+      bin:
+        description: "Optional binary/example args passed to cargo run (blank = build only)"
+        required: false
+        default: ""
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  spike:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/${{ inputs.spike }}
+      - name: Build (timed)
+        working-directory: spikes/${{ inputs.spike }}
+        run: |
+          start=$(date +%s)
+          cargo build --release
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run
+        if: ${{ inputs.bin != '' }}
+        working-directory: spikes/${{ inputs.spike }}
+        run: cargo run --release ${{ inputs.bin }}

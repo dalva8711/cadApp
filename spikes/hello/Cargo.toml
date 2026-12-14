@@ -1,0 +1,8 @@
+[package]
+name = "spike-hello"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone project: not part of the main workspace.
+[workspace]

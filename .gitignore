@@ -7,3 +7,6 @@
 !tests/**/*.3mf
 .env
 .claude/settings.local.json
+
+# spike build outputs
+spikes/**/target

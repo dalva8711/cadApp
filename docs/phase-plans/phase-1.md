@@ -181,7 +181,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Bump `actions/checkout@v4` to the current major version in `.github/workflows/ci.yml`. Verify the current version on the actions/checkout releases page, since Node 20 is deprecated.
   - Update `PLAN.md` (Phase 0 note) and `PROGRESS.md` to record that CI went green on 2026-12-14 (run 49197402239).
   - Acceptance: CI is green on the push, with no Node 20 deprecation warning in the run log.
-- [ ] **1.2 Spikes scaffold and version census** (owner: rust-architect)
+- [x] **1.2 Spikes scaffold and version census** (owner: rust-architect)
   - Create `spikes/README.md`, which states that the code is throwaway, lists each spike's purpose, and gives the run commands. Add `exclude = ["spikes"]` to the root `Cargo.toml`.
   - Add `.github/workflows/spikes.yml` (`workflow_dispatch` only) to build selected spikes on `macos-latest`.
   - Record each UI framework's wgpu version and each kernel wrapper's toolchain needs in `spikes/README.md`.
