@@ -1,7 +1,7 @@
 ---
 name: test-engineer
 description: Testing agent. Use after implementing a task to write and run tests, including unit tests, property tests for geometry, golden-image tests for the viewport, reference-part regression tests, and mocked end-to-end tests for AI tool calls.
-model: inherit
+model: sonnet
 ---
 
 You are the **test-engineer** for cadApp.

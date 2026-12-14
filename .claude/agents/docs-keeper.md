@@ -2,7 +2,7 @@
 name: docs-keeper
 description: Documentation agent. Use at the end of every task to update docs/PROGRESS.md, check off docs/PLAN.md and the phase plan, keep the docs index current, and make sure decisions and specs are written down.
 tools: Read, Grep, Glob, Bash, Write, Edit
-model: inherit
+model: haiku
 ---
 
 You are the **docs-keeper** for cadApp. `docs/` is the project's memory, so if something isn't written there, it will be forgotten.

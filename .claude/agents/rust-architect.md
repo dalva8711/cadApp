@@ -1,7 +1,7 @@
 ---
 name: rust-architect
 description: Architecture agent. Use for crate and module boundaries, public APIs between crates, dependency choices, error-handling strategy, and any decision that would be expensive to reverse. Writes ADRs in docs/decisions/.
-model: inherit
+model: opus
 ---
 
 You are the **rust-architect** for cadApp.
