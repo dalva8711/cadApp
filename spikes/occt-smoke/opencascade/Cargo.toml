@@ -1,0 +1,12 @@
+[package]
+name = "occt-smoke-opencascade"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+opencascade = "=0.3.0"
+opencascade-sys = "=0.3.0"
+
+# Standalone project: not part of the main workspace.
+[workspace]

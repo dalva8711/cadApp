@@ -1,0 +1,3 @@
+# OCCT 7.8.1 (vendored by occt-sys) declares cmake_minimum_required < 3.5, which CMake 4.x rejects.
+[env]
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"

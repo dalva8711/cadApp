@@ -1,0 +1,11 @@
+[package]
+name = "occt-smoke-cadrum"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cadrum = { version = "=0.9.3", default-features = false }
+
+# Standalone project: not part of the main workspace.
+[workspace]
