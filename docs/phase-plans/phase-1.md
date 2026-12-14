@@ -277,7 +277,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: CI is green on `main` with fmt, clippy `-D warnings`, tests, and the license check, with the cached run time recorded.
 
 ### Close-out
-- [ ] **1.26 Performance baseline** (owner: performance-auditor)
+- [x] **1.26 Performance baseline** (owner: performance-auditor)
   - Create `docs/perf-log.md` with the hello cube's cold start (median of 10), release binary size, idle CPU, fps, and clean, incremental, and CI build times, measured against the design-brief targets.
 - [ ] **1.27 Phase review** (owner: code-reviewer)
   - Review the whole phase diff in `crates/` and CI, and check the exit check.
