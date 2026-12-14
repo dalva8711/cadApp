@@ -1,0 +1,13 @@
+[package]
+name = "kernel-bench-monstertruck"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "monstertruck adapter for the Phase 1 kernel bake-off (task 1.7): only the cases truck fails. Throwaway spike code."
+
+# Standalone project: not part of the main workspace.
+[workspace]
+
+[dependencies]
+kernel-bench-common = { path = "../common" }
+monstertruck = { version = "=0.4.3", default-features = false, features = ["modeling", "meshing", "solid", "step"] }

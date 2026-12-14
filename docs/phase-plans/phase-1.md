@@ -199,9 +199,9 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.5 Benchmark harness and spec** (owner: geometry-engineer; test-engineer reviews the checks)
   - Build `spikes/kernel-bench/common` (signed volume, watertightness check, JSON rows), and write the method and cases K1–K11 into `docs/specs/kernel-benchmark.md`.
   - Acceptance: the harness unit tests pass on a hand-built cube and tetrahedron (exact volume, watertight) and on a cube with a deleted triangle (not watertight).
-- [ ] **1.6 truck adapter: K1–K6** (owner: geometry-engineer; time-box: 4 h)
+- [x] **1.6 truck adapter: K1–K6** (owner: geometry-engineer; time-box: 4 h)
   - Acceptance: one JSON row per case, with a pass, fail, or `None` reason.
-- [ ] **1.7 truck adapter: K7–K11, plus monstertruck on any failed cases** (owner: geometry-engineer; time-box: 4 h, with monstertruck capped at 2 h)
+- [x] **1.7 truck adapter: K7–K11, plus monstertruck on any failed cases** (owner: geometry-engineer; time-box: 4 h, with monstertruck capped at 2 h)
   - Acceptance: the full truck results table is filled in, and monstertruck results are recorded for the cases truck failed.
 - [x] **1.8 OCCT adapter: K1–K6** (owner: geometry-engineer; time-box: 4 h)
   - Use the better wrapper from task 1.4.

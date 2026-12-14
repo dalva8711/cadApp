@@ -126,6 +126,160 @@ Measured 2026-12-14 on an Apple M4 (local) and GitHub `macos-latest` (CI). Spike
 - **opencascade (opencascade-rs): fails the K11 crash-safety gate as shipped.** Its high-level API lets C++ exceptions abort the process. It also passes the build-time gate only barely, at 28.1 of 30 min uncached, and has no volume API. It's kept only as a fallback reference. Tasks 1.8–1.9 use **cadrum** as the OCCT adapter.
 - Both add about 19 MB stripped. That fits the ~50 MB download target, but it uses a large share of it.
 
+## truck results (tasks 1.6–1.7)
+
+Measured 2026-12-13 on an Apple M4 (10 cores, macOS, rustc 1.100.1). The adapters are `spikes/kernel-bench/truck` (bin `kernel-bench-truck`) and `spikes/kernel-bench/monstertruck` (bin `kernel-bench-monstertruck`). Their rows are in `results/truck.jsonl` and `results/monstertruck.jsonl`. Run `cargo run --release` in either directory. `cargo run --release -- K2 K7` runs a subset without writing the jsonl.
+
+**CPU contention:** other agents were building and benchmarking at the same time, with load averages of 5–22 on 10 cores. truck's boolean timings swing by about 2× between runs (for example, K2 ran in 4.8–10.3 s). Use the timings for order of magnitude only.
+
+### Versions
+- **truck:** pinned to GitHub `ricosjp/truck` master @ `f635820` (2026-12-14), not crates.io.
+  - The newest crates.io releases (`truck-modeling` 0.6.0 and `truck-shapeops` 0.4.0, both from **2024-09-20**) contain **no fillet code at all**.
+  - Master carries the same version numbers (`truck-modeling` 0.6.0, `truck-shapeops` 0.4.0, `truck-meshalgo` 0.4.0, `truck-stepio` 0.3.0, `truck-topology` 0.6.0, `truck-geometry` 0.5.0), plus the unreleased `truck_shapeops::fillet`.
+  - The fillet module's own docs say: "Fillets can be applied to a single edge whose end vertices are each adjacent to exactly three faces. Continuous edges are currently unsupported." The multi-edge prototype in it is commented out.
+  - License: Apache-2.0.
+- **monstertruck:** 0.4.3 from crates.io (2026-11-23), Apache-2.0, a fork of truck by `virtualritz`. Features used: `modeling`, `meshing`, `solid` (booleans, fillet, healing) and `step`.
+
+### Adapter contract as implemented
+- Every row runs in a child process through `run_case_isolated`, with the child hook as the first statement of `main`.
+- `op_ms` is the median of 5 builds and excludes tessellation. For K9 it is a single STEP import.
+- Tessellation is `MeshableShape::triangulation(0.01)` (truck's tolerance is a distance tolerance; there is no separate angular one). STEP imports use `robust_triangulation(0.01)`, as truck's own `step-to-mesh` example does. The mesh then goes through `check_mesh` and `Row::from_mesh`.
+- A face that truck fails to tessellate (a `None` surface) is counted, and any such face is a `fail`.
+- `brep_volume` is always `null`: **neither kernel has a B-rep mass-properties API**. truck-meshalgo's `CalcVolume` only works on meshes.
+- Faces come from `face_iter().count()`. Edges are the unique `edge.id()` values.
+- Edges are selected by geometry: the two end points and the parametric midpoint must lie on the target line or circle within 1e-6 mm.
+- Booleans use `truck_shapeops::and`/`or` with tolerance 0.01 mm. **Difference is `and(a, &b_inverted)`, where `b_inverted` comes from `Solid::not()`**, as truck's own `punched_cube` test does (verified in the source). At tolerance 0.05 mm, K2 took 5.1 s instead of 10.3 s and gave an identical result.
+- Every truck fillet is one `fillet_with_side(face0, face1, edge, side0, side1, r, 1e-3)` call per edge, spliced into the shell the same way truck's `fillet_cube` test does it. The shell is then re-validated with `Solid::try_new`.
+- monstertruck fillets use **one** high-level `fillet_edges(&mut shell, &edges, FilletOptions::constant(r))` call. K5 uses the same call with `FilletProfile::Chamfer`.
+
+**Workarounds and construction choices** (none of them builds the answer another way):
+1. **Fillet geometry types.** `truck_modeling::{Curve, Surface}` can't hold fillet output (PCurve, IntersectionCurve and `ApproxFilletSurface`). So the adapter defines its own `FCurve`/`FSurface` enums (`src/fgeom.rs`, copied from truck's fillet test) and maps the modeled solid into them with `Solid::mapped`. **Every truck user who wants fillets has to do this.**
+2. **Inverted faces.** `fillet_with_side` panics with "This wire is not closed" (in `create_new_side`'s `!orientation()` branch) whenever a side face has `orientation() == false`. `tsweep` and extrusions produce exactly those faces.
+   - Boxes are therefore built with `primitive::cuboid`.
+   - Before filleting, any face with `orientation() == false` is rewritten as the identical face: oriented boundary wires, inverted surface, and `orientation = true`. The edges, vertices, point set and normals are all unchanged.
+   - Without this, K8a panics. Set `KBENCH_TRUCK_NO_NORMALIZE` to reproduce.
+3. **Orientation.** truck's sweeps don't fix orientation. A K6 profile whose normal points against the revolution direction silently gives an **inside-out solid** (volume −4,711.7). The profiles were ordered so that their normals follow the sweep. OCCT normalizes this automatically.
+4. **Periodic faces.** Full revolutions need `division ≥ 2`, so every periodic face is split in two. For example, K6a has 8 faces where 4 are nominal, and the K2 hole wall has 2 faces.
+
+### truck results (task 1.6)
+The final run took 1 min 54 s at a load average of 2.4–3.0. `op ms` is the median of 5 runs. "—" means not produced.
+
+| Case | Status | Mesh volume (mm³) | rel_err | Watertight | Faces (nominal) | Edges | op ms | tess ms | Triangles | Reason / notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| K1 | **panic** | — | — | — | — | — | — | — | — | `Option::unwrap()` on `None` in `truck-geometry/.../rbf_surface/algo.rs:955`. The 4 disjoint x-edges fillet fine; the first edge that meets an existing fillet (y-edge x=0 z=0) panics. |
+| K2 | pass | 22,431.966 | 1.2e-4 | yes | 8 (7) | 18 | 4,793 | 32.0 | 4,336 | `and(box, cyl.not())`. The hole wall is split into 2 faces. **4.8 s for one boolean** (5.1 s at tol 0.05, 10.3 s in a busier earlier run). |
+| K3 | error | — | — | — | — | — | 4,791 | — | — | The K2 boolean works, but each top-hole arc has the same half-cylinder at both ends (a closed loop), and truck supports neither continuous edges nor closed loops. With a 3-way split the K2 boolean itself returns `None`; with a 4-way split `fillet_with_side` **panics** (`intersection_curve.rs:246`). |
+| K4 | error | — | — | — | — | — | — | — | — | Unsupported: no solid shell, hollow or thicken op. truck-geometry master has only an `Offset` surface decorator. |
+| K5 | error | — | — | — | — | — | — | — | — | Unsupported: no 3D edge chamfer. The unreleased `truck-drafting` crate only chamfers 2D wire corners, which would be an alternative construction. |
+| K6a | pass | 4,711.663 | 1.5e-4 | yes | 8 (4) | 16 | <0.1 | 0.9 | 704 | `rsweep(face, Rad(2π), division 2)`: every face is split in 2 |
+| K6b | pass | 1,178.097 | 2.4e-7 | yes | 6 (6) | 12 | <0.1 | 0.5 | 196 | `rsweep(face, π/2, 1)` |
+| K7 | **none** | — | — | — | — | — | 1,066 | — | — | The **first** Ø4 hole's `and` returns `None`. No native pattern. Probing (`X:` diagnostic cases): one through-hole succeeds only for R = 5; R = 2, 3, 4, 4.5 and 6 all fail, at any position and for both box constructions. |
+| K8a | pass | 6,228.416 | 1.9e-4 | yes | 12 (12) | 30 | 7.9 | 70.5 | 6,364 | 4 sequential `fillet_with_side` calls (r = 8, 3, 2, 2). Within bounds. Needs the inverted-face normalization; without it, this panics. |
+| K8b | **panic** | — | — | — | — | — | — | — | — | The same `rbf_surface/algo.rs:955` unwrap, on the 2nd of the 3 corner edges. truck can't build a vertex blend. |
+| K9a | error | — | — | — | — | — | — | — | — | Source K1 is not produced (it panics) |
+| K9b | error | — | — | — | — | — | — | — | — | Source K3 is not produced. Even if it were, truck-stepio has no STEP writer for `ApproxFilletSurface`. Informational: **truck's own round trip of the unfilleted K2 fails** (`results/step/truck-K2.step`: "Lookup failed for #175 …", then `Solid::extract` → `NotClosedWire`). |
+| K9c | error | — | — | — | — | — | — | — | — | Importing `occt-cadrum-K1.step` fails: `Solid::extract` → `NotClosedWire` |
+| K9d | error | — | — | — | — | — | — | — | — | Importing `occt-cadrum-K3.step` fails: `Solid::extract` → `SameVertex` |
+| K10 | 4 pass, 2 panic, 3 error, 1 none | — | — | — | — | — | — | — | — | Every case truck produces (K2, K6a, K6b, K8a) is **bit-identical** across two runs (relative difference 0.0, same face and edge counts). K10:K1 and K10:K8b panic. The rest inherit their source error. |
+| K11a | none (desired) | — | — | — | — | — | 1.3 | — | — | The first r = 15 edge succeeds (r < 20 fits), and the second returns `None` |
+| K11b | none (acceptable) | — | — | — | — | — | 0.5 | — | — | `or` returns `None`. Coplanar or tangent faces aren't supported (crate docs). |
+| K11c | none (acceptable) | — | — | — | — | — | 0.4 | — | — | `and` returns `None` |
+
+**truck score:**
+- K1–K8b: **4/10 pass** (K2, K6a, K6b, K8a). **K1 and K8b panic** (a hard fail).
+- K9: 0/4. K10: 4/4 of the produced cases are deterministic.
+- K11: 3/3 succeed.
+- **Gates: it fails.** K1 panics and K4 is unsupported. K2 and K11 pass.
+
+### monstertruck results (task 1.7, about 1 h of the 2 h cap)
+Run only on what truck fails, plus K11 (`results/monstertruck.jsonl`, 18 rows, 8 s).
+
+| Case | Status | Mesh volume (mm³) | rel_err | Watertight | Faces (nominal) | Edges | op ms | tess ms | Triangles | Reason / notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| K1 | **panic** | — | — | — | — | — | — | — | — | `fillet_edges(12 edges, r = 3)` panics with "out of bounds access" |
+| K3 | **fail** | 22,431.982 | 4.4e-4 | yes | 8 (8) | 18 | 51.4 | 6.4 | 4,386 | `fillet_edges` **returns `Ok` but fillets nothing**. Internally "cut face0 by bezier" fails and the chain is rolled back silently. The volume equals K2's; see the spec issue below. |
+| K4 | error | — | — | — | — | — | — | — | — | Unsupported: no shell or offset op either. `OffsetSurface` and `surface_offset` exist only as geometry. |
+| K5 | **pass** | 23,840.000 | 0 | yes | 10 (10) | 24 | 5.3 | 0.4 | 28 | **Native chamfer:** `fillet_edges` with `FilletProfile::Chamfer`, r = d = 2 |
+| K7 | **pass** | 22,745.608 | 9.9e-5 | yes | 16 (11) | 42 | 971 | 25.2 | 46,224 | 5 sequential `monstertruck_solid::difference` calls. The 5 hole walls are each split in 2. No native pattern. |
+| K8b | **fail** | 23,961.313 | 5.5e-3 | yes | 7 (10) | 15 | 1.8 | 4.5 | 3,982 | `Ok`, but only 1 of the 3 corner edges was filleted. V = abc − r²(1−π/4)·20 exactly. |
+| K9a | error | — | — | — | — | — | — | — | — | Source K1 panics |
+| K9b | error | — | — | — | — | — | — | — | — | The source K3 isn't valid, so it was deliberately **not exported**. The OCCT adapter imports `monstertruck-*.step` as a fallback, and an unfilleted file there would mislead it. |
+| K9c | **pass** | 23,339.641 | 5.2e-5 | yes | 26 (26) | 48 | 5.4 (import) | 5.9 | 35,324 | Imports **OCCT's** K1 correctly |
+| K9d | error | — | — | — | — | — | — | — | — | OCCT's K3: `extract` fails with "Two same vertices cannot construct an edge" |
+| K10 | 2 pass, 2 fail, 1 panic | — | — | — | — | — | — | — | — | Bit-identical across two runs (relative difference 0.0) for K3, K5, K7 and K8b. The fails and the panic are inherited from the source cases. |
+| K11a | error (desired) | — | — | — | — | — | <0.1 | — | — | Typed `FilletError::DegenerateEdge` ("Edge too short for fillet radius") |
+| K11b | error (acceptable) | — | — | — | — | — | 0.6 | — | — | Typed `ShapeOpsError`: "invalid output shell for `or`" |
+| K11c | error (acceptable) | — | — | — | — | — | 0.5 | — | — | Typed `ShapeOpsError` (the same message, for `and`) |
+
+**monstertruck outcome:**
+- **Rescued:** K5, K7 and the K9c import.
+- **Not rescued:**
+  - K1 (panic)
+  - K3 and K8b (silent wrong results)
+  - K4 (unsupported)
+  - K9a, K9b and K9d
+- K11: 3/3 succeed, all with typed errors.
+- truck plus monstertruck together still fail the K1 and K4 gates.
+
+### Provenance and history (for Phase 5 topological naming)
+These findings come from reading the truck master source (`truck-topology`, `truck-shapeops`, `truck-modeling`) and the monstertruck 0.4.3 source (`-topology`, `-solid`, `-fillet`, `-modeling`).
+
+**Neither kernel has any face or edge provenance.**
+- There is no generated, modified or deleted history, and no builder object that records it, for booleans, fillets or sweeps.
+- `FaceID`/`EdgeID`/`VertexID` are `ID::new(Arc::as_ptr(..))`, which is **the address of the geometry's `Arc`**. They are unique within a process, but they aren't stable across runs, across `Solid::mapped`, or across any operation.
+- Measured probe (note on truck's K1 row): after K2's boolean, **0 of 8** result faces keep an input `FaceID`.
+- A Phase 5 naming scheme on truck or monstertruck would need its own history layer. That means matching faces geometrically before and after every op. The OCCT section below has `Modified()` history, though only partially.
+
+### Build time and binary size
+- **Clean release build, local**, measured with a fresh `CARGO_TARGET_DIR` and dependencies already downloaded:
+
+  | Kernel | Wall time | CPU time | Load average |
+  |---|---|---|---|
+  | truck | **24.0 s** | 138 CPU-s | about 20 |
+  | monstertruck | **25.8 s** | 152 CPU-s | about 20 |
+
+  Both are pure Rust: no C++, CMake or prebuilt downloads. truck at master is a **git dependency**, so a clean CI build also clones the truck repository. A crates.io release with the fillet module doesn't exist. CI wasn't measured. Given the pure-Rust build of about 140 CPU-s, an uncached `macos-latest` build should be comfortably under the gates, but this is unverified.
+- **Binary size, stripped release** (`strip`), against `spikes/hello`, which is 342,920 B:
+
+  | Binary | Size | Delta against hello |
+  |---|---|---|
+  | `kernel-bench-truck` | 4,061,656 B | **+3.7 MB** |
+  | `kernel-bench-monstertruck` | 4,875,584 B | **+4.5 MB** |
+
+  These include the harness and `serde_json`. The harness-only `isolation-probe` is 445,848 B, so the kernels alone add about **+3.6 MB** (truck) and **+4.4 MB** (monstertruck). That's a fifth of OCCT's +19 MB.
+- **Contributor setup:** none beyond `cargo`, plus network access to GitHub for the truck git dependency.
+
+### API ergonomics, error types and maintenance (qualitative)
+**truck**
+- *Errors.* Failures are `Option` (`and`/`or`/`fillet_with_side` → `None`) with no reason attached, and many paths **panic**. The panics seen here:
+  - `Option::unwrap()` in `rbf_surface/algo.rs:955` (K1, K8b)
+  - `intersection_curve.rs:246` (K3 with a 4-way cylinder split)
+  - "This wire is not closed" (`Face::new` in the fillet)
+  - `rsweep` panics on a bad division
+  - `triangulation` panics on a tolerance below `TOLERANCE`
+
+  `Solid::extract` and `try_new` return a typed `truck_topology::errors::Error`. In an app, every truck call would have to sit behind `catch_unwind`.
+- *Booleans.* They're scale- and radius-sensitive. A box minus one through-hole succeeds for R = 5 but returns `None` for R = 2, 3, 4, 4.5 and 6 (any position, either box construction, tolerance 0.001–0.05). truck's own `punched_cube` test geometry, scaled ×20 with r = 0.1, panics. Coplanar unions and differences return `None` (the docs say tangent faces aren't supported). They're also slow: about 5–10 s for one hole at 0.01 mm under load. Both points match the crate doc: "transversal intersections only … performance optimization … remains a future task".
+- *Fillets.* The released crates have none. On master, filleting is a low-level, one-edge-at-a-time API: the caller finds the two faces and the two side faces, splices the results into the shell, and supplies its own geometry enums. Edges meeting at a corner, closed loops and chains don't work.
+- *Missing ops.* No shell or offset solid, no chamfer, no pattern, no mass properties.
+- *STEP.* It can't write fillet surfaces (`ApproxFilletSurface` has no `StepSurface` impl). It fails to re-import its own export of the unfilleted K2 (`Lookup failed for #175 …`, then `NotClosedWire`). It rejects OCCT's K1 (`NotClosedWire`) and K3 (`SameVertex`).
+- *Maintenance.* The last crates.io release was 2024-09-20. Master is active (100+ commits since March 2026, though mostly dependency upgrades and fixes, with the fillet module last touched in May 2026). Bus factor ≈ 1: `ytanimura` has 2,613 of the commits, out of 16 contributors.
+
+**monstertruck**
+- *Errors.* Booleans return `Result<Solid, ShapeOpsError>` and fillets `Result<(), FilletError>` (thiserror, with variants such as `DegenerateEdge` and `NonManifoldEdge`). That's a real improvement on truck.
+- *Ops.* It has a high-level `fillet_edges` (multi-edge, chained and closed-wire), chamfer and ridge profiles, variable radius, and a healing crate.
+- **But `fillet_edges` fails silently.** When a chain fails internally, it rolls back and still returns `Ok(())`. The `MT_FILLET_DEBUG=1` output for K3 shows "cut face0 by bezier" failing. K3 came back unfilleted, and K8b came back with 1 of 3 edges filleted. K1 panics ("out of bounds access").
+  - The adapter now checks that one blend face is added per selected edge. Without that check, K3 would have **passed**: the volume difference between K2 and K3 is only 3.1e-4, which is inside the spec's 1e-3 tolerance (see the spec issue below).
+- *Missing ops.* No shell or offset op either.
+- *Maintenance.* It's one person's fork (`virtualritz`, 189 commits on top of truck's history), with 45 stars and 2,361 total downloads. It's released regularly (0.4.1–0.4.3, Sep–Nov 2026).
+
+**Spec issue found (for whoever owns the method):** K3's volume check can't tell a filleted K3 from an unfilleted K2. The difference is 7.04 mm³, a relative 3.1e-4, below `VOLUME_REL_TOL` = 1e-3. Adapters should also require the face count to rise, or the B-rep to contain a blend face. The truck adapter can't hit this case (it fillets explicitly, edge by edge). The monstertruck adapter checks it.
+
+### Verdict (input to ADR 0003)
+- **truck fails the hard gates.** K1 and K8b panic, K4 is unsupported, K7 returns `None`, and STEP is unusable both ways.
+- monstertruck rescues K5 (native chamfer), K7 and the cross-import of OCCT's K1 (K9c). It still fails K1 (panic), K4 (unsupported), K3 and K8b (`fillet_edges` returns `Ok` with edges silently skipped) and K9d.
+- **Neither kernel has provenance or mass properties.** Both are small (+3.6 to +4.4 MB) and fast to build, which is their only clear advantage over OCCT.
+
 ## OCCT (cadrum) results (tasks 1.8–1.9)
 
 Measured 2026-12-13 on an Apple M4 (10 cores, macOS, rustc 1.100.1). The adapter is `spikes/kernel-bench/occt` (bin `kbench-occt`), and its rows are in `results/occt-cadrum.jsonl`. Run `cargo run --release` in that directory; it takes about 1 s for all 27 rows.

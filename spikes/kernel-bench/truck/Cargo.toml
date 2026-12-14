@@ -1,0 +1,25 @@
+[package]
+name = "kernel-bench-truck"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "truck adapter for the Phase 1 kernel bake-off (tasks 1.6-1.7). Throwaway spike code."
+
+# Standalone project: not part of the main workspace.
+[workspace]
+
+# truck is pinned to a master commit: the crates.io releases (truck-modeling 0.6.0,
+# truck-shapeops 0.4.0) contain no fillet module at all. Master carries the same
+# version numbers plus the unreleased `truck_shapeops::fillet`.
+[dependencies]
+kernel-bench-common = { path = "../common" }
+truck-modeling = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4" }
+truck-shapeops = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4" }
+truck-meshalgo = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4" }
+truck-stepio = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4" }
+truck-topology = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4" }
+truck-geometry = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4" }
+truck-geotrait = { git = "https://github.com/ricosjp/truck", rev = "f635820ab7e4bbdaeaf8eca44586fd7ef6b8d0c4", features = ["derive"] }
+
+[profile.release]
+debug = false
