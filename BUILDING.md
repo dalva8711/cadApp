@@ -34,3 +34,12 @@ or build OCCT from source with cadrum's `source` feature and a sha256-verified `
 
 ## Build-time pin check
 `crates/kernel/build.rs` stops the build unless `OCCT_ROOT` is set and its `.cadapp-verified-sha256` stamp matches the hash pinned in `third_party/occt/SHA256SUMS`. This also covers `cargo --manifest-path ...` run from outside the repo, where `.cargo/config.toml` isn't loaded (review 1.21–1.22, S1). To relink deliberately against your own OCCT build, set `CADAPP_ALLOW_UNPINNED_OCCT=1`, as shown above.
+
+## CI
+The `check` job (`.github/workflows/ci.yml`, `macos-latest`) restores the verified OCCT tree from `actions/cache` (keyed on `third_party/occt/SHA256SUMS`), runs `scripts/fetch-occt.sh` and `scripts/test-fetch-occt.sh`, then fmt, clippy `-D warnings` and tests. It fails if cadrum ever logs an OCCT download, or if anything other than `cad-kernel` depends on cadrum. GPU tests skip themselves when no adapter is found; the job logs the runner's Metal device.
+
+Measured in task 1.25 (`check` job run time, excluding time queued for a macOS runner):
+- **OCCT not cached** (run 49346705789; target dir only partly restored): 9 min 3 s (fetch 3 s, self-test 12 s, clippy 3 min 2 s, test 4 min 17 s).
+- **Cached** (OCCT tree and target dir restored; runs 49350933627 and 49351896594): 2 min 9 s and 2 min 32 s. Those runs took 12 min 14 s and 7 min 37 s end to end, most of it waiting for a macOS arm64 runner.
+
+If a macOS job is cancelled because it was "not acquired by Runner", that is runner capacity, not a red build: `gh run rerun <run-id> --failed`.

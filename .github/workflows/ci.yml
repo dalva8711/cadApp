@@ -65,10 +65,12 @@ jobs:
             echo "::error::cadrum must be a dependency of cad-kernel only (ADR 0003 §3)"
             exit 1
           fi
-      # GPU tests skip themselves when wgpu finds no adapter; this logs what the runner exposes.
-      - name: Report GPU
+      # GPU tests skip themselves when wgpu finds no adapter; this logs whether the runner exposes a
+      # Metal device (informational, never fails the job).
+      - name: Report Metal device
         if: always()
-        run: system_profiler SPDisplaysDataType
+        continue-on-error: true
+        run: echo 'import Metal; print("Metal device:", MTLCreateSystemDefaultDevice()?.name ?? "none")' | swift -
 
   # License policy check (ADR 0006, deny.toml). cargo-deny-action is a Docker
   # container action, so it runs on Linux; license metadata is host-independent.
