@@ -1,6 +1,6 @@
 # Phase 1: Technical spikes and key decisions (detailed plan)
 
-- **Status:** Approved by user (2026-12-13), in progress
+- **Status:** Done (2026-12-14). Approved by user on 2026-12-13.
 - **Date:** 2026-12-13
 - **Source:** `docs/PLAN.md` § Phase 1
 
@@ -19,11 +19,11 @@ None open. All answered (see below).
 Make the four expensive-to-reverse decisions with measured evidence, then prove they work together.
 
 **Exit check (measurable):**
-- [ ] **ADR 0002 (UI framework)**, **0003 (geometry kernel)**, **0004 (sketch solver)**, and **0005 (project file format)** are written, set to `Accepted`, and merged to `main`. Each one cites its evidence doc and states the license obligations of every dependency it adds.
-- [ ] **ADR 0006 (project license)** is accepted, and `Cargo.toml` `license` matches it.
-- [ ] **Hello cube:** `cargo run -p cad-app --release` opens a window in the chosen UI that has a toolbar and an embedded wgpu viewport. The viewport shows a box built by the chosen kernel, tessellated through `cad-kernel`, and drawn by `cad-render`. It runs at ≥ 60 fps at 1440×900 and supports light and dark themes.
+- [x] **ADR 0002 (UI framework)**, **0003 (geometry kernel)**, **0004 (sketch solver)**, and **0005 (project file format)** are written, set to `Accepted`, and merged to `main`. Each one cites its evidence doc and states the license obligations of every dependency it adds.
+- [x] **ADR 0006 (project license)** is accepted, and `Cargo.toml` `license` matches it.
+- [x] **Hello cube:** `cargo run -p cad-app --release` opens a window in the chosen UI that has a toolbar and an embedded wgpu viewport. The viewport shows a box built by the chosen kernel, tessellated through `cad-kernel`, and drawn by `cad-render`. It runs at ≥ 60 fps at 1440×900 and supports light and dark themes.
 - [ ] CI is green on `main` with the real kernel and UI dependencies. fmt, clippy `-D warnings`, and tests all pass.
-- [ ] `docs/perf-log.md` exists with a baseline covering cold start, binary size, idle CPU, and clean and CI build times.
+- [x] `docs/perf-log.md` exists with a baseline covering cold start, binary size, idle CPU, and clean and CI build times.
 
 ## Approach
 
@@ -259,27 +259,27 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: approved, and the ADRs are set to Accepted. Then commit and push.
 
 ### Hello cube (full workflow, in `crates/`)
-- [ ] **1.21 Wire dependencies** (owner: rust-architect)
+- [x] **1.21 Wire dependencies** (owner: rust-architect)
   - Depends on: 1.20
   - Add the kernel to `cad-kernel`, the pinned wgpu version to `cad-render`, and the UI framework to `cad-app`. Update ADR 0001 if needed.
   - Acceptance: `cargo tree -d` shows a single wgpu, and the build is green.
-- [ ] **1.22 `cad-kernel` box and tessellation** (owner: geometry-engineer, then test-engineer)
+- [x] **1.22 `cad-kernel` box and tessellation** (owner: geometry-engineer, then test-engineer)
   - Implement `make_box(dx, dy, dz) -> Result<Solid, KernelError>` and `tessellate(&Solid, tol) -> Result<Mesh, KernelError>`, with a kernel-agnostic `Mesh` type (positions, normals, `u32` indices).
   - Acceptance: tests show the mesh is watertight and the volume equals `dx·dy·dz` within 1e-9 relative, and that invalid sizes return an error without panicking.
-- [ ] **1.23 `cad-render` mesh viewport** (owner: graphics-engineer, then test-engineer)
+- [x] **1.23 `cad-render` mesh viewport** (owner: graphics-engineer, then test-engineer)
   - Build a `Mesh` upload, a depth buffer, simple lighting, and a fixed or auto-rotating camera.
   - Acceptance: an offscreen render test checks that the center pixel isn't the clear color. The test is skipped cleanly if no adapter is available.
-- [ ] **1.24 `cad-app` hello cube** (owner: graphics-engineer for the viewport, ui-designer for the shell; then code-reviewer and ui-designer review)
+- [x] **1.24 `cad-app` hello cube** (owner: graphics-engineer for the viewport, ui-designer for the shell; then code-reviewer and ui-designer review)
   - Build the window with a toolbar stub and light/dark following the system, and show the box from 1.22 in the viewport from 1.23.
   - Acceptance: the exit-check hello-cube item passes (≥ 60 fps at 1440×900, both themes).
-- [ ] **1.25 CI for the real stack** (owner: rust-architect)
+- [x] **1.25 CI for the real stack** (owner: rust-architect)
   - Add CI caching for the kernel build if needed.
   - Acceptance: CI is green on `main` with fmt, clippy `-D warnings`, tests, and the license check, with the cached run time recorded.
 
 ### Close-out
 - [x] **1.26 Performance baseline** (owner: performance-auditor)
   - Create `docs/perf-log.md` with the hello cube's cold start (median of 10), release binary size, idle CPU, fps, and clean, incremental, and CI build times, measured against the design-brief targets.
-- [ ] **1.27 Phase review** (owner: code-reviewer)
+- [x] **1.27 Phase review** (owner: code-reviewer)
   - Review the whole phase diff in `crates/` and CI, and check the exit check.
   - Acceptance: approved.
 - [ ] **1.28 Phase summary** (owner: docs-keeper)

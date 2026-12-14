@@ -8,11 +8,30 @@ This folder is the project's memory. Any markdown file that helps track **what h
 |---|---|
 | [PLAN.md](PLAN.md) | The phased build plan, the source of truth for what comes next |
 | [DESIGN_BRIEF.md](DESIGN_BRIEF.md) | Product and design decisions from the planning session |
-| [PROGRESS.md](PROGRESS.md) | Running log of completed work, one entry per finished task |
+| [PROGRESS.md](PROGRESS.md) | Running log of completed work, one entry per finished task. The Phase 1 summary is at the top. |
 | [decisions/](decisions/) | Architecture Decision Records (ADRs), one per major technical choice. Start from `TEMPLATE.md`. |
-| [specs/](specs/README.md) | Detailed specs for subsystems, written before they're built |
-| [phase-plans/](phase-plans/) | Detailed plan for each phase, **required and approved by the user before the phase starts**. Start from `TEMPLATE.md`. |
-| `perf-log.md` | Performance measurements over time, kept by `performance-auditor` (created at the end of Phase 1) |
+| [decisions/0001-workspace-layout.md](decisions/0001-workspace-layout.md) | ADR 0001: Cargo workspace layout and crate layering (Accepted, amended 2026-12-14) |
+| [decisions/0002-ui-framework.md](decisions/0002-ui-framework.md) | ADR 0002: UI framework is GPUI with gpui-component, and the viewport is a `CAMetalLayer` (Accepted 2026-12-14) |
+| [decisions/0003-geometry-kernel.md](decisions/0003-geometry-kernel.md) | ADR 0003: geometry kernel is OCCT via cadrum 0.9.3 (Accepted 2026-12-14) |
+| [decisions/0004-sketch-solver.md](decisions/0004-sketch-solver.md) | ADR 0004: sketch solver is a custom Levenberg–Marquardt solver, with ezpz as the oracle (Accepted 2026-12-14) |
+| [decisions/0005-project-file-format.md](decisions/0005-project-file-format.md) | ADR 0005: project file is a zip with JSON, persistent IDs, and migrations (Accepted 2026-12-14) |
+| [decisions/0006-project-license.md](decisions/0006-project-license.md) | ADR 0006: project license is MIT OR Apache-2.0 (Accepted 2026-12-14) |
+| [specs/](specs/README.md) | Detailed specs for subsystems, written before they're built. The index of specs and evidence is in `specs/README.md`. |
+| [specs/file-format.md](specs/file-format.md) | Spec for the `.cad` project file: layout, encoding, versioning, and migrations (Draft, Phase 1 task 1.18) |
+| [specs/ui-spike-results.md](specs/ui-spike-results.md) | Evidence for ADR 0002: the GPUI viewport check, measurements, and scoring |
+| [specs/ui-spike/](specs/ui-spike/) | UI spike detail: `gpui.md`, `iced.md`, `slint.md`, and `design-scoring.md` (blind design scoring) |
+| [specs/kernel-benchmark.md](specs/kernel-benchmark.md) | Evidence for ADR 0003: the kernel method, cases K1–K11, results, and scores |
+| [specs/sketch-solver-benchmark.md](specs/sketch-solver-benchmark.md) | Evidence for ADR 0004: the solver survey, cases S1–S5, and results |
+| [specs/measurement-review.md](specs/measurement-review.md) | Code review of the spike measurement code (tasks 1.10 and 1.17) |
+| [specs/adr-review.md](specs/adr-review.md) | ADR consistency review for ADRs 0001–0006 (task 1.20, APPROVE), plus the follow-up checklist and the deferred list |
+| [specs/reviews/](specs/reviews/) | Code and UI reviews: `1.21-1.22.md`, `1.24-ui.md`, and `phase-1.md` (the phase review, task 1.27) |
+| [specs/screenshots/](specs/screenshots/) | Hello cube screenshots, light and dark (`hello-cube-light.png`, `hello-cube-dark.png`) |
+| [perf-log.md](perf-log.md) | Performance measurements over time, kept by `performance-auditor`. **Created 2026-12-14** (Phase 1 task 1.26, baseline at commit `1b5847a`). |
+| [phase-plans/](phase-plans/) | Detailed plan for each phase, **required and approved by the user before the phase starts**. Start from `TEMPLATE.md`. Phase 1 is in [phase-1.md](phase-plans/phase-1.md). |
+| [../spikes/README.md](../spikes/README.md) | Throwaway Phase 1 prototypes (`spikes/`), their purpose, the run commands, and the version census. Deleted after Phase 2. |
+| [../scripts/](../scripts/) | Helper scripts: `fetch-occt.sh` (sha256-verified OCCT fetch), `test-fetch-occt.sh` (its offline self-test), and `perf-baseline.sh` (the performance baseline) |
+| [../BUILDING.md](../BUILDING.md) | How to build the app from a clean checkout, including the OCCT fetch step |
+| [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Licenses and notices for each third-party crate, following ADR 0006 |
 | [../CLAUDE.md](../CLAUDE.md) | Rules for Claude: the read-first list, the plan-before-each-phase rule, the task workflow, and the engineering rules |
 | [../.claude/agents/](../.claude/agents/) | The 10 project agents |
 

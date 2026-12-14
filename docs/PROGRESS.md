@@ -4,6 +4,132 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 1 complete: summary (Technical spikes and key decisions)
+
+**Status:** Done, except the CI-green box, which the main session will tick once `main` is confirmed green. See [phase-plans/phase-1.md](phase-plans/phase-1.md).
+
+**Decisions** (all Accepted 2026-12-14 after the 1.20 ADR review, [adr-review.md](specs/adr-review.md), APPROVE):
+- **UI: GPUI** with gpui-component, viewport through `NativeView` + `CAMetalLayer`, wgpu 31. [ADR 0002](decisions/0002-ui-framework.md)
+- **Kernel: OCCT via cadrum 0.9.3**, with a sha256-pinned prebuilt OCCT and a fail-closed build. Only `cad-kernel` depends on it. [ADR 0003](decisions/0003-geometry-kernel.md)
+- **Sketch solver: a custom Levenberg–Marquardt solver**, with ezpz as the oracle and fallback. The sparse `faer` port is deferred to Phase 4. [ADR 0004](decisions/0004-sketch-solver.md)
+- **File format: zip with `meta.json`, `document.json` (source of truth), and an optional `cache/mesh.bin` that is never trusted.** Persistent IDs for faces and edges. [ADR 0005](decisions/0005-project-file-format.md), [file-format.md](specs/file-format.md)
+- **License: MIT OR Apache-2.0**, with no copyleft dependency forcing a change. [ADR 0006](decisions/0006-project-license.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
+
+**Shipped:** the hello cube. `cargo run -p cad-app --release` opens a GPUI window with a toolbar stub and a wgpu viewport. The viewport shows a 40×30×20 mm box built by `cad-kernel` (OCCT) and drawn by `cad-render`. Light and dark follow the system. CI runs on the real stack (fmt, clippy, tests, cargo-deny licenses, and an OCCT fetch that is sha256-verified before cargo).
+
+**Exit check:**
+| Item | Result | Evidence |
+|---|---|---|
+| ADRs 0002–0005 Accepted and on `main` | Met | [decisions/](decisions/), [adr-review.md](specs/adr-review.md), [reviews/phase-1.md §5](specs/reviews/phase-1.md) |
+| ADR 0006 Accepted, and `Cargo.toml` license matches | Met (S1 notices gap fixed in 1b5847a) | [ADR 0006](decisions/0006-project-license.md), `Cargo.toml` |
+| Hello cube at ≥ 60 fps at 1440×900, both themes | Met. SELFTEST PASS. Light and dark each 60.0 fps mean, p95 about 17 ms, vsync-locked at 60 Hz | [reviews/phase-1.md §1](specs/reviews/phase-1.md), [screenshots/](specs/screenshots/), [1.24 UI review](specs/reviews/1.24-ui.md) (APPROVE) |
+| CI green on `main` with the real stack | **Pending.** The check and licenses jobs passed on ecffd96 (run 49346705789, attempt 1). Runs for 85aada3 and later were queued at review time | [reviews/phase-1.md §1, §5](specs/reviews/phase-1.md) |
+| `docs/perf-log.md` baseline | Met. Cold start median 115.5 ms, 22.06 MB stripped, idle 0.00%, 60 fps on re-check | [perf-log.md](perf-log.md) |
+
+**Known gaps and deferred items:**
+- **No live VoiceOver pass.** `AXIsProcessTrusted()` was false in this environment. Tab focus traversal is unverified. See [design-scoring.md](specs/ui-spike/design-scoring.md) and [gpui.md](specs/ui-spike/gpui.md).
+- **OCCT mirror deferred** until the user approves publishing a third-party binary. The fetch script fails clearly without `OCCT_MIRROR_URL`. [ADR 0003 §1](decisions/0003-geometry-kernel.md), [adr-review.md](specs/adr-review.md) item 42.
+- **Cached CI time not recorded.** The uncached build took 9 min 3 s. The cached figure is still a `CACHED_TIME` placeholder in the uncommitted `BUILDING.md`. That file is outside this task.
+- **Phase 2 UI carry-overs:** the 8 items and the carry list in [reviews/1.24-ui.md](specs/reviews/1.24-ui.md). They include tokens, one icon set, a vibrant sidebar, the accessibility pass, live-resize lag, and empty and error states.
+- **Phase 4 entry criterion:** the sparse `faer` solver port and entry criteria E1–E12. Also the per-constraint residuals in non-converged reports and the `app → sketch` edge decision. [adr-review.md, "Deferred beyond 1.25"](specs/adr-review.md)
+- **Phase 5 entry criterion:** the cadrum provenance fork, with `Generated`, edge and vertex history, and `Result`-returning constructors. [ADR 0003 §4](decisions/0003-geometry-kernel.md)
+- **Other deferred items** from the same list: the Phase 2 accessibility-tree test, the Phase 5 fillet `source` definition and fuzz target, the Phase 7 BLAKE3 cache hash, the Phase 8 process isolation for kernel ops, and the release items (README and notices, LGPL texts, OCCT source attachments, and the `BUILDING.md` relink section).
+- **Open nits from the phase review (N1–N9):** the occluded-window hot poll, the startup and shutdown blocking, the stale `contentsScale`, the `ui::widgets` bypass, the `drag_events` overflow, the threaded viewport not in CI (N6), the viewport colors not from tokens, the `spikes.yml` expression injection, and the index-count clamp. S1–S3 are fixed. N10 is addressed by the 1.26 baseline. [reviews/phase-1.md §3](specs/reviews/phase-1.md)
+- **Doc hygiene:** the item checkboxes 1–24 in [adr-review.md §6](specs/adr-review.md) are still unticked, although [reviews/1.21-1.22.md](specs/reviews/1.21-1.22.md) reports all 24 done.
+
+**Next:** Phase 2 (design system and app shell). Planning is required first, per CLAUDE.md: a planner-written `phase-plans/phase-2.md`, verified library docs, user questions, and user approval before any code.
+
+---
+
+## 2026-12-14: Phase 1, task 1.27 (phase review and fixes)
+- Code review of the whole Phase 1 diff: **APPROVE (code)**, with no blockers. The exit check was left open for CI and the perf log. S1 through S3 were fixed in code and docs (`RUN_SECS` validation, `Camera::sanitized` on `Set`, and the license rows). S4 is this task's bookkeeping.
+- **Files:** [specs/reviews/phase-1.md](specs/reviews/phase-1.md), `crates/app/src/workspace.rs`, `crates/render/src/camera.rs`, `crates/render/src/viewport.rs`, [decisions/0006-project-license.md](decisions/0006-project-license.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Commit `1b5847a`.
+
+## 2026-12-14: Phase 1, task 1.26 (performance baseline)
+- Baseline on the hello cube, commit `1b5847a`, Apple M4, macOS 27.2.1. Cold start median 115.5 ms (target < 1 s). Stripped release binary 22.06 MB (target ~50 MB). Idle CPU 0.00% over 30 s. fps 58.6 mean on the first run and 60.0 on re-check (3 runs). Peak RSS 99.0 MB. Clean release build 103.9 s, incremental 18.6 s. SELFTEST PASS.
+- The CI build time (5m21s) comes from a run that predates the real-stack CI, so it is not a hello-cube figure. It needs re-recording once CI is green.
+- **Files:** [perf-log.md](perf-log.md), [scripts/perf-baseline.sh](../scripts/perf-baseline.sh). Commit `006aa05`.
+
+## 2026-12-14: Phase 1, task 1.24 (hello cube app and UI review)
+- `cad-app` hello cube: GPUI window with a toolbar stub, `NativeView` hosting the `CAMetalLayer` viewport, light and dark following the system, and a `SELFTEST` mode. Geometry is built on a worker thread. Screenshots committed.
+- Added ADR 0001 placement rows for `bytemuck`, `objc2-core-foundation`, and `libc`, and kept the proptest regression seed.
+- UI review (ui-designer): **APPROVE for Phase 1 scope**, with 8 Phase 2 carry-overs.
+- **Files:** `crates/app/`, [specs/screenshots/hello-cube-light.png](specs/screenshots/hello-cube-light.png), [specs/screenshots/hello-cube-dark.png](specs/screenshots/hello-cube-dark.png), [specs/reviews/1.24-ui.md](specs/reviews/1.24-ui.md), [decisions/0001-workspace-layout.md](decisions/0001-workspace-layout.md). Commits `85aada3`, `7cd967e`, `6eaa9b1`.
+
+## 2026-12-14: Phase 1, task 1.23 (cad-render mesh viewport)
+- `cad-render`: mesh upload, depth buffer, 4× MSAA, simple hemispheric and key lighting, an orbit camera, and a render thread per viewport with an `mpsc` command channel. Offscreen GPU tests check the center pixel, the clear color, and that the two themes differ. No GPUI or AppKit type is in the public API.
+- **Files:** `crates/render/`. Commit `9505187`. Related: [decisions/0002-ui-framework.md](decisions/0002-ui-framework.md).
+
+## 2026-12-14: Phase 1, tasks 1.21, 1.22 (wire dependencies, cad-kernel box and tessellation)
+- 1.21: wired the kernel, wgpu, and UI dependencies, with the OCCT fetch pinned by sha256 and a fail-closed cadrum build.
+- 1.22: `cad-kernel` exposes `make_box` and `tessellate` behind a kernel-agnostic `Mesh`, with typed errors and tests for watertightness and volume.
+- Review fixes: S1, a `build.rs` guard so an unverified OCCT can't be linked. S2, `Solid` is `!Send` and `!Sync`.
+- **Files:** `crates/kernel/`, `Cargo.toml`, `scripts/fetch-occt.sh`, [specs/reviews/1.21-1.22.md](specs/reviews/1.21-1.22.md). Commits `78d8b09`, `70404fd`, `b28c371`. Related: [decisions/0003-geometry-kernel.md](decisions/0003-geometry-kernel.md).
+
+## 2026-12-14: Phase 1, task 1.25 (CI for the real stack)
+- CI now fetches OCCT with `scripts/fetch-occt.sh` before cargo, caches it, and fails if the build log shows a prebuilt download from an unpinned URL. It also checks `cargo tree --invert cadrum` and runs the licenses job. Uncached check time: 9 min 3 s.
+- Not done: the cached time is unrecorded, the OCCT mirror is deferred pending user approval, and the optional `source` job was skipped.
+- **Files:** `.github/workflows/ci.yml`, `.github/workflows/spikes.yml`, `scripts/fetch-occt.sh`, `scripts/test-fetch-occt.sh`, [specs/adr-review.md](specs/adr-review.md). Commit `ecffd96`.
+
+## 2026-12-14: Phase 1, task 1.20 (ADR review)
+- Reviewed ADRs 0001–0006 for consistency with each other and with the layering. **APPROVE.** ADRs 0002–0006 are set to Accepted. A 46-item follow-up checklist covers 1.21–1.25.
+- **Files:** [specs/adr-review.md](specs/adr-review.md), [decisions/](decisions/). Commit `3413e5c`.
+
+## 2026-12-14: Phase 1, tasks 1.14, 1.19 (ADR 0002 and ADR 0006)
+- 1.14: ADR 0002 chooses GPUI (`gpui-pre` 0.3.16 and `gpui-component` 0.13.0), with wgpu 31 for the viewport.
+- 1.19: ADR 0006 keeps MIT OR Apache-2.0. Added `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.md`, `deny.toml`, and a `cargo deny check licenses` job in CI.
+- **Files:** [decisions/0002-ui-framework.md](decisions/0002-ui-framework.md), [decisions/0006-project-license.md](decisions/0006-project-license.md), [specs/ui-spike-results.md](specs/ui-spike-results.md), `deny.toml`, `THIRD_PARTY_NOTICES.md`, `LICENSE-*`, `.github/workflows/ci.yml`. Commit `9389143`.
+
+## 2026-12-14: Phase 1, task 1.12 (UI measurements)
+- Measured every surviving UI candidate on a quiet machine. All pass the gates. GPUI has the fastest cold start and iced the smallest binary.
+- **Files:** [specs/ui-spike-results.md](specs/ui-spike-results.md), `spikes/ui/measure/`. Commit `7be06b2`.
+
+## 2026-12-14: Agents: model assignment
+- Assigned opus, sonnet, or haiku to each agent by task difficulty. Commit `a6c1cfd`.
+
+## 2026-12-13: Phase 1, task 1.10 and review of 1.10/1.17 measurement code
+- 1.10: kernel scoring. OCCT via cadrum scored 86.5 and truck 41. ADR 0003 was first written as Proposed.
+- Code review of the spike measurement code (1.10 and 1.17): no blockers.
+- **Files:** [specs/kernel-benchmark.md](specs/kernel-benchmark.md), [specs/measurement-review.md](specs/measurement-review.md), [decisions/0003-geometry-kernel.md](decisions/0003-geometry-kernel.md). Commits `4072504`, `83a2b9a`.
+
+## 2026-12-13: Phase 1, task 1.17 (sketch solver scoring)
+- Scored the solver candidates and wrote ADR 0004 as Proposed: a custom LM solver with ezpz as the oracle and fallback.
+- **Files:** [decisions/0004-sketch-solver.md](decisions/0004-sketch-solver.md), [specs/sketch-solver-benchmark.md](specs/sketch-solver-benchmark.md). Commit `8bbf745`.
+
+## 2026-12-13: Phase 1, tasks 1.15, 1.16 (sketch solver spike)
+- Built a custom Levenberg–Marquardt solver with DOF and redundancy analysis, and wrapped ezpz. Both pass the drag gate on S2 and S3.
+- **Files:** `spikes/solver/`, [specs/sketch-solver-benchmark.md](specs/sketch-solver-benchmark.md). Commit `2d996cb`.
+
+## 2026-12-13: Phase 1, task 1.13 (blind UI design scoring)
+- Scored the look and tool access, text rendering, and accessibility. Look: iced > Slint > GPUI. Text and accessibility: GPUI > Slint > iced. The live VoiceOver session was not run.
+- **Files:** [specs/ui-spike/design-scoring.md](specs/ui-spike/design-scoring.md). Commit `c9d879b`.
+
+## 2026-12-13: Phase 1, tasks 1.11a, 1.11b, 1.11c, 1.11d (mock screens)
+- Built a mock screen in iced (9.4 MB, 60 fps, no accessibility), in Slint (18 MB, 60 fps, AccessKit, wgpu 30 pin), and in GPUI with gpui-component (21.7 MB, AccessKit, drag verified). 1.11d (egui) was skipped because no candidate failed a hard gate.
+- **Files:** `spikes/ui/`, [specs/ui-spike/iced.md](specs/ui-spike/iced.md), [specs/ui-spike/slint.md](specs/ui-spike/slint.md), [specs/ui-spike/gpui.md](specs/ui-spike/gpui.md). Commits `ab2c317`, `72de8c9`, `f07dcb9`.
+
+## 2026-12-13: Phase 1, tasks 1.6–1.9 (kernel adapters)
+- 1.6–1.7, truck and monstertruck: the adapters fail hard gates. K1 panics, and K4 is unsupported. No provenance.
+- 1.8–1.9, OCCT via cadrum: K1–K11 all pass, with provenance findings and supply-chain findings.
+- **Files:** `spikes/kernel-bench/{truck,monstertruck,occt}/`, [specs/kernel-benchmark.md](specs/kernel-benchmark.md). Commits `cae2aee`, `6b088fa`.
+
+## 2026-12-13: Phase 1, task 1.18 (file-format prototype)
+- Prototype of zip plus JSON, with a migration test, unknown-field preservation, and persistent IDs. ADR 0005 was first written as Proposed.
+- **Files:** `spikes/file-format/`, [decisions/0005-project-file-format.md](decisions/0005-project-file-format.md), [specs/file-format.md](specs/file-format.md). Commit `5c92a24`.
+
+## 2026-12-13: Phase 1, task 1.5 (kernel benchmark harness)
+- Built the kernel-agnostic harness (signed volume, watertightness, JSON rows), and wrote the method and cases K1–K11. Harness tests pass on a cube and a tetrahedron, and on a cube with a deleted triangle.
+- **Files:** `spikes/kernel-bench/common/`, [specs/kernel-benchmark.md](specs/kernel-benchmark.md). Commit `0eccf6e`.
+
+## 2026-12-13: Phase 1, tasks 1.3, 1.4 (risk gates)
+- 1.3: GPUI viewport embedding **passed** through `NativeView` + `CAMetalLayer` (wgpu 31, 60 fps, no per-frame copy).
+- 1.4: OCCT smoke test. cadrum is viable. opencascade-rs aborts on C++ exceptions. Added a window screenshot tool.
+- **Files:** `spikes/gpui-viewport/`, `spikes/occt-smoke/`, [specs/ui-spike-results.md](specs/ui-spike-results.md), [specs/kernel-benchmark.md](specs/kernel-benchmark.md), `spikes/ui/tools/shot.sh`. Commits `80326e5`, `c6cbbf3`, `f23bdd7`.
+
+## 2026-12-13: Phase 1, task 1.2 (spikes scaffold and version census)
+- `spikes/README.md` with the throwaway rules and the version census (wgpu per UI framework, toolchain needs per kernel). Root `Cargo.toml` excludes `spikes/`. Manual `spikes.yml` workflow (`workflow_dispatch` only).
+- **Files:** [spikes/README.md](../spikes/README.md), `Cargo.toml`, `.github/workflows/spikes.yml`. Commit `56e90ce`.
+
 ## 2026-12-14: Phase 1, task 1.1 (CI housekeeping)
 - Phase 0 CI went green on GitHub (run 49197402239).
 - Bumped `actions/checkout` from v4 to v7 (Node 24 runtime) to clear the Node 20 deprecation warning.
