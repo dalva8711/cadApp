@@ -4,6 +4,11 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 1, task 1.1 (CI housekeeping)
+- Phase 0 CI went green on GitHub (run 49197402239).
+- Bumped `actions/checkout` from v4 to v7 (Node 24 runtime) to clear the Node 20 deprecation warning.
+- Phase 1 plan approved by the user. The license stays MIT OR Apache-2.0 unless a dependency forces GPL.
+
 ## 2026-12-13: Phase 0 complete (Setup)
 - **Agents:** 10 agents in `.claude/agents/`: planner, rust-architect, geometry-engineer, graphics-engineer, ui-designer, ai-integration-engineer, code-reviewer, test-engineer, performance-auditor, and docs-keeper.
 - **Docs:** added `decisions/` (with a template and [ADR 0001: workspace layout](decisions/0001-workspace-layout.md)), `specs/`, and `phase-plans/` (with a template and [phase-0.md](phase-plans/phase-0.md)).

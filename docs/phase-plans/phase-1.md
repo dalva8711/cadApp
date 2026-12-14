@@ -1,19 +1,18 @@
 # Phase 1: Technical spikes and key decisions (detailed plan)
 
-- **Status:** Draft
+- **Status:** Approved by user (2026-12-13), in progress
 - **Date:** 2026-12-13
 - **Source:** `docs/PLAN.md` § Phase 1
 
-## Questions for the user (answer before starting)
-1. **Project license.** Our default is to keep **MIT OR Apache-2.0** and switch to **GPL-3.0-or-later** only if a chosen dependency requires it. For example, OCCT is LGPL, which works with a permissive app, while Slint's GPLv3 option would force GPL. Is that OK? (yes/no)
-
-Assumptions you can override with a word: spike code is committed under `spikes/` for reproducibility and deleted once Phase 2 ends. Benchmarks run on the dev machine (Apple M4, macOS 27) and on GitHub `macos-latest`, which is free because the repo is public.
+## Questions for the user
+None open. All answered (see below).
 
 ### Answers already collected (2026-12-13)
 | # | Topic | Answer |
 |---|---|---|
 | 1 | License | cadApp is **free and open source**. Copyleft dependencies (GPL or LGPL) are acceptable, but every ADR must state each dependency's license and what it obliges us to do. The workspace currently declares `MIT OR Apache-2.0`, and some choices may force a change (task 1.19). |
 | 2 | Geometry kernel | "Do some research; let research drive the decision." There's no bias toward pure Rust. The decision follows from a rigorous bake-off (tasks 1.4–1.10). |
+| 4 | Project license | Keep **MIT OR Apache-2.0**, and switch to GPL-3.0-or-later only if a chosen dependency forces it. Spike code is committed and deleted after Phase 2. Benchmarks run on the M4 Mac and on CI. |
 | 3 | UI look | Apple-like, but **not too minimal**. Tools must be quick to reach: a visible toolbar, an inspector, and keyboard shortcuts, not tools buried in menus. This is a weighted criterion in the UI rubric. |
 
 ## Goal and exit check
@@ -178,7 +177,7 @@ Build the real code in `crates/`, following ADR 0001 layering:
 Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (implementer, then code-reviewer on the measurement code). Tasks in `crates/` follow the full CLAUDE.md workflow. **Commit and push after each completed task.** Tracks A–D can run in parallel once the risk gates (1.3 and 1.4) have reported.
 
 ### Setup
-- [ ] **1.1 CI housekeeping** (owner: rust-architect, with docs-keeper for the doc updates)
+- [x] **1.1 CI housekeeping** (owner: rust-architect, with docs-keeper for the doc updates)
   - Bump `actions/checkout@v4` to the current major version in `.github/workflows/ci.yml`. Verify the current version on the actions/checkout releases page, since Node 20 is deprecated.
   - Update `PLAN.md` (Phase 0 note) and `PROGRESS.md` to record that CI went green on 2026-12-14 (run 49197402239).
   - Acceptance: CI is green on the push, with no Node 20 deprecation warning in the run log.

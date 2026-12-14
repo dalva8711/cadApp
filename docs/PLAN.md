@@ -9,7 +9,7 @@ Working name: **cadApp** (to be renamed later). The product decisions behind thi
 | Phase | Status |
 |---|---|
 | 0: Setup | ✅ Done (2026-12-13) |
-| 1: Spikes and decisions | ⏭ Next. Planning required first |
+| 1: Spikes and decisions | 🚧 In progress. Plan approved 2026-12-13 ([phase-1.md](phase-plans/phase-1.md)) |
 | 2–10 | Not started |
 
 ---
@@ -46,7 +46,7 @@ Create one agent definition file for each role below. Each file states the agent
 
 **Exit check:** all agents exist, `cargo build` and `cargo test` pass on an empty workspace, CI is green, and `CLAUDE.md` and the docs structure are in place.
 
-✅ **Done 2026-12-13.** CI is defined but hasn't run yet because the repo has no GitHub remote. See [phase-plans/phase-0.md](phase-plans/phase-0.md).
+✅ **Done 2026-12-13.** CI went green on 2026-12-14 (run 49197402239). See [phase-plans/phase-0.md](phase-plans/phase-0.md).
 
 ---
 
