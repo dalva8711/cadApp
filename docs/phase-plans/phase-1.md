@@ -208,7 +208,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: one JSON row per case.
 - [x] **1.9 OCCT adapter: K7–K11, plus provenance** (owner: geometry-engineer; time-box: 4 h)
   - Acceptance: the full results table is filled in, including the cross-kernel STEP import in K9 and the provenance notes.
-- [ ] **1.10 Kernel scoring and ADR 0003** (owner: rust-architect, with geometry-engineer)
+- [x] **1.10 Kernel scoring and ADR 0003** (owner: rust-architect, with geometry-engineer)
   - Acceptance: `kernel-benchmark.md` has the raw tables, the weighted scores, and the gate results. ADR 0003 states the decision, the dependency licenses and their obligations, and what would make us revisit it. code-reviewer has checked the harness math.
 
 ### Track A: UI bake-off
