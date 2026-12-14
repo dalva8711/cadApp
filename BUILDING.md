@@ -28,6 +28,9 @@ cargo run -p cad-app
 ## Building against a different OCCT
 *To be completed in the release phase.* In short: point `OCCT_ROOT` at an OCCT install laid out like the prebuilt tree:
 ```sh
-cargo build --config 'env.OCCT_ROOT.value="/abs/path/to/occt"' --config 'env.OCCT_ROOT.relative=false'
+CADAPP_ALLOW_UNPINNED_OCCT=1 cargo build --config 'env.OCCT_ROOT.value="/abs/path/to/occt"' --config 'env.OCCT_ROOT.relative=false'
 ```
 or build OCCT from source with cadrum's `source` feature and a sha256-verified `CADRUM_SOURCE_URL` (ADR 0003, "Escape hatch").
+
+## Build-time pin check
+`crates/kernel/build.rs` stops the build unless `OCCT_ROOT` is set and its `.cadapp-verified-sha256` stamp matches the hash pinned in `third_party/occt/SHA256SUMS`. This also covers `cargo --manifest-path ...` run from outside the repo, where `.cargo/config.toml` isn't loaded (review 1.21–1.22, S1). To relink deliberately against your own OCCT build, set `CADAPP_ALLOW_UNPINNED_OCCT=1`, as shown above.

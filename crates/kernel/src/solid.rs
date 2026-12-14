@@ -8,11 +8,23 @@ use crate::limits::{MAX_LENGTH_MM, MIN_LENGTH_MM, check_range};
 /// Opaque: the kernel's representation is private to `cad-kernel` (ADR 0003, §3). Create one
 /// with [`make_box`]; turn it into triangles with [`tessellate`](crate::tessellate).
 ///
-/// A `Solid` is not `Send`: the kernel handle it wraps is tied to the thread that created it.
-/// Build and tessellate on the same worker thread, and hand the resulting
-/// [`Mesh`](crate::Mesh) (plain data, `Send`) to other threads.
+/// A `Solid` is neither `Send` nor `Sync` (enforced by a marker field, ADR 0003): OCCT shape
+/// handles are not safe to share between threads. Build and tessellate on the same worker thread,
+/// and hand the resulting [`Mesh`](crate::Mesh) (plain data, `Send`) to other threads.
+///
+/// ```compile_fail
+/// fn assert_send<T: Send>() {}
+/// assert_send::<cad_kernel::Solid>();
+/// ```
+///
+/// ```compile_fail
+/// fn assert_sync<T: Sync>() {}
+/// assert_sync::<cad_kernel::Solid>();
+/// ```
 pub struct Solid {
     pub(crate) inner: cadrum::Solid,
+    /// Makes `Solid` `!Send` and `!Sync` regardless of what the wrapped type implements.
+    _not_send: std::marker::PhantomData<*const ()>,
 }
 
 impl Solid {
@@ -31,7 +43,10 @@ impl Solid {
     /// Wrap a kernel result, rejecting solids the kernel can silently produce but that are never
     /// valid (ADR 0003, §2.2): no faces, or a volume that is not finite and positive.
     fn checked(op: &'static str, inner: cadrum::Solid) -> Result<Self, KernelError> {
-        let solid = Self { inner };
+        let solid = Self {
+            inner,
+            _not_send: std::marker::PhantomData,
+        };
         let faces = solid.face_count();
         if faces == 0 {
             return Err(KernelError::InvalidResult {
