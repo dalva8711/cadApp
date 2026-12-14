@@ -10,3 +10,4 @@
 
 # spike build outputs
 spikes/**/target
+spikes/ui/tools/winfind

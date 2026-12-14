@@ -191,7 +191,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.3 GPUI viewport embedding** (owner: graphics-engineer; time-box: 4 h)
   - Get a wgpu-rendered rotating cube showing inside a GPUI window.
   - Acceptance: a written result in `docs/specs/ui-spike-results.md` covering the mechanism used, fps, whether there's a copy per frame, and pass or fail against the viewport gate.
-- [ ] **1.4 OCCT build smoke test** (owner: geometry-engineer; time-box: 4 h)
+- [x] **1.4 OCCT build smoke test** (owner: geometry-engineer; time-box: 4 h)
   - Build a box-and-fillet example with `opencascade` 0.3.0 and with `cadrum` 0.9.3, locally and through `spikes.yml`.
   - Acceptance: clean and cached build times (local and CI), the required toolchain, and the binary size delta are recorded in `kernel-benchmark.md`, along with which wrappers are viable.
 

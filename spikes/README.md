@@ -9,9 +9,9 @@ Each spike is its own Cargo project, with an empty `[workspace]` table in its `C
 |---|---|---|
 | `hello/` | Checks that the scaffold builds standalone | 1.2 |
 | `gpui-viewport/` | Can GPUI host a wgpu viewport? **PASS** via `NativeView` + `CAMetalLayer` (see `docs/specs/ui-spike-results.md`). Run with `MODE=native` or `MODE=surface`. | 1.3 |
-| `occt-smoke/` | Do the OCCT wrappers build locally and on CI? | 1.4 |
+| `occt-smoke/` | Do the OCCT wrappers build locally and on CI? cadrum passes; opencascade-rs aborts on errors (see `docs/specs/kernel-benchmark.md`). | 1.4 |
 | `kernel-bench/` | Kernel bake-off K1–K11 (harness plus adapters) | 1.5–1.9 |
-| `ui/` | UI bake-off mock screens plus measurement scripts | 1.11–1.13 |
+| `ui/` | UI bake-off mock screens plus measurement scripts. `ui/tools/shot.sh <pid> <out.png>` captures a single app window. | 1.11–1.13 |
 | `solver/` | Sketch solver bake-off S1–S5 | 1.15–1.16 |
 | `file-format/` | Project file format prototype | 1.18 |
 
@@ -38,5 +38,5 @@ Implication: none of the frameworks is on wgpu 31. Whichever wins, `cad-render` 
 |---|---|---|
 | truck | `truck-modeling` 0.6.0, `truck-shapeops` 0.4.0, `truck-meshalgo` | Pure Rust. Its optional renderer (`truck-platform`) uses wgpu ^22, which we won't use. |
 | monstertruck | `monstertruck-*` 0.4.3 | Pure Rust |
-| OCCT | `opencascade` / `opencascade-sys` 0.3.0 | C++ compiler plus CMake. Builds OCCT from source. To be confirmed in task 1.4. |
-| OCCT | `cadrum` 0.9.3 | Statically linked OCCT. Toolchain to be confirmed in task 1.4. |
+| OCCT | `opencascade` / `opencascade-sys` 0.3.0 | C++ compiler plus CMake (CMake 4.x needs `CMAKE_POLICY_VERSION_MINIMUM=3.5`). Builds OCCT 7.8.1 from source: 445 s locally, 28 min uncached on CI. **Aborts on C++ exceptions.** |
+| OCCT | `cadrum` 0.9.3 | Downloads a prebuilt static OCCT 8.0.2 (no CMake; network access needed), or builds from source with the `source` feature. 21 s locally, 90 s uncached on CI. Typed errors. **Chosen OCCT adapter for 1.8–1.9.** |
