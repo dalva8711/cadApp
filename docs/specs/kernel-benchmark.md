@@ -1,6 +1,6 @@
 # Kernel benchmark (Phase 1, Spike B)
 
-Evidence for ADR 0003 (geometry kernel). The method and cases K1–K11 are defined in task 1.5 (the next section). Build-gate and per-kernel results follow it.
+Evidence for ADR 0003 (geometry kernel). The method and cases K1–K11 are defined in task 1.5 (the next section). Build-gate and per-kernel results follow it, and the weighted scores and hard gates are in "Scoring and gates (task 1.10)" at the end.
 
 ## Method and cases (task 1.5)
 
@@ -52,7 +52,7 @@ Harness tests (`cd spikes/kernel-bench/common && cargo test`, 41 tests):
 |---|---|---|---|---|
 | K1 | Base box, fillet all 12 edges, r = 3 | `(a−2r)(b−2r)(c−2r) + 2r[(a−2r)(b−2r)+(b−2r)(c−2r)+(a−2r)(c−2r)] + πr²[(a−2r)+(b−2r)+(c−2r)] + 4/3·πr³` = **23,340.849375** (OCCT measured this exactly in 1.4) | 26 | Volume and watertight |
 | K2 | Base box minus a cylinder R = 5, axis along z through (20, 15), extending beyond both faces (z from −1 to 21) | `abc − πR²c` = **22,429.203673** | 7 | Volume and watertight |
-| K3 | K2, then fillet the circular edge where the hole meets the top face, r = 1 (convex edge, removes material) | `V(K2) − 2π(R + r − x̄)·r²(1 − π/4)`, with `x̄ = r / (6(1 − π/4))` (Pappus: x̄ is the distance from the fillet axis to the spandrel's centroid) = **22,422.160572** | 8 | Volume and watertight |
+| K3 | K2, then fillet the circular edge where the hole meets the top face, r = 1 (convex edge, removes material) | `V(K2) − 2π(R + r − x̄)·r²(1 − π/4)`, with `x̄ = r / (6(1 − π/4))` (Pappus: x̄ is the distance from the fillet axis to the spandrel's centroid) = **22,422.160572** | 8 | Volume, watertight, **and the fillet-presence rule** (faces ≥ 8; see "K3 fillet-presence rule" below) |
 | K4 | Base box, remove the top face, shell inward with t = 2 | `abc − (a−2t)(b−2t)(c−t)` = **7,152** | 11 | Volume and watertight |
 | K5 | Base box, chamfer the 4 edges parallel to z, d = 2 | `abc − 4·(d²/2)·c` = **23,840** | 10 | Volume and watertight |
 | K6a | Rectangle x ∈ [5, 10], z ∈ [0, 20] in the xz-plane, revolved 360° about z | `π(r₂²−r₁²)h` = **4,712.388980** | 4 | Volume and watertight |
@@ -70,6 +70,20 @@ Harness tests (`cd spikes/kernel-bench/common && cargo test`, 41 tests):
 **Hard fail:** `status = "panic"` on **any** case. K1, K2, K4 and K11 must succeed (the gates in the phase plan). K11 and all cases on FFI kernels (OCCT) must run through `run_case_isolated`, so that an abort is recorded instead of killing the run. Pure-Rust adapters may use `run_case`.
 
 **Success per case, for scoring:** K1–K9 and K10 succeed on `pass`. K11a succeeds on `none` or `error`. K11b and K11c succeed on `pass`, `none` or `error`.
+
+### K3 fillet-presence rule (added in task 1.10)
+**Problem (found by the truck/monstertruck agent in task 1.7).** The 1e-3 volume tolerance can't tell a filleted K3 from an unfilleted K2. The fillet removes only `V(K2) − V(K3)` = 22,429.203673 − 22,422.160572 = **7.043 mm³**, which is 7.043 / 22,422.16 = **3.1e-4** relative, well inside `VOLUME_REL_TOL` = 1e-3. A kernel that returns K2 unchanged and reports success therefore passes the volume and watertight checks. monstertruck does exactly that: `fillet_edges` returns `Ok`, adds no blend face, and its mesh volume (22,431.982) has rel_err 4.4e-4 against the K3 value.
+
+**Rule.** K3 (and K9b, K9d, and `K10:K3`, which inherit its checks) also requires **face count ≥ 8**, i.e. a fillet face is present. Because kernels that split periodic faces at seams already report 8 faces for an unfilleted K2 (truck and monstertruck split the hole wall in 2), the rule is applied in the general form: **K3's face count must be ≥ 8 and strictly greater than the same kernel's own K2 face count** (at least one new face). An adapter may instead check directly that one blend face was added per selected edge, as the monstertruck adapter does.
+
+| Kernel | K2 faces | K3 faces | Rule result |
+|---|---|---|---|
+| OCCT (cadrum) | 7 | **8** (the `occt-cadrum.jsonl` K3 row: `faces: 8`, `expected_faces: 8`; K9b and `K10:K3` also 8) | **pass**: 8 ≥ 8 and 8 > 7. OCCT's K3 status stands. |
+| monstertruck | 8 (K2 was not run on its own; the unfilleted solid its K3 returned *is* K2, and has 8 faces because the hole wall is split in 2) | 8 | **fail**: no new face. Already recorded as `fail` by the adapter's blend-face check. |
+| truck | 8 | — (not produced) | not applicable (`error`) |
+
+### K9c/K9d for OCCT are permanently `error` (task 1.10)
+OCCT's K9c/K9d import the **other** kernel's K1 and K3 STEP files. Neither pure-Rust kernel can produce a valid one: truck's K1 panics and its K3 is unsupported (and truck-stepio can't write fillet surfaces anyway); monstertruck's K1 panics and its K3 is not a valid K3, so it was deliberately not exported. `results/step/` therefore contains only `occt-cadrum-K1.step`, `occt-cadrum-K3.step` and `truck-K2.step`. OCCT's K9c and K9d stay `error` **permanently**. This is not an OCCT failure, so they are **excluded** from OCCT's correctness score. (truck's and monstertruck's K9c/K9d, which import OCCT's files, are valid measurements and are scored.)
 
 ### Also recorded per row or per kernel
 - **Per row:** `op_ms_median`, the median of 5 runs of the modeling operation(s) only, excluding tessellation; `tess_ms`, one tessellation at 0.01 mm; and `triangles`, the count before welding.
@@ -273,7 +287,7 @@ These findings come from reading the truck master source (`truck-topology`, `tru
 - *Missing ops.* No shell or offset op either.
 - *Maintenance.* It's one person's fork (`virtualritz`, 189 commits on top of truck's history), with 45 stars and 2,361 total downloads. It's released regularly (0.4.1–0.4.3, Sep–Nov 2026).
 
-**Spec issue found (for whoever owns the method):** K3's volume check can't tell a filleted K3 from an unfilleted K2. The difference is 7.04 mm³, a relative 3.1e-4, below `VOLUME_REL_TOL` = 1e-3. Adapters should also require the face count to rise, or the B-rep to contain a blend face. The truck adapter can't hit this case (it fillets explicitly, edge by edge). The monstertruck adapter checks it.
+**Spec issue found (for whoever owns the method):** K3's volume check can't tell a filleted K3 from an unfilleted K2. The difference is 7.04 mm³, a relative 3.1e-4, below `VOLUME_REL_TOL` = 1e-3. Adapters should also require the face count to rise, or the B-rep to contain a blend face. The truck adapter can't hit this case (it fillets explicitly, edge by edge). The monstertruck adapter checks it. **Resolved in task 1.10:** see "K3 fillet-presence rule" in the method section.
 
 ### Verdict (input to ADR 0003)
 - **truck fails the hard gates.** K1 and K8b panic, K4 is unsupported, K7 returns `None`, and STEP is unusable both ways.
@@ -311,14 +325,14 @@ Measured 2026-12-13 on an Apple M4 (10 cores, macOS, rustc 1.100.1). The adapter
 | K8b | pass | 23,830.438 | 1.1e-5 | 23,830.692428 | 10 (10) | 22 | 1.7 | 4.4 | 1,385 | `fillet_edges(3, the 3 corner edges)`. The vertex blend is built correctly and the volume is within bounds. |
 | K9a | pass | 23,339.838 | 4.3e-5 | 23,340.849375 | 26 (= source) | 56 | 7.7 (import) | 40.6 | 9,460 | `results/step/occt-cadrum-K1.step` (63,508 B, AP214). The brep_volume differs from the source solid by 2e-15. |
 | K9b | pass | 22,422.804 | 2.9e-5 | 22,422.160572 | 8 (= source) | 17 | 5.1 (import) | 44.7 | 8,584 | `results/step/occt-cadrum-K3.step` (21,657 B) |
-| K9c | error (pending) | — | — | — | — | — | — | — | — | **Cross-import pending:** `results/step/truck-K1.step` doesn't exist yet. Re-run the adapter once it does. The code already looks for `truck-*.step`, then `monstertruck-*.step`, and compares faces with the source kernel's own count from its jsonl. |
-| K9d | error (pending) | — | — | — | — | — | — | — | — | The same, for `truck-K3.step` |
+| K9c | error (permanent, not scored) | — | — | — | — | — | — | — | — | **No source file will ever exist:** neither truck nor monstertruck can produce a valid K1 (both panic). See "K9c/K9d for OCCT are permanently `error`" in the method section. The code looks for `truck-*.step`, then `monstertruck-*.step`, and compares faces with the source kernel's own count from its jsonl. |
+| K9d | error (permanent, not scored) | — | — | — | — | — | — | — | — | The same, for K3 (truck: unsupported; monstertruck: not a valid K3, not exported) |
 | K10 | **10/10 pass** | — | — | — | — | — | — | — | — | K1–K8b, each run twice in one process. Relative differences in `volume` and `brep_volume` were exactly **0.0** in every case, and faces, edges and triangle counts were identical. |
 | K11a | error (desired) | — | — | — | — | — | 9.6 | — | — | `Err(Fillet("radius=15 does not fit … BRepFilletAPI_MakeFillet did not complete"))`. The process survives. |
 | K11b | pass | 36,000.000 | 0 | 36,000 | **14** (6) | 28 | 2.4 | 0.8 | 28 | The union is correct and watertight, but the coplanar faces stay split (14 faces). `Solid::clean()` (`ShapeUpgrade_UnifySameDomain`) reduces it to 6. |
 | K11c | pass | 20,000.000 | 0 | 19,999.999999999996 | 10 (10) | 24 | 1.7 | 1.0 | 28 | The boolean itself merges the coplanar faces |
 
-**Score:** K1–K8b 10/10 pass. K9a and K9b pass; K9c and K9d are pending the truck export. K10 is 10/10. All three K11 cases succeed. **No case panicked or aborted.**
+**Score:** K1–K8b 10/10 pass. K9a and K9b pass; K9c and K9d are permanently `error` because no other kernel can export a valid K1 or K3 (not scored against OCCT). K10 is 10/10. All three K11 cases succeed. **No case panicked or aborted.**
 
 The B-rep volumes are analytically exact (relative error ≤ 1e-15) in every case. Every mesh volume error comes from faceting at 0.01 mm chordal tolerance, and the worst is K6a at 4.1e-4.
 
@@ -427,3 +441,79 @@ These findings come from reading `cadrum-0.9.3/src/ffi.cpp` and `src/occt/solid.
 - The MIT wrapper is about 2.5k lines of C++ (`ffi.cpp`) plus about 2k lines of Rust. That's small enough to **vendor and fork** if upstream stalls, and a fork is needed for provenance anyway.
 - Determinism is excellent: K10 differences were bit-identical (0.0).
 - OCCT robustness was flawless on every case. That includes the vertex blend (K8b), the coplanar booleans (K11b and K11c), and a STEP round trip with B-rep volume preserved to 2e-15.
+
+## Scoring and gates (task 1.10)
+
+Scored 2026-12-13 by rust-architect from the rows in `results/*.jsonl` and the measurements above. Decision: [ADR 0003](../decisions/0003-geometry-kernel.md).
+
+### Scoring rules
+- Each criterion is scored **0–5** (half points allowed). **Points = score × weight / 5**, so the maximum is 100.
+- **Robustness** has a formula, because it is 30% of the total. The scored set is the 13 cases K1, K2, K3, K4, K5, K6a, K6b, K7, K8a, K8b, K11a, K11b and K11c, with success as defined in "Success per case" (and the K3 fillet-presence rule).
+  - base = 5 × successes / 13, rounded to the nearest 0.5;
+  - **−0.5 per case that panics or aborts** (a hard fail; in an app, every call would need `catch_unwind` or a child process);
+  - **−0.5 per case that returns success with a wrong result** (silent `Ok`). This is worse than `None` for Phase 8, where an AI agent can't see that the geometry is wrong.
+- **monstertruck** only ran the cases truck failed. For cases it did not run (K2, K6a, K6b, K8a), it is credited with **truck's result**, since it is a fork with the same boolean and sweep code (its own `difference` passed K7's five holes, so K2 is very likely to pass). This assumption only helps monstertruck.
+- **opencascade-rs** (the `opencascade` 0.3.0 crate) is scored **for reference only**, from the 1.4 smoke test. It never ran K2–K11. Its geometry results are **inferred** from OCCT's (same kernel, 7.8.1 instead of 8.0.2) and marked "(inf.)". It was already eliminated in 1.4 by the abort on an impossible fillet.
+- Timings were taken under heavy CPU contention (see each section). They are used for order of magnitude only, which is all the performance score needs: the gaps are 100–1,000×.
+
+### Weighted scores
+Each cell is **score → points**.
+
+| Criterion (weight) | truck | monstertruck | **OCCT via cadrum** | opencascade-rs (reference only) |
+|---|---|---|---|---|
+| Robustness (30) | 1.5 → **9** | 2.0 → **12** | 5.0 → **30** | 3.0 → **18** (inf.) |
+| Correctness (15) | 2.0 → **6** | 2.0 → **6** | 5.0 → **15** | 4.0 → **12** (inf.) |
+| Coverage and Phase 5 path (15) | 1.0 → **3** | 1.5 → **4.5** | 4.0 → **12** | 3.0 → **9** (desk) |
+| Build friction (10) | 4.5 → **9** | 5.0 → **10** | 4.0 → **8** | 1.0 → **2** |
+| API and maintenance (10) | 1.0 → **2** | 2.0 → **4** | 3.0 → **6** | 1.5 → **3** |
+| Performance (10) | 1.0 → **2** | 2.5 → **5** | 5.0 → **10** | 5.0 → **10** (inf.) |
+| Binary size (5) | 5.0 → **5** | 4.5 → **4.5** | 2.0 → **2** | 2.0 → **2** |
+| License (5) | 5.0 → **5** | 5.0 → **5** | 3.5 → **3.5** | 3.0 → **3** |
+| **Total (100)** | **41** | **51** | **86.5** | **59** |
+
+**Arithmetic** (points = score × weight / 5):
+- **truck:** 1.5×6 + 2×3 + 1×3 + 4.5×2 + 1×2 + 1×2 + 5×1 + 5×1 = 9 + 6 + 3 + 9 + 2 + 2 + 5 + 5 = **41**
+- **monstertruck:** 2×6 + 2×3 + 1.5×3 + 5×2 + 2×2 + 2.5×2 + 4.5×1 + 5×1 = 12 + 6 + 4.5 + 10 + 4 + 5 + 4.5 + 5 = **51**
+- **OCCT via cadrum:** 5×6 + 5×3 + 4×3 + 4×2 + 3×2 + 5×2 + 2×1 + 3.5×1 = 30 + 15 + 12 + 8 + 6 + 10 + 2 + 3.5 = **86.5**
+- **opencascade-rs:** 3×6 + 4×3 + 3×3 + 1×2 + 1.5×2 + 5×2 + 2×1 + 3×1 = 18 + 12 + 9 + 2 + 3 + 10 + 2 + 3 = **59**
+
+**Robustness arithmetic** (13 scored cases):
+
+| | Successes | Base 5 × s/13 | Rounded | Panics / aborts | Silent wrong `Ok` | Score |
+|---|---|---|---|---|---|---|
+| truck | 7: K2, K6a, K6b, K8a, K11a–c | 2.69 | 2.5 | 2 (K1, K8b): −1.0 | 0 | **1.5** |
+| monstertruck | 9: K2*, K5, K6a*, K6b*, K7, K8a*, K11a–c (* = truck's result) | 3.46 | 3.5 | 1 (K1): −0.5 | 2 (K3, K8b): −1.0 | **2.0** |
+| OCCT via cadrum | 13: all | 5.00 | 5.0 | 0 | 0 | **5.0** |
+| opencascade-rs | 12 (inf.): all but the impossible fillet | 4.62 | 4.5 | the impossible fillet aborts: −1.5 (see note) | 0 | **3.0** |
+
+Note on opencascade-rs: the abort is −1.5 rather than −0.5 because it is the high-level API's **general** failure mode (`StdFail_NotDone` escapes as `std::terminate`), not one case: any OCCT failure through that API kills the process.
+
+### Rationale per criterion
+| Criterion | truck | monstertruck | OCCT via cadrum | opencascade-rs |
+|---|---|---|---|---|
+| Correctness | Every produced case is within tolerance and watertight, and K10 is bit-identical (4/4). But STEP is 0/4, including truck's own round trip of the unfilleted K2. No B-rep mass properties. Sweeps can silently produce inside-out solids (K6 orientation). | Produced volumes are correct and K10 is bit-identical, and K9c imports OCCT's K1 correctly. But K9a/b/d fail, there are no B-rep mass properties, and two results are wrong while reporting success (already counted in robustness, so not deducted twice here). | All 10 modeling cases watertight with mesh error ≤ 4.1e-4 (K6a, pure faceting) and **B-rep volumes exact to ≤ 1e-15**. K9a/b pass with the B-rep volume preserved to 2e-15. K10 10/10 bit-identical. K9c/d are excluded (see the method section). | K1 volume exact and STEP export works (1.4). Nothing else measured. Same kernel, so 4 rather than 5. |
+| Coverage and Phase 5 path | Fillet only on unreleased master, one edge at a time, no corners or closed loops. No shell, chamfer, draft, pattern, mass properties or provenance. STEP can't write fillets. | Multi-edge `fillet_edges`, chamfer and variable radius exist, but are unreliable (silent skips). No shell, draft or provenance. | Fillet (including the vertex blend), chamfer, shell, booleans, revolve, extrude, STEP read and write, and B-rep mass properties all work. Face-level `Modified` history exists. **Missing in cadrum** (all present in OCCT): `Generated`, edge and vertex history, draft, per-edge or variable radius. Adding history is estimated at 1–2 days in a fork. | The whole of OCCT is reachable through `opencascade-sys`, but the high-level API is thin (no volume function). Provenance not examined. |
+| Build friction | Pure Rust, 24.0 s clean, but a **git dependency on master** (no crates.io release has fillets). CI not measured. | Pure Rust, 25.8 s clean, from crates.io. CI not measured. | 20.7 s clean locally (51.6 s under load), **CI 90 s uncached and 40 s cached**. Needs network access (or a pinned local tarball) and a C++ compiler for the cxx bridge; no CMake. Incremental builds are link-bound (2.8–15 s); the target dir is 538 MB. | 445 s locally, **28.1 min on CI uncached** (just under the gate), needs CMake. |
+| API and maintenance | `Option` with no reason, many panic paths, a low-level fillet API that needs caller-defined geometry enums. No release since 2024-09-20. Bus factor ≈ 1. | Typed `thiserror` errors and a high-level API, but `fillet_edges` returns `Ok` when it skipped edges. One person's fork, 45 stars, 2,361 downloads. | Compact, idiomatic API with a typed `cadrum::Error`. But the primitive constructors and `mesh_shape` are infallible in the cxx bridge (`Solid::cube(p, p)` **aborts**, `Solid::cylinder(0.0, …)` silently returns a zero-volume solid), and `scale`, `mirror` and `rotate` `panic!`. Single maintainer, frequent releases, small enough (about 4.5k lines) to fork. | The high-level API aborts on OCCT exceptions, and it has no volume function. |
+| Performance | One boolean takes **4.8–10 s** (K2) and K7's first hole returns `None` after about 1 s. Not interactive. | Booleans about 190 ms each (K7: 971 ms for 5); fillets 2–51 ms. Usable but slow. | Every op **0.2–9.6 ms** and tessellation 0.6–45 ms at 0.01 mm, under a load average of about 75. | Same kernel (inferred). |
+| Binary size | +3.6 MB | +4.4 MB | **+22.3 MB** for the full benchmark op set (+11.8 MB fillet only), about 45% of the ~50 MB download target | +19.2 MB for fillet and STEP (1.4) |
+| License | Apache-2.0: notices only | Apache-2.0: notices only | MIT wrapper; OCCT is **LGPL-2.1 with the Open CASCADE exception**, statically linked. Obligations: allow relinking (met by publishing our source), provide the (patched) OCCT source, and give attribution and notices. See ADR 0003. | Both the wrapper and OCCT are LGPL-2.1, so there are two LGPL components to comply with. |
+
+### Sensitivity
+- OCCT's lead over the next candidate (monstertruck) is **35.5 points**. Giving monstertruck a perfect 5 on both robustness and coverage would bring it to 51 − 12 + 30 − 4.5 + 15 = **79.5**, still below 86.5.
+- Zeroing OCCT's binary-size, license and API scores together costs it 2 + 3.5 + 6 = 11.5 points, leaving **75**, still well ahead.
+- The result does not depend on the timings (taken under contention), on the monstertruck inheritance assumption, or on the opencascade-rs inferences.
+
+### Hard gates
+| Gate | truck | monstertruck | OCCT via cadrum | opencascade-rs (reference) |
+|---|---|---|---|---|
+| K1 passes | **FAIL** (panic) | **FAIL** (panic) | PASS (rel_err 4.3e-5, 26 faces) | PASS (1.4 smoke: volume exact) |
+| K2 passes | PASS (1.2e-4) | not run; presumed PASS (truck's result, and its own `difference` passed K7) | PASS (2.9e-5) | not measured |
+| K4 passes | **FAIL** (no shell op) | **FAIL** (no shell op) | PASS (rel_err 0) | not measured |
+| K11 (a, b, c) succeed with no panic or abort | PASS (3/3 `none`) | PASS (3/3 typed `error`) | PASS (typed `error`; 2 correct solids). K11b leaves the coplanar faces split (14 faces instead of 6) until `Solid::clean()` is called. | **FAIL** (impossible fillet aborts, exit 134) |
+| CI clean build < 30 min, uncached (`macos-latest`) | not measured; expected PASS (pure Rust, about 140 CPU-s locally) | not measured; expected PASS (about 150 CPU-s) | **PASS: 90 s** (1.4 smoke spike, same `cadrum` and prebuilt OCCT). The `source` feature took **39.5 min locally**, which would very likely fail this gate, so it is not the CI path. | PASS, barely: 28.1 min |
+| CI build < 5 min, cached | not measured; expected PASS | not measured; expected PASS | **PASS: 40 s** | PASS: 9 s |
+| Binary size keeps the ~50 MB download realistic | PASS (+3.6 MB) | PASS (+4.4 MB) | **PASS with a note:** +22.3 MB stripped for the full op set, about 45% of the budget. Recorded as a risk in ADR 0003. | PASS with a note (+19.2 MB) |
+| **All gates** | **FAIL** (K1, K4) | **FAIL** (K1, K4) | **PASS** (size noted) | **FAIL** (K11) |
+
+**Result:** OCCT via cadrum is the only candidate that passes every hard gate, and it also has the highest weighted score (86.5 of 100). ADR 0003 adopts it, with the supply-chain, crash-safety, provenance and isolation conditions recorded there.
