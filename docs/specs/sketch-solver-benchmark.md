@@ -185,6 +185,41 @@ For ADR 0004 (task 1.17), adopt **our own solver** in `cad-sketch`, based on the
 
 Why not adopt ezpz outright? It is the faster engine today, but diagnostics are 20% of the rubric and they drive the Phase 4 constraint-status UX and the Phase 8 AI feedback. ezpz provides no DOF count and no redundancy or conflict identification, so we would have to build the custom diagnostics anyway. ezpz is also pre-1.0, and its constraint model differs from ours: it has no endpoint tangency, uses ambiguous cross-product angles, and needs an extra radius variable per arc. Revisit this choice if the sparse port takes more than 2 days, or if ezpz gains redundancy and conflict reporting.
 
+### Scaling plan / Phase 4 entry criteria
+These were added in task 1.17 and are referenced by ADR 0004. The custom solver becomes `cad-sketch` only once **every gate below passes**. Owner: geometry-engineer; performance-auditor verifies the timings.
+
+**Scaling plan**
+1. **LM step on sparse `faer` 0.24.4** (`default-features = false`, features `std` and `sparse-linalg`):
+   - Assemble J as a sparse matrix and form `JᵀJ + λ·(diag(JᵀJ) + I)`.
+   - Factor it with sparse Cholesky under an AMD fill-reducing ordering. The **symbolic** factorization is computed once per sketch structure, and once per drag session in Fix mode, since removing the dragged point's columns changes the structure. Only the numeric factorization repeats per iteration.
+   - Project mode adds two soft rows for the dragged point, so its structure is also fixed for the whole session.
+   - Keep the spike's damping floor (λ ≥ 1e-7) and warm-start behavior, because they are what make drag stable.
+2. **Diagnostics without dense O(n³) work on the whole sketch:**
+   - Split the constraint–variable graph into connected components (union-find), then run a dense **column-pivoted QR** per component. That gives the rank and DOF, plus a null-space basis `P·[−R₁₁⁻¹R₁₂; I]` for per-entity freedom.
+   - Do the ordered dependency analysis (redundant or conflicting, with groups) only within the components touched by the edit.
+   - When a single constraint is appended, test only its rows against the existing factorization.
+   - `faer` 0.24.4 has sparse Cholesky, LU, and QR, but **no sparse rank-revealing QR**, so a dense per-component factorization is the plan.
+3. **Measured to size the plan:**
+   - **Method:** an ad-hoc `faer` 0.24.4 probe of dense factorizations on a random Jacobian-shaped matrix with 4 nonzeros per row (best of 5 runs, Apple M4, load average 3–16). The probe was not committed.
+   - **Result:** at **660×920**, a single connected component the size of S2×10, column-pivoted QR took **33 ms**, singular values alone **77 ms**, and a thin SVD with vectors **129 ms**. At 330×460 the same three took 4.3, 11.9, and 19.0 ms; at 66×92, 0.04, 0.29, and 0.44 ms.
+   - **Conclusion:** use QR rather than SVD for rank. A connected sketch of about 900 variables fits the 50 ms budget for DOF and status, but the full ordered dependency analysis may not, which is why that part is incremental and runs off the drag path.
+
+**Entry criteria (all are gates unless marked "target")**
+| # | Criterion | Threshold |
+|---|---|---|
+| E1 | The rubric re-run on `cad-sketch` through the shared harness: S1, S2, and S5 converge from the JSON guess and from all 300 sweep seeds | Residual < 1e-9 on all of them, 0 NaN, S1 and S2 on the reference branch at ±1 mm in 50/50 |
+| E2 | Drag on S2 and S3 (1,000 steps each) | p95 < 8 ms, no jump > 1 mm, every step at residual < 1e-9, S3 target miss ≤ 0.5 mm + 1e-6 |
+| E3 | **Drag on S2×10 (920 variables)** | **p95 < 8 ms** (ezpz on the same backend: 2.41 ms) |
+| E4 | **Diagnose on S2×10** | **< 50 ms**, DOF = 20 |
+| E5 | A new single-component case, **S2×10-linked** (the ten plates chained by distance constraints so the sketch is one component; added to `gen_cases.py`) | Drag p95 < 8 ms. DOF and per-entity status < 50 ms. Full redundancy and conflict analysis < 200 ms (target). |
+| E6 | Diagnostics contract (ADR 0004) | Exact DOF on S1–S5. S4 gives exactly `k_par` redundant and `k_top60` conflicting, with the spike's dependency groups. A per-entity freedom fixture for S5 (which entities are free). Output is identical across repeated runs. |
+| E7 | Analytic Jacobian | A finite-difference test for **every** constraint kind, including any Phase 4 adds (symmetric, spline, and others). Endpoint tangency is chosen automatically whenever the endpoint is shared (the F1 regression test). |
+| E8 | Differential tests against the `ezpz` dev-dependency oracle (`=0.2.29`, `with_convergence_tolerance(1e-11)`) | On S1, S2, S3, S5, and the sweep seeds, both converge. Where the solution is unique, they agree within 1e-6 mm. |
+| E9 | Robustness: property or fuzz tests with random sketches shaped like AI tool input (zero-length lines, coincident points, NaN or ∞ inputs, dangling IDs, impossible systems) | No panic, no NaN in the output, typed `SolveError` or `converged: false` |
+| E10 | Measurement conditions | E2–E5 are re-measured on a quiet M4 (load < 2) **and** on CI, with the load recorded |
+| E11 | Hygiene | `cargo fmt`, clippy with `-D warnings`, and the tests are green. `cargo tree -p cad-sketch` shows no workspace crate and no `nalgebra`. The `faer` BSD-3 and MPL-2.0 notices are recorded for ADR 0006. |
+| E12 | Time-box | The sparse port (E3 and E4) takes ≤ 2 engineering days. If it runs over, or E3 or E5 fails, stop and use the ADR 0004 fallback: an `ezpz` adapter behind `SketchSolver`, keeping our own diagnostics. Tell the user before continuing. |
+
 ## Raw data
 - `spikes/solver/results/custom.json` and `ezpz.json`: the final runs. They contain every row above, including per-case iterations, sweep counts, diagnostic notes, drag statistics, and scaling.
 - `spikes/solver/results/custom-distance-tangent.json`: the F1 ablation. Its drag rows predate the soft-target and warm-damping change, so only its case and sweep rows are quoted above.

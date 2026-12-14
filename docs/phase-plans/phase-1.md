@@ -240,7 +240,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.16 Wrapped-solver prototype** (owner: geometry-engineer; time-box: 4 h)
   - Wrap planegcs, or libslvs if that's easier to build, plus the best Rust crate from the survey if one exists. Run them on S1–S5.
   - Acceptance: a results row for each candidate.
-- [ ] **1.17 Solver scoring and ADR 0004** (owner: rust-architect, with geometry-engineer)
+- [x] **1.17 Solver scoring and ADR 0004** (owner: rust-architect, with geometry-engineer)
   - Acceptance: weighted scores, a p95 drag time below 8 ms for the chosen solver, and an ADR that includes licenses and obligations. code-reviewer has checked the timing and DOF test code.
 
 ### Track D: file format
