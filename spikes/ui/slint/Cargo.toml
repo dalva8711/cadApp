@@ -1,0 +1,37 @@
+[package]
+name = "slint-mock"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone spike: not part of the root workspace.
+[workspace]
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-skia",
+    "accessibility",
+    "unstable-wgpu-30",
+    "unstable-winit-030",
+] }
+bytemuck = { version = "1", features = ["derive"] }
+glam = "0.30"
+libc = "0.2"
+# Same wgpu 30 that Slint links; we only add WGSL parsing.
+wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
+i-slint-backend-testing = { version = "=1.19.1", default-features = false, optional = true }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
+
+[features]
+# In-process accessibility-tree probe used by SELFTEST (adds the Slint testing crate).
+a11y-probe = ["dep:i-slint-backend-testing"]

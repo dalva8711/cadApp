@@ -1,0 +1,755 @@
+// cadApp UI bake-off: Slint mock screen (Phase 1, task 1.11b). Throwaway spike code.
+import { Palette, Switch, ComboBox } from "std-widgets.slint";
+
+// ---------------------------------------------------------------- tokens
+export global Theme {
+    // 0 = follow system, 1 = light, 2 = dark
+    in-out property <int> mode: 0;
+    // Slint has no public "system scheme" getter once the palette scheme is overridden,
+    // so the system value is derived from the cupertino palette (see slint.md, gotchas).
+    property <bool> system-dark: Palette.background == #262626;
+    out property <bool> dark: mode == 2 || (mode == 0 && system-dark);
+
+    out property <color> window-bg: dark ? #1d1d1f : #f5f5f7;
+    out property <color> chrome-bg: dark ? #2a2a2c : #ececee;
+    out property <color> sidebar-bg: dark ? #232325 : #f0f0f2;
+    out property <color> hairline: dark ? #ffffff1a : #0000001a;
+    out property <color> text: dark ? #f5f5f7 : #1d1d1f;
+    out property <color> text-2: dark ? #a1a1a6 : #6e6e73;
+    out property <color> text-3: dark ? #6e6e73 : #a1a1a6;
+    out property <color> accent: dark ? #0a84ff : #007aff;
+    out property <color> accent-soft: dark ? #0a84ff40 : #007aff24;
+    out property <color> hover: dark ? #ffffff12 : #0000000c;
+    out property <color> pressed: dark ? #ffffff1f : #00000017;
+    out property <color> control-bg: dark ? #3a3a3c : #ffffff;
+    out property <color> control-border: dark ? #ffffff14 : #00000017;
+    out property <color> field-bg: dark ? #ffffff0f : #0000000a;
+    out property <color> overlay-bg: dark ? #2c2c2ef2 : #fffffff5;
+    out property <color> scrim: dark ? #00000066 : #0000002e;
+    out property <color> icon: dark ? #d1d1d6 : #3a3a3c;
+
+    out property <length> font-body: 13px;
+    out property <length> font-small: 11px;
+    out property <length> font-title: 13px;
+}
+
+// ---------------------------------------------------------------- toolbar pieces
+component ToolButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> shortcut;
+    in property <bool> active;
+    callback clicked;
+
+    width: 34px;
+    height: 30px;
+    border-radius: 7px;
+    background: active ? Theme.accent-soft : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: 120ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: name;
+    accessible-description: "Shortcut " + shortcut;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: icon;
+        width: 18px;
+        height: 18px;
+        colorize: active ? Theme.accent : Theme.icon;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.name}  `\{root.shortcut}`");
+    }
+}
+
+component ToolSep inherits Rectangle {
+    width: 1px;
+    height: 18px;
+    background: Theme.hairline;
+}
+
+component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current: 0;
+    height: 28px;
+    border-radius: 8px;
+    background: Theme.field-bg;
+    accessible-role: tab-list;
+
+    property <length> seg-w: 74px;
+    width: seg-w * items.length + 4px;
+
+    // sliding thumb
+    Rectangle {
+        x: 2px + root.current * root.seg-w;
+        y: 2px;
+        width: root.seg-w;
+        height: parent.height - 4px;
+        border-radius: 6px;
+        background: Theme.control-bg;
+        drop-shadow-blur: 2px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #0000002a;
+        animate x { duration: 180ms; easing: ease-out; }
+    }
+
+    for item[i] in items: Rectangle {
+        x: 2px + i * root.seg-w;
+        width: root.seg-w;
+        accessible-role: tab;
+        accessible-label: item;
+        accessible-item-selected: i == root.current;
+        accessible-action-default => { root.current = i; }
+        Text {
+            text: item;
+            font-size: Theme.font-body;
+            font-weight: i == root.current ? 600 : 500;
+            color: i == root.current ? Theme.text : Theme.text-2;
+        }
+        TouchArea {
+            clicked => { root.current = i; }
+        }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    callback clicked;
+    width: 30px;
+    height: 28px;
+    border-radius: 7px;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: name;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        source: icon;
+        width: 17px;
+        height: 17px;
+        colorize: Theme.icon;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    Tooltip { text: @markdown("\{root.name}"); }
+}
+
+component SearchButton inherits Rectangle {
+    callback clicked;
+    width: 200px;
+    height: 28px;
+    border-radius: 8px;
+    background: ta.has-hover ? Theme.pressed : Theme.field-bg;
+    accessible-role: button;
+    accessible-label: "Command palette";
+    accessible-description: "Shortcut Command K";
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 7px;
+        spacing: 6px;
+        alignment: start;
+        Image {
+            source: @image-url("icons/search.svg");
+            width: 14px;
+            colorize: Theme.text-2;
+        }
+        Text {
+            text: "Search commands";
+            font-size: Theme.font-body;
+            color: Theme.text-2;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Rectangle {
+            width: 30px;
+            Rectangle {
+                height: 18px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                Text {
+                    text: "⌘K";
+                    font-size: Theme.font-small;
+                    color: Theme.text-2;
+                }
+            }
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------- sidebar tree
+export struct TreeItem {
+    label: string,
+    detail: string,
+    icon: image,
+    depth: int,
+    expandable: bool,
+}
+
+component TreeRow inherits Rectangle {
+    in property <TreeItem> item;
+    in property <bool> selected;
+    callback clicked;
+    height: 26px;
+    border-radius: 6px;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: item.label;
+    accessible-item-selected: selected;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 6px + item.depth * 16px;
+        padding-right: 8px;
+        spacing: 6px;
+        Rectangle {
+            width: 12px;
+            if item.expandable: Image {
+                source: @image-url("icons/chevron.svg");
+                width: 10px;
+                transform-rotation: 90deg;
+                colorize: Theme.text-3;
+            }
+        }
+        Image {
+            source: item.icon;
+            width: 15px;
+            colorize: root.selected ? Theme.accent : Theme.text-2;
+        }
+        Text {
+            text: item.label;
+            font-size: Theme.font-body;
+            font-weight: item.depth == 0 ? 600 : 400;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: item.detail;
+            font-size: Theme.font-small;
+            color: Theme.text-3;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------- inspector
+component NumberField inherits Rectangle {
+    in property <string> label;
+    in-out property <float> value;
+    in property <bool> scrub: false;
+    in property <float> mm-per-px: 0.1;
+    property <float> start-value;
+    height: 28px;
+    accessible-role: spinbox;
+    accessible-label: label;
+    accessible-value: value.to-fixed(2) + " millimeters";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1000;
+    accessible-value-step: 0.1;
+    accessible-action-increment => { root.value += 1; }
+    accessible-action-decrement => { root.value = max(0, root.value - 1); }
+    accessible-action-set-value(v) => { if (v.is-float()) { root.value = max(0, v.to-float()); } }
+
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 96px;
+            lbl := Text {
+                x: 0;
+                text: root.label;
+                font-size: Theme.font-body;
+                color: scrub-ta.pressed ? Theme.accent : Theme.text-2;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            // dotted underline hints that the label scrubs
+            if root.scrub: Rectangle {
+                x: 0;
+                y: parent.height / 2 + 9px;
+                width: lbl.preferred-width;
+                height: 1px;
+                background: Theme.text-3;
+                opacity: 0.6;
+            }
+            scrub-ta := TouchArea {
+                enabled: root.scrub;
+                mouse-cursor: root.scrub ? MouseCursor.ew-resize : MouseCursor.default;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) {
+                        root.start-value = root.value;
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.value = max(0, round((root.start-value + (self.mouse-x - self.pressed-x) / 1px * root.mm-per-px) * 100) / 100);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 6px;
+            background: Theme.field-bg;
+            border-width: input.has-focus ? 2px : 0px;
+            border-color: Theme.accent;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 4px;
+                input := TextInput {
+                    text: root.value.to-fixed(2);
+                    font-size: Theme.font-body;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    accessible-role: none;
+                    single-line: true;
+                    selection-background-color: Theme.accent-soft;
+                    accepted => {
+                        if (self.text.is-float()) { root.value = max(0, self.text.to-float()); }
+                        self.text = root.value.to-fixed(2);
+                    }
+                }
+                Text {
+                    text: "mm";
+                    font-size: Theme.font-body;
+                    color: Theme.text-3;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component SectionHeader inherits Text {
+    font-size: Theme.font-small;
+    font-weight: 600;
+    color: Theme.text-3;
+    letter-spacing: 0.3px;
+}
+
+component KV inherits HorizontalLayout {
+    in property <string> k;
+    in property <string> v;
+    height: 22px;
+    Text { text: k; font-size: Theme.font-body; color: Theme.text-2; vertical-alignment: center; horizontal-stretch: 1; }
+    Text { text: v; font-size: Theme.font-body; color: Theme.text; vertical-alignment: center; }
+}
+
+// ---------------------------------------------------------------- palette
+component PaletteRow inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut;
+    in property <image> icon;
+    in property <bool> current;
+    height: 32px;
+    border-radius: 7px;
+    background: current ? Theme.accent : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Image { source: icon; width: 16px; colorize: current ? #fff : Theme.icon; }
+        Text { text: label; font-size: Theme.font-body; color: current ? #fff : Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: shortcut; font-size: Theme.font-small; color: current ? #ffffffcc : Theme.text-3; vertical-alignment: center; }
+    }
+}
+
+// ---------------------------------------------------------------- app
+export component App inherits Window {
+    title: "cadApp: Slint mock";
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1000px;
+    min-height: 640px;
+    background: Theme.window-bg;
+    default-font-size: 13px;
+
+    // viewport image produced by wgpu (Image::try_from(wgpu::Texture))
+    in property <image> viewport-texture;
+    out property <length> viewport-width: vp.width;
+    out property <length> viewport-height: vp.height;
+    // geometry used by the in-process SELFTEST
+    out property <length> vp-x: vp.absolute-position.x;
+    out property <length> vp-y: vp.absolute-position.y;
+    out property <length> scrub-x: width-field.absolute-position.x;
+    out property <length> scrub-y: width-field.absolute-position.y;
+    in property <string> viewport-stats: "";
+    in property <string> projection: "Perspective";
+
+    in-out property <string> active-tool: "select";
+    in-out property <bool> palette-open: false;
+    in-out property <int> workspace: 0;
+    in-out property <int> selected-row: 7;
+    in-out property <float> width-mm: 40;
+    in-out property <float> depth-mm: 30;
+    in-out property <float> height-mm: 20;
+    in-out property <float> radius-mm: 3;
+    in-out property <int> theme-mode <=> Theme.mode;
+    out property <bool> dark: Theme.dark;
+    in-out property <int> palette-index: 0;
+
+    callback orbit(length, length);
+    callback orbit-begin();
+    callback orbit-end();
+    callback zoom(length);
+    callback theme-changed();
+
+    changed theme-mode => { root.apply-theme(); }
+    init => {
+        root.apply-theme();
+        keys.focus();
+    }
+    function apply-theme() {
+        // Cupertino widgets (Switch, ComboBox) follow Palette.color-scheme; "unknown" = follow system.
+        Palette.color-scheme = theme-mode == 1 ? ColorScheme.light : theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
+        root.theme-changed();
+    }
+    function set-tool(t: string) {
+        root.active-tool = t;
+    }
+    function cycle-theme() {
+        root.theme-mode = Math.mod(root.theme-mode + 1, 3);
+    }
+
+    property <[TreeItem]> tree: [
+        { label: "Origin", icon: @image-url("icons/origin.svg"), depth: 0 },
+        { label: "Bodies", detail: "2", icon: @image-url("icons/body.svg"), depth: 0, expandable: true },
+        { label: "Bracket", icon: @image-url("icons/body.svg"), depth: 1 },
+        { label: "Boss", icon: @image-url("icons/body.svg"), depth: 1 },
+        { label: "Sketches", detail: "2", icon: @image-url("icons/sketchdoc.svg"), depth: 0, expandable: true },
+        { label: "Base profile", detail: "XY", icon: @image-url("icons/plane.svg"), depth: 1 },
+        { label: "Mounting holes", detail: "Top", icon: @image-url("icons/plane.svg"), depth: 1 },
+        { label: "Extrude 1", detail: "20 mm", icon: @image-url("icons/extrude.svg"), depth: 1 },
+        { label: "Fillet 1", detail: "3 mm", icon: @image-url("icons/fillet.svg"), depth: 1 },
+        { label: "Hole 1", detail: "Ø5", icon: @image-url("icons/hole.svg"), depth: 1 },
+    ];
+
+    property <[{id: string, name: string, key: string, icon: image, group: int}]> tools: [
+        { id: "select", name: "Select", key: "V", icon: @image-url("icons/select.svg"), group: 0 },
+        { id: "sketch", name: "New sketch", key: "S", icon: @image-url("icons/sketch.svg"), group: 1 },
+        { id: "line", name: "Line", key: "L", icon: @image-url("icons/line.svg"), group: 1 },
+        { id: "rect", name: "Rectangle", key: "R", icon: @image-url("icons/rect.svg"), group: 1 },
+        { id: "circle", name: "Circle", key: "C", icon: @image-url("icons/circle.svg"), group: 1 },
+        { id: "extrude", name: "Extrude", key: "E", icon: @image-url("icons/extrude.svg"), group: 2 },
+        { id: "revolve", name: "Revolve", key: "⇧R", icon: @image-url("icons/revolve.svg"), group: 2 },
+        { id: "fillet", name: "Fillet", key: "F", icon: @image-url("icons/fillet.svg"), group: 2 },
+        { id: "hole", name: "Hole", key: "H", icon: @image-url("icons/hole.svg"), group: 2 },
+        { id: "measure", name: "Measure", key: "M", icon: @image-url("icons/measure.svg"), group: 3 },
+    ];
+
+    keys := FocusScope {
+        KeyBinding { keys: @keys(V); activated => { root.set-tool("select"); } }
+        KeyBinding { keys: @keys(S); activated => { root.set-tool("sketch"); } }
+        KeyBinding { keys: @keys(L); activated => { root.set-tool("line"); } }
+        KeyBinding { keys: @keys(R); activated => { root.set-tool("rect"); } }
+        KeyBinding { keys: @keys(C); activated => { root.set-tool("circle"); } }
+        KeyBinding { keys: @keys(E); activated => { root.set-tool("extrude"); } }
+        KeyBinding { keys: @keys(Shift + R); activated => { root.set-tool("revolve"); } }
+        KeyBinding { keys: @keys(F); activated => { root.set-tool("fillet"); } }
+        KeyBinding { keys: @keys(H); activated => { root.set-tool("hole"); } }
+        KeyBinding { keys: @keys(M); activated => { root.set-tool("measure"); } }
+        KeyBinding { keys: @keys(Control + K); activated => { root.palette-open = !root.palette-open; root.palette-index = 0; } }
+        KeyBinding { keys: @keys(Control + Shift + D); activated => { root.cycle-theme(); } }
+
+        VerticalLayout {
+            // ------------------------------------------------ unified toolbar (title bar is transparent)
+            toolbar := Rectangle {
+                height: 52px;
+                background: Theme.chrome-bg;
+                HorizontalLayout {
+                    padding-left: 84px; // traffic lights
+                    padding-right: 12px;
+                    spacing: 4px;
+                    alignment: stretch;
+                    IconButton { icon: @image-url("icons/sidebar.svg"); name: "Toggle sidebar"; y: (52px - 28px) / 2; height: 28px; }
+                    VerticalLayout {
+                        padding-left: 6px;
+                        width: 150px;
+                        alignment: center;
+                        Text { text: "Bracket"; font-size: Theme.font-title; font-weight: 700; color: Theme.text; }
+                        Text { text: "Edited · Extrude 1"; font-size: Theme.font-small; color: Theme.text-2; }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        for t[i] in root.tools: HorizontalLayout {
+                            spacing: 2px;
+                            if i > 0 && root.tools[i - 1].group != t.group: Rectangle {
+                                width: 13px;
+                                ToolSep { }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                ToolButton {
+                                    icon: t.icon;
+                                    name: t.name;
+                                    shortcut: t.key;
+                                    active: root.active-tool == t.id;
+                                    clicked => { root.set-tool(t.id); }
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Segmented {
+                            items: ["Model", "Sketch", "Print"];
+                            current <=> root.workspace;
+                        }
+                    }
+                    Rectangle { width: 10px; }
+                    VerticalLayout {
+                        alignment: center;
+                        SearchButton { clicked => { root.palette-open = true; root.palette-index = 0; } }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: root.theme-mode == 0 ? @image-url("icons/auto.svg") : root.theme-mode == 1 ? @image-url("icons/sun.svg") : @image-url("icons/moon.svg");
+                            name: root.theme-mode == 0 ? "Appearance: System (⇧⌘D)" : root.theme-mode == 1 ? "Appearance: Light (⇧⌘D)" : "Appearance: Dark (⇧⌘D)";
+                            clicked => { root.cycle-theme(); }
+                        }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.hairline; }
+            }
+
+            HorizontalLayout {
+                // ------------------------------------------------ sidebar
+                Rectangle {
+                    width: 248px;
+                    background: Theme.sidebar-bg;
+                    VerticalLayout {
+                        padding: 10px;
+                        padding-top: 14px;
+                        spacing: 1px;
+                        alignment: start;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-bottom: 6px;
+                            SectionHeader { text: "BROWSER"; }
+                        }
+                        for item[i] in root.tree: TreeRow {
+                            item: item;
+                            selected: i == root.selected-row;
+                            clicked => { root.selected-row = i; }
+                        }
+                    }
+                    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.hairline; }
+                }
+
+                // ------------------------------------------------ viewport
+                vp := Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.window-bg;
+                    Image {
+                        source: root.viewport-texture;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: fill;
+                        accessible-role: none;
+                    }
+                    vp-ta := TouchArea {
+                        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.default;
+                        property <length> last-x;
+                        property <length> last-y;
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down) {
+                                self.last-x = self.mouse-x;
+                                self.last-y = self.mouse-y;
+                                root.orbit-begin();
+                            } else if (ev.kind == PointerEventKind.up) {
+                                root.orbit-end();
+                            }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                root.orbit(self.mouse-x - self.last-x, self.mouse-y - self.last-y);
+                                self.last-x = self.mouse-x;
+                                self.last-y = self.mouse-y;
+                            }
+                        }
+                        scroll-event(ev) => {
+                            root.zoom(ev.delta-y);
+                            accept
+                        }
+                    }
+                    // overlays drawn by Slint on top of the wgpu texture
+                    Rectangle {
+                        x: 14px;
+                        y: 14px;
+                        width: chip.preferred-width + 20px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: Theme.overlay-bg;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+                        drop-shadow-blur: 6px;
+                        drop-shadow-color: #00000020;
+                        chip := Text { text: root.projection + " · " + root.workspace-name(); font-size: Theme.font-small; color: Theme.text-2; }
+                    }
+                    Rectangle {
+                        x: parent.width - self.width - 14px;
+                        y: parent.height - self.height - 14px;
+                        width: stats.preferred-width + 20px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: Theme.overlay-bg;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+                        visible: root.viewport-stats != "";
+                        stats := Text { text: root.viewport-stats; font-size: Theme.font-small; color: Theme.text-2; font-family: "SF Mono"; }
+                    }
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - self.height - 14px;
+                        width: hint.preferred-width + 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: Theme.overlay-bg;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+                        drop-shadow-blur: 6px;
+                        drop-shadow-color: #00000020;
+                        hint := Text { text: "Drag to orbit  ·  Scroll to zoom  ·  ⌘K commands"; font-size: Theme.font-small; color: Theme.text-2; }
+                    }
+                }
+
+                // ------------------------------------------------ inspector
+                Rectangle {
+                    width: 284px;
+                    background: Theme.sidebar-bg;
+                    Rectangle { x: 0; width: 1px; background: Theme.hairline; }
+                    VerticalLayout {
+                        padding: 16px;
+                        padding-top: 16px;
+                        spacing: 8px;
+                        alignment: start;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 7px;
+                                background: Theme.accent-soft;
+                                Image { source: @image-url("icons/extrude.svg"); width: 18px; colorize: Theme.accent; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Text { text: "Extrude 1"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                                Text { text: "Feature · Base profile"; font-size: Theme.font-small; color: Theme.text-2; }
+                            }
+                        }
+                        Rectangle { height: 6px; }
+                        SectionHeader { text: "DIMENSIONS"; }
+                        width-field := NumberField { label: "Width"; value <=> root.width-mm; scrub: true; }
+                        NumberField { label: "Depth"; value <=> root.depth-mm; }
+                        NumberField { label: "Height"; value <=> root.height-mm; }
+                        NumberField { label: "Fillet radius"; value <=> root.radius-mm; }
+                        Rectangle { height: 1px; background: Theme.hairline; }
+                        SectionHeader { text: "OPTIONS"; }
+                        HorizontalLayout {
+                            height: 28px;
+                            spacing: 8px;
+                            Text { text: "Operation"; color: Theme.text-2; vertical-alignment: center; width: 96px; }
+                            ComboBox { model: ["New body", "Join", "Cut", "Intersect"]; current-index: 0; horizontal-stretch: 1; }
+                        }
+                        HorizontalLayout {
+                            height: 28px;
+                            Text { text: "Symmetric"; color: Theme.text-2; vertical-alignment: center; horizontal-stretch: 1; }
+                            Switch { checked: false; }
+                        }
+                        Rectangle { height: 1px; background: Theme.hairline; }
+                        SectionHeader { text: "PHYSICAL · PLA"; }
+                        KV { k: "Volume"; v: (root.width-mm * root.depth-mm * root.height-mm / 1000).to-fixed(2) + " cm³"; }
+                        KV { k: "Mass"; v: (root.width-mm * root.depth-mm * root.height-mm / 1000 * 1.24).to-fixed(1) + " g"; }
+                        KV { k: "Bounding box"; v: root.width-mm.to-fixed(0) + " × " + root.depth-mm.to-fixed(0) + " × " + root.height-mm.to-fixed(0) + " mm"; }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------ command palette (stub)
+        if root.palette-open: Rectangle {
+            background: Theme.scrim;
+            TouchArea { clicked => { root.palette-open = false; } }
+            card := Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 120px;
+                width: 560px;
+                height: col.preferred-height;
+                border-radius: 14px;
+                background: Theme.overlay-bg;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                drop-shadow-blur: 40px;
+                drop-shadow-offset-y: 16px;
+                drop-shadow-color: #00000050;
+                TouchArea { } // swallow clicks
+                col := VerticalLayout {
+                    padding: 8px;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        height: 44px;
+                        spacing: 10px;
+                        Image { source: @image-url("icons/search.svg"); width: 18px; colorize: Theme.text-2; }
+                        query := TextInput {
+                            horizontal-stretch: 1;
+                            font-size: 17px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            accessible-label: "Command search";
+                            init => { self.focus(); }
+                            key-pressed(ev) => {
+                                if (ev.text == Key.Escape) { root.palette-open = false; keys.focus(); return accept; }
+                                if (ev.text == Key.DownArrow) { root.palette-index = Math.mod(root.palette-index + 1, 6); return accept; }
+                                if (ev.text == Key.UpArrow) { root.palette-index = Math.mod(root.palette-index + 5, 6); return accept; }
+                                reject
+                            }
+                            accepted => { root.palette-open = false; keys.focus(); }
+                            Text {
+                                x: 0;
+                                visible: query.text == "";
+                                text: "Type a command…";
+                                font-size: 17px;
+                                color: Theme.text-3;
+                            }
+                        }
+                        Text { text: "esc"; font-size: Theme.font-small; color: Theme.text-3; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 1px; background: Theme.hairline; }
+                    Rectangle { height: 4px; }
+                    PaletteRow { label: "New sketch"; shortcut: "S"; icon: @image-url("icons/sketch.svg"); current: root.palette-index == 0; }
+                    PaletteRow { label: "Extrude"; shortcut: "E"; icon: @image-url("icons/extrude.svg"); current: root.palette-index == 1; }
+                    PaletteRow { label: "Fillet edges"; shortcut: "F"; icon: @image-url("icons/fillet.svg"); current: root.palette-index == 2; }
+                    PaletteRow { label: "Measure"; shortcut: "M"; icon: @image-url("icons/measure.svg"); current: root.palette-index == 3; }
+                    PaletteRow { label: "Export STL / 3MF…"; shortcut: "⇧⌘E"; icon: @image-url("icons/export.svg"); current: root.palette-index == 4; }
+                    PaletteRow { label: "Toggle appearance"; shortcut: "⇧⌘D"; icon: @image-url("icons/auto.svg"); current: root.palette-index == 5; }
+                }
+            }
+        }
+    }
+
+    pure function workspace-name() -> string {
+        root.workspace == 0 ? "Model" : root.workspace == 1 ? "Sketch" : "Print"
+    }
+}

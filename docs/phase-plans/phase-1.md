@@ -215,7 +215,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
 - [x] **1.11a iced viewport and mock screen** (owner: graphics-engineer for the viewport, ui-designer for the screen; time-box: 4 h)
   - Use the `shader` widget for the cube.
   - Acceptance: the mock screen spec is met, and light and dark screenshots are captured.
-- [ ] **1.11b Slint viewport and mock screen** (owners and time-box as 1.11a)
+- [x] **1.11b Slint viewport and mock screen** (owners and time-box as 1.11a)
   - Use `unstable-wgpu-30` with an underlay or `Image::try_from(wgpu::Texture)`.
   - Acceptance: as 1.11a.
 - [ ] **1.11c GPUI and gpui-component mock screen** (owners and time-box as 1.11a)
