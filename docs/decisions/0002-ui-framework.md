@@ -1,6 +1,6 @@
 # 0002: UI framework
 
-- **Status:** Proposed. It becomes Accepted in task 1.20, after code-reviewer has reviewed it.
+- **Status:** Accepted (2026-12-14, after the task 1.20 review: [`docs/specs/adr-review.md`](../specs/adr-review.md))
 - **Date:** 2026-12-14
 - **Phase:** 1 (task 1.14). Wired into `cad-app` and `cad-render` in tasks 1.21–1.25. The weaknesses below are fixed in Phase 2.
 - **Evidence:** [`docs/specs/ui-spike-results.md`](../specs/ui-spike-results.md). Its sections are 1.3 (GPUI viewport), 1.12 (quiet-machine measurements), and **1.14 (weighted scores, gates, and sensitivity)**. Supporting evidence is in [`ui-spike/iced.md`](../specs/ui-spike/iced.md), [`ui-spike/slint.md`](../specs/ui-spike/slint.md), [`ui-spike/gpui.md`](../specs/ui-spike/gpui.md), and [`ui-spike/design-scoring.md`](../specs/ui-spike/design-scoring.md). The spike code is in `spikes/gpui-viewport/` and `spikes/ui/{iced,slint,gpui}/`.

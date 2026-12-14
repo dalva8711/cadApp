@@ -1,6 +1,6 @@
 # 0003: Geometry kernel
 
-- **Status:** Proposed (becomes Accepted in task 1.20 after review; code-reviewer's check of the harness math is still pending, as required by task 1.10)
+- **Status:** Accepted (2026-12-14, after the task 1.20 review: [`docs/specs/adr-review.md`](../specs/adr-review.md)). code-reviewer's check of the harness math, required by task 1.10, is done: [`measurement-review.md`](../specs/measurement-review.md) (no blockers).
 - **Date:** 2026-12-13
 - **Phase:** 1 (task 1.10). Wired into `cad-kernel` in tasks 1.21–1.22; the provenance work is a Phase 5 entry criterion.
 - **Evidence:** [`docs/specs/kernel-benchmark.md`](../specs/kernel-benchmark.md) (Spike B, tasks 1.4–1.9; scores and gates in its "Scoring and gates (task 1.10)" section). Raw rows: `spikes/kernel-bench/results/*.jsonl`. Spike code: `spikes/kernel-bench/`, `spikes/occt-smoke/`.
@@ -57,7 +57,7 @@ How this is enforced (implemented in tasks 1.21 and 1.25):
 cadrum's fallible operations (booleans, fillets, chamfers, shells, revolves, STEP I/O) return a typed `cadrum::Error`, and the benchmark had no panic or abort. But some entry points are declared **without `Result`** in cadrum's cxx bridge, so an OCCT C++ exception there becomes `std::terminate`:
 - the primitive constructors (`make_box`, `make_cylinder`, `make_sphere`, `make_cone`, `make_torus`, `make_half_space`), `deep_copy`, `transform_translate`, `mesh_shape`, and the mass-property and query functions;
 - measured: **`Solid::cube(p, p)` aborts the process** (SIGABRT, uncaught `Standard_DomainError`), and **`Solid::cylinder(0.0, …)` silently returns a zero-volume solid**;
-- in cadrum's Rust layer, `Solid::scale`, `mirror` and `rotate` (and the `Edge` equivalents, `Edge::clone` and `Edge::polygon`) `panic!` when OCCT fails.
+- in cadrum's Rust layer, `Solid::scale`, `mirror` and `rotate` (and the `Edge` equivalents, `Edge::clone` and `Edge::polygon`) `panic!` when OCCT fails, and the `align_*` helpers use `expect` (kernel-benchmark.md, "Error handling").
 
 Therefore:
 1. **Every public `cad-kernel` function validates all of its inputs before any cadrum call** and returns `Err(KernelError::InvalidInput { .. })` otherwise. At a minimum: every number is finite; lengths, radii, distances and thicknesses are above a minimum size (at least OCCT's `Precision::Confusion()`, 1e-7 mm, with a larger documented modeling minimum) and below a documented maximum; box extents are positive on all three axes; direction vectors are non-zero; angles are within (0, 2π]; tessellation tolerances are positive and above a floor; and point lists are non-degenerate (no coincident consecutive points).
@@ -68,7 +68,7 @@ Therefore:
 
 ### 3. Kernel isolation: no cadrum or OCCT types outside `cad-kernel`
 - `cadrum` appears only in `crates/kernel/Cargo.toml`. No other crate depends on it, directly or by re-export.
-- `cad-kernel`'s public API uses **only cadApp-owned types**: an opaque `Solid` (a newtype whose cadrum field is private), `FaceId`, `EdgeId` and `VertexId`, a kernel-agnostic `Mesh` (positions, normals, `u32` indices), an `OpHistory` type for provenance (condition 4), mass-property structs, and a `thiserror` `KernelError` whose variants are ours. OCCT's message is carried as a `String`, never as `cadrum::Error`.
+- `cad-kernel`'s public API uses **only cadApp-owned types**: an opaque `Solid` (a newtype whose cadrum field is private), `FaceId`, `EdgeId` and `VertexId` (process-local handles valid for one rebuild, like cadrum's TShape-pointer ids; they are never written to `document.json`, which stores only ADR 0005's persistent references), a kernel-agnostic `Mesh` (positions, normals, `u32` indices), an `OpHistory` type for provenance (condition 4), mass-property structs, and a `thiserror` `KernelError` whose variants are ours. OCCT's message is carried as a `String`, never as `cadrum::Error`.
 - No `pub use cadrum`, and no public function signature that mentions a cadrum, `cxx` or `glam` type.
 - Enforcement: code review, plus a CI check that `cargo tree --invert cadrum` lists only `cad-kernel`. ADR 0005 already requires that nothing kernel-specific reaches the file format.
 

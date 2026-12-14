@@ -104,7 +104,7 @@ The cache is an acceleration only. Everything is little-endian:
 magic     8 bytes  "CADMESH\0"
 version   u32      cache format version (1)
 doc_hash  u64      hash of the exact document.json bytes (FNV-1a 64 in the prototype; BLAKE3 planned)
-kid_len   u16      followed by kid_len bytes of UTF-8 kernel ID, e.g. "truck 0.6.0"
+kid_len   u16      followed by kid_len bytes of UTF-8 kernel ID, e.g. "occt 8.0.2 / cadrum 0.9.3" (ADR 0003)
 n_verts   u32
 n_index   u32
 positions n_verts × 3 × f32

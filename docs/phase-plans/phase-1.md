@@ -253,7 +253,7 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Depends on: 1.10, 1.14, 1.17
   - Choose the project license given the chosen dependencies (keep `MIT OR Apache-2.0` unless one forces GPL-3.0-or-later). Update `Cargo.toml` and add `LICENSE` files. Add `deny.toml` with a `cargo deny check licenses` step to CI.
   - Acceptance: the ADR is accepted, and the license check is green in CI.
-- [ ] **1.20 ADR review** (owner: code-reviewer)
+- [x] **1.20 ADR review** (owner: code-reviewer)
   - Depends on: 1.10, 1.14, 1.17, 1.18, 1.19
   - Check that ADRs 0002–0006 are consistent with each other and with ADR 0001. In particular, every chosen dependency must sit in the correct crate and none may point upward.
   - Acceptance: approved, and the ADRs are set to Accepted. Then commit and push.

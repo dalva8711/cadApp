@@ -1,8 +1,9 @@
 # 0005: Project file format
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-14, after the task 1.20 review: [`docs/specs/adr-review.md`](../specs/adr-review.md))
 - **Date:** 2026-12-13
 - **Phase:** 1 (task 1.18; implemented in Phase 7, migrations hardened in the release phase)
+- **Evidence:** [`docs/specs/file-format.md`](../specs/file-format.md) (the format spec) and the prototype in `spikes/file-format/` (16 tests; its numbers are under "Prototype numbers" below).
 
 ## Context
 cadApp needs a native project format before Phase 5 (feature history) and Phase 7 (save and open) build on it. It's expensive to reverse: once users have files, every change needs a migration forever. The constraints are:
@@ -118,7 +119,7 @@ The model types, serialization, migrations, validation, and the container all li
 | `blake3` (future cache hash) | 1.8.9 | CC0-1.0 OR Apache-2.0 (or Apache-2.0 WITH LLVM-exception) |
 | `ron` (comparison only; not adopted) | 0.12.3 | MIT OR Apache-2.0 |
 
-All of these are permissive, and none constrains ADR 0006. `zip`'s default features (AES, bzip2, zstd, lzma, xz, ppmd, and zopfli) are disabled to keep compile time and binary size down.
+All of these are permissive, and none constrains ADR 0006. **Obligations:** keep each crate's copyright and license notice (collected in `THIRD_PARTY_NOTICES.md`); for the Zlib-licensed `zlib-rs`, also don't misrepresent its origin. Listing it in the notices is enough (ADR 0006). The `ron` and `blake3` rows create no obligation until they are linked. `zip`'s default features (AES, bzip2, zstd, lzma, xz, ppmd, and zopfli) are disabled to keep compile time and binary size down.
 
 ## Consequences
 - **Easier:** git diffs of designs are readable; AI tools and files share one schema; kernel swaps don't touch files; old files keep opening (the migration chain and fixtures); and newer files fail politely.

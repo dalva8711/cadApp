@@ -1,6 +1,6 @@
 # 0006: Project license
 
-- **Status:** Proposed. It becomes Accepted in task 1.20, after review, once the CI license check is green.
+- **Status:** Accepted (2026-12-14, after the task 1.20 review: [`docs/specs/adr-review.md`](../specs/adr-review.md)). The CI `licenses` job is green on `main` (run 49335180780).
 - **Date:** 2026-12-14
 - **Phase:** 1 (task 1.19)
 - **Depends on:** ADR 0002 (UI framework), 0003 (geometry kernel), 0004 (sketch solver), and 0005 (file format). Each lists its own dependencies' licenses. This ADR consolidates them and decides the project license.
@@ -33,7 +33,7 @@ It also sets up the tooling that keeps the answer true: `deny.toml`, a CI licens
 | **GPUI stack** (0002): `gpui-pre*` 0.3.16; `gpui-component`, `gpui-base`, `gpui-component-macros`, `gpui-kit-assets` 0.13.0 | as listed | **Apache-2.0**. The bundled Lucide icons are **ISC**, and the Feather-derived ones are **MIT**. | Linked (`cad-app`) | No | Ship the Apache-2.0 text (our `LICENSE-APACHE` is the same text) and keep the notices. The crates have no `NOTICE` file. Mark any modified files if we fork. Keep the Lucide ISC and Feather MIT notices. |
 | GPUI transitive: `option-ext` | 0.2.0 | **MPL-2.0** | Linked (through `dirs-sys`) | No | Same MPL-2.0 duty as above. We don't modify it. |
 | GPUI transitive: `cbindgen`; `dwrote` | 0.28.0; 0.11.5 | MPL-2.0 | `cbindgen` runs in a build script only and isn't linked. `dwrote` is Windows only. | No | None today. `dwrote` gets the MPL-2.0 duty when Windows ships. |
-| GPUI transitive: `enum-iterator` (+ derive) | 2.3.0 | 0BSD | Linked | No | None. |
+| GPUI transitive: `enum-iterator` (+ `enum-iterator-derive`) | 2.3.0 (derive 1.5.0) | 0BSD | Linked | No | None. |
 | `wgpu` 31 and its `wgpu-*` and `naga` crates (0002) | 31.0.1 | MIT OR Apache-2.0 | Linked (`cad-render`) | No | Keep the notices. |
 | `accesskit`, `accesskit_macos`; `objc2*` (0002) | 0.25.2, 0.27.3; 0.6.5 / 0.3.2 | MIT OR Apache-2.0; MIT; Zlib OR Apache-2.0 OR MIT | Linked | No | Keep the notices. |
 | `zip` (0005) | 9.9.0 | MIT | Linked (`cad-doc`) | No | Keep the notice. Default features are off. |
