@@ -1,0 +1,12 @@
+[package]
+name = "solver-ezpz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+ezpz = "0.2.29"
+serde_json = "1"
+solver-common = { path = "../common" }

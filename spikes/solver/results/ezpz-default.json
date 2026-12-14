@@ -1,0 +1,264 @@
+{
+  "candidate": "ezpz 0.2.29 (default Config)",
+  "drag_note": "mouse-down probe (pin the point 0.1 mm away) picks Fix (highest-priority Fixed on the dragged point) or Project (warm start with the point at the target, unpinned); ezpz rebuilds its model on every solve call (stateless API)",
+  "cases": [
+    {
+      "case": "S1",
+      "n_vars": 36,
+      "n_constraints": 25,
+      "claims_converged": true,
+      "iterations": 3,
+      "max_residual": 4.722643609511579e-9,
+      "pass_residual_gate": false,
+      "ref_error_mm": 4.855650104218512e-9,
+      "solve_ms_median_of_20": 0.077125
+    },
+    {
+      "case": "S2",
+      "n_vars": 92,
+      "n_constraints": 66,
+      "claims_converged": true,
+      "iterations": 4,
+      "max_residual": 1.5987211554602254e-14,
+      "pass_residual_gate": true,
+      "ref_error_mm": 2.842170943040401e-14,
+      "solve_ms_median_of_20": 0.269833
+    },
+    {
+      "case": "S3",
+      "n_vars": 24,
+      "n_constraints": 14,
+      "claims_converged": true,
+      "iterations": 1,
+      "max_residual": 1.4210854715202004e-14,
+      "pass_residual_gate": true,
+      "ref_error_mm": 3.5390703700954873e-9,
+      "solve_ms_median_of_20": 0.020084
+    },
+    {
+      "case": "S4",
+      "n_vars": 16,
+      "n_constraints": 13,
+      "claims_converged": false,
+      "iterations": 21,
+      "max_residual": 1.25,
+      "pass_residual_gate": false,
+      "ref_error_mm": null,
+      "solve_ms_median_of_20": 0.127375
+    },
+    {
+      "case": "S5",
+      "n_vars": 23,
+      "n_constraints": 14,
+      "claims_converged": true,
+      "iterations": 3,
+      "max_residual": 2.2026824808563106e-13,
+      "pass_residual_gate": true,
+      "ref_error_mm": null,
+      "solve_ms_median_of_20": 0.029709
+    }
+  ],
+  "sweeps": [
+    {
+      "case": "S1",
+      "amplitude_mm": 1.0,
+      "seeds": 50,
+      "converged": 37,
+      "nan": 0,
+      "on_reference_branch": 37
+    },
+    {
+      "case": "S1",
+      "amplitude_mm": 2.5,
+      "seeds": 50,
+      "converged": 49,
+      "nan": 0,
+      "on_reference_branch": 46
+    },
+    {
+      "case": "S2",
+      "amplitude_mm": 1.0,
+      "seeds": 50,
+      "converged": 48,
+      "nan": 0,
+      "on_reference_branch": 48
+    },
+    {
+      "case": "S2",
+      "amplitude_mm": 2.5,
+      "seeds": 50,
+      "converged": 47,
+      "nan": 0,
+      "on_reference_branch": 47
+    },
+    {
+      "case": "S5",
+      "amplitude_mm": 1.0,
+      "seeds": 50,
+      "converged": 50,
+      "nan": 0,
+      "on_reference_branch": null
+    },
+    {
+      "case": "S5",
+      "amplitude_mm": 2.5,
+      "seeds": 50,
+      "converged": 50,
+      "nan": 0,
+      "on_reference_branch": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "case": "S1",
+      "expected_dof": 0,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": null,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "converged true; 0 under-constrained vars: []; warnings []"
+      },
+      "dof_correct": false,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.103333,
+      "violated_after_solve": []
+    },
+    {
+      "case": "S2",
+      "expected_dof": 2,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": null,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "converged true; 20 under-constrained vars: [Sb.p0.x, Sb.p0.y, Sb.p1.x, Sb.p1.y, St.p0.x, St.p0.y, St.p1.x, St.p1.y, SR.c.x, SR.c.y, SR.s.x, SR.s.y, SR.e.x, SR.e.y, SL.c.x, SL.c.y, SL.s.x, SL.s.y, SL.e.x, SL.e.y]; warnings []"
+      },
+      "dof_correct": false,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.31016699999999997,
+      "violated_after_solve": []
+    },
+    {
+      "case": "S3",
+      "expected_dof": 1,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": null,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "converged true; 16 under-constrained vars: [crank.p1.x, crank.p1.y, coupler.p0.x, coupler.p0.y, coupler.p1.x, coupler.p1.y, rocker.p0.x, rocker.p0.y, tri1.p0.x, tri1.p0.y, tri1.p1.x, tri1.p1.y, tri2.p0.x, tri2.p0.y, tri2.p1.x, tri2.p1.y]; warnings []"
+      },
+      "dof_correct": false,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.04075,
+      "violated_after_solve": []
+    },
+    {
+      "case": "S4",
+      "expected_dof": 0,
+      "expected_redundant": [
+        "k_par"
+      ],
+      "expected_conflicting": [
+        "k_top60"
+      ],
+      "reported": {
+        "dof": null,
+        "redundant": [],
+        "conflicting": [
+          "k1",
+          "k2",
+          "k3",
+          "k4",
+          "k7",
+          "k8",
+          "k9",
+          "k_top60"
+        ],
+        "notes": "converged true; 0 under-constrained vars: []; warnings []"
+      },
+      "dof_correct": false,
+      "redundant_correct": false,
+      "conflicting_correct": false,
+      "diagnose_ms": 0.093458,
+      "violated_after_solve": [
+        "k1",
+        "k2",
+        "k3",
+        "k4",
+        "k7",
+        "k8",
+        "k9",
+        "k_top60"
+      ]
+    },
+    {
+      "case": "S5",
+      "expected_dof": 3,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": null,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "converged true; 8 under-constrained vars: [R.p1.y, T.p0.y, T.p1.y, Lf.p0.y, Arm.p0.y, Arm.p1.y, C.c.x, C.c.y]; warnings []"
+      },
+      "dof_correct": false,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.035834000000000005,
+      "violated_after_solve": []
+    }
+  ],
+  "drags": [
+    {
+      "case": "S2",
+      "steps": 200,
+      "repetitions": 5,
+      "step_ms": {
+        "n": 1000,
+        "p50": 0.121209,
+        "p95": 0.232708,
+        "max": 7.811625,
+        "mean": 0.20900316600000002
+      },
+      "drag_begin_ms": 0.24525000000000002,
+      "max_jump_mm": 0.2790209521741051,
+      "jumps_over_gate": 0,
+      "analytic_max_step_mm": null,
+      "max_step_residual": 5.840689709657454e-9,
+      "steps_failing_residual_gate": 50,
+      "max_target_miss_mm": 4.410519111626881e-13,
+      "pass_p95_gate": true,
+      "pass_stability_gate": true
+    },
+    {
+      "case": "S3",
+      "steps": 200,
+      "repetitions": 5,
+      "step_ms": {
+        "n": 1000,
+        "p50": 0.019834,
+        "p95": 0.032959,
+        "max": 8.602416999999999,
+        "mean": 0.03372225000000006
+      },
+      "drag_begin_ms": 0.06916699999999999,
+      "max_jump_mm": 0.25375569316887653,
+      "jumps_over_gate": 0,
+      "analytic_max_step_mm": 0.283972,
+      "max_step_residual": 1.555008566356264e-9,
+      "steps_failing_residual_gate": 20,
+      "max_target_miss_mm": 1.818574374184714,
+      "pass_p95_gate": true,
+      "pass_stability_gate": true
+    }
+  ]
+}

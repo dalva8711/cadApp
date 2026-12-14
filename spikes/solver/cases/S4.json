@@ -1,0 +1,170 @@
+{
+ "name": "S4",
+ "description": "Over-constrained 50x30 rectangle. 'k_par' (top parallel to bottom) is REDUNDANT (already implied by the two horizontals). 'k_top60' (top length 60) CONFLICTS with the bottom length 50 + verticals. Constraint order = order the user added them.",
+ "units": "mm, degrees",
+ "initial_perturbation_mm": 0.8,
+ "perturbation_seed": 4,
+ "expected": {
+  "dof": 0,
+  "redundant": [
+   "k_par"
+  ],
+  "conflicting": [
+   "k_top60"
+  ]
+ },
+ "entities": [
+  {
+   "id": "B.p0",
+   "type": "point",
+   "x": -0.422323,
+   "y": -0.634934
+  },
+  {
+   "id": "B.p1",
+   "type": "point",
+   "x": 49.833693,
+   "y": -0.552044
+  },
+  {
+   "id": "B",
+   "type": "line",
+   "p0": "B.p0",
+   "p1": "B.p1"
+  },
+  {
+   "id": "R.p0",
+   "type": "point",
+   "x": 49.306424,
+   "y": -0.157454
+  },
+  {
+   "id": "R.p1",
+   "type": "point",
+   "x": 50.668728,
+   "y": 30.480724
+  },
+  {
+   "id": "R",
+   "type": "line",
+   "p0": "R.p0",
+   "p1": "R.p1"
+  },
+  {
+   "id": "T.p0",
+   "type": "point",
+   "x": 50.42426,
+   "y": 29.555085
+  },
+  {
+   "id": "T.p1",
+   "type": "point",
+   "x": 0.058688,
+   "y": 29.642692
+  },
+  {
+   "id": "T",
+   "type": "line",
+   "p0": "T.p0",
+   "p1": "T.p1"
+  },
+  {
+   "id": "Lf.p0",
+   "type": "point",
+   "x": -0.523737,
+   "y": 29.369893
+  },
+  {
+   "id": "Lf.p1",
+   "type": "point",
+   "x": -0.456959,
+   "y": 0.683961
+  },
+  {
+   "id": "Lf",
+   "type": "line",
+   "p0": "Lf.p0",
+   "p1": "Lf.p1"
+  }
+ ],
+ "constraints": [
+  {
+   "id": "k0",
+   "type": "fixed",
+   "point": "B.p0",
+   "x": 0.0,
+   "y": 0.0
+  },
+  {
+   "id": "k1",
+   "type": "coincident",
+   "a": "B.p1",
+   "b": "R.p0"
+  },
+  {
+   "id": "k2",
+   "type": "coincident",
+   "a": "R.p1",
+   "b": "T.p0"
+  },
+  {
+   "id": "k3",
+   "type": "coincident",
+   "a": "T.p1",
+   "b": "Lf.p0"
+  },
+  {
+   "id": "k4",
+   "type": "coincident",
+   "a": "Lf.p1",
+   "b": "B.p0"
+  },
+  {
+   "id": "k5",
+   "type": "horizontal",
+   "line": "B"
+  },
+  {
+   "id": "k6",
+   "type": "horizontal",
+   "line": "T"
+  },
+  {
+   "id": "k7",
+   "type": "vertical",
+   "line": "R"
+  },
+  {
+   "id": "k8",
+   "type": "vertical",
+   "line": "Lf"
+  },
+  {
+   "id": "k9",
+   "type": "distance",
+   "a": "B.p0",
+   "b": "B.p1",
+   "value": 50.0
+  },
+  {
+   "id": "k10",
+   "type": "distance",
+   "a": "R.p0",
+   "b": "R.p1",
+   "value": 30.0
+  },
+  {
+   "id": "k_par",
+   "type": "parallel",
+   "a": "T",
+   "b": "B"
+  },
+  {
+   "id": "k_top60",
+   "type": "distance",
+   "a": "T.p0",
+   "b": "T.p1",
+   "value": 60.0
+  }
+ ]
+}

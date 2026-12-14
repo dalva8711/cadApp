@@ -1,0 +1,401 @@
+{
+ "name": "S1",
+ "description": "Fully constrained L-bracket profile: 6 lines, 2 tangent arcs (fillet r5 + rounded top), 45 deg chamfer. Exercises coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, distance, radius, angle, fixed. DOF = 0.",
+ "units": "mm, degrees",
+ "initial_perturbation_mm": 0.8,
+ "perturbation_seed": 1,
+ "expected": {
+  "dof": 0,
+  "redundant": [],
+  "conflicting": []
+ },
+ "entities": [
+  {
+   "id": "L1.p0",
+   "type": "point",
+   "x": 4.414983,
+   "y": 0.555894
+  },
+  {
+   "id": "L1.p1",
+   "type": "point",
+   "x": 60.422039,
+   "y": -0.39189
+  },
+  {
+   "id": "L1",
+   "type": "line",
+   "p0": "L1.p0",
+   "p1": "L1.p1"
+  },
+  {
+   "id": "L2.p0",
+   "type": "point",
+   "x": 59.992696,
+   "y": -0.080814
+  },
+  {
+   "id": "L2.p1",
+   "type": "point",
+   "x": 60.242549,
+   "y": 10.461957
+  },
+  {
+   "id": "L2",
+   "type": "line",
+   "p0": "L2.p0",
+   "p1": "L2.p1"
+  },
+  {
+   "id": "L3.p0",
+   "type": "point",
+   "x": 59.350175,
+   "y": 9.245356
+  },
+  {
+   "id": "L3.p1",
+   "type": "point",
+   "x": 15.537224,
+   "y": 9.892427
+  },
+  {
+   "id": "L3",
+   "type": "line",
+   "p0": "L3.p0",
+   "p1": "L3.p1"
+  },
+  {
+   "id": "A1.c",
+   "type": "point",
+   "x": 15.419648,
+   "y": 14.20337
+  },
+  {
+   "id": "A1.s",
+   "type": "point",
+   "x": 9.91262,
+   "y": 15.354464
+  },
+  {
+   "id": "A1.e",
+   "type": "point",
+   "x": 14.56602,
+   "y": 10.712433
+  },
+  {
+   "id": "A1",
+   "type": "arc",
+   "center": "A1.c",
+   "start": "A1.s",
+   "end": "A1.e"
+  },
+  {
+   "id": "L4.p0",
+   "type": "point",
+   "x": 10.642284,
+   "y": 14.248944
+  },
+  {
+   "id": "L4.p1",
+   "type": "point",
+   "x": 9.240713,
+   "y": 50.06626
+  },
+  {
+   "id": "L4",
+   "type": "line",
+   "p0": "L4.p0",
+   "p1": "L4.p1"
+  },
+  {
+   "id": "A2.c",
+   "type": "point",
+   "x": 5.702639,
+   "y": 49.809927
+  },
+  {
+   "id": "A2.s",
+   "type": "point",
+   "x": 9.546559,
+   "y": 49.875387
+  },
+  {
+   "id": "A2.e",
+   "type": "point",
+   "x": -0.753535,
+   "y": 49.554707
+  },
+  {
+   "id": "A2",
+   "type": "arc",
+   "center": "A2.c",
+   "start": "A2.s",
+   "end": "A2.e"
+  },
+  {
+   "id": "L6.p0",
+   "type": "point",
+   "x": -0.09938,
+   "y": 49.9933
+  },
+  {
+   "id": "L6.p1",
+   "type": "point",
+   "x": -0.427065,
+   "y": 4.569386
+  },
+  {
+   "id": "L6",
+   "type": "line",
+   "p0": "L6.p0",
+   "p1": "L6.p1"
+  },
+  {
+   "id": "L7.p0",
+   "type": "point",
+   "x": -0.44995,
+   "y": 4.935366
+  },
+  {
+   "id": "L7.p1",
+   "type": "point",
+   "x": 4.663651,
+   "y": -0.765616
+  },
+  {
+   "id": "L7",
+   "type": "line",
+   "p0": "L7.p0",
+   "p1": "L7.p1"
+  }
+ ],
+ "constraints": [
+  {
+   "id": "fix_L1p0",
+   "type": "fixed",
+   "point": "L1.p0",
+   "x": 5.0,
+   "y": 0.0
+  },
+  {
+   "id": "k1",
+   "type": "coincident",
+   "a": "L1.p1",
+   "b": "L2.p0"
+  },
+  {
+   "id": "k2",
+   "type": "coincident",
+   "a": "L2.p1",
+   "b": "L3.p0"
+  },
+  {
+   "id": "k3",
+   "type": "coincident",
+   "a": "L3.p1",
+   "b": "A1.e"
+  },
+  {
+   "id": "k4",
+   "type": "coincident",
+   "a": "A1.s",
+   "b": "L4.p0"
+  },
+  {
+   "id": "k5",
+   "type": "coincident",
+   "a": "L4.p1",
+   "b": "A2.s"
+  },
+  {
+   "id": "k6",
+   "type": "coincident",
+   "a": "A2.e",
+   "b": "L6.p0"
+  },
+  {
+   "id": "k7",
+   "type": "coincident",
+   "a": "L6.p1",
+   "b": "L7.p0"
+  },
+  {
+   "id": "k8",
+   "type": "coincident",
+   "a": "L7.p1",
+   "b": "L1.p0"
+  },
+  {
+   "id": "k9",
+   "type": "horizontal",
+   "line": "L1"
+  },
+  {
+   "id": "k10",
+   "type": "perpendicular",
+   "a": "L1",
+   "b": "L2"
+  },
+  {
+   "id": "k11",
+   "type": "parallel",
+   "a": "L3",
+   "b": "L1"
+  },
+  {
+   "id": "k12",
+   "type": "vertical",
+   "line": "L4"
+  },
+  {
+   "id": "k13",
+   "type": "vertical",
+   "line": "L6"
+  },
+  {
+   "id": "k14",
+   "type": "tangent",
+   "a": "L3",
+   "b": "A1"
+  },
+  {
+   "id": "k15",
+   "type": "tangent",
+   "a": "L4",
+   "b": "A1"
+  },
+  {
+   "id": "k16",
+   "type": "tangent",
+   "a": "L4",
+   "b": "A2"
+  },
+  {
+   "id": "k17",
+   "type": "tangent",
+   "a": "L6",
+   "b": "A2"
+  },
+  {
+   "id": "k18",
+   "type": "distance",
+   "a": "L1.p0",
+   "b": "L1.p1",
+   "value": 55.0
+  },
+  {
+   "id": "k19",
+   "type": "distance",
+   "a": "L2.p0",
+   "b": "L2.p1",
+   "value": 10.0
+  },
+  {
+   "id": "k20",
+   "type": "distance",
+   "a": "L6.p0",
+   "b": "L6.p1",
+   "value": 45.0
+  },
+  {
+   "id": "k21",
+   "type": "distance",
+   "a": "L7.p0",
+   "b": "L7.p1",
+   "value": 7.0710678118654755
+  },
+  {
+   "id": "k22",
+   "type": "radius",
+   "curve": "A1",
+   "value": 5.0
+  },
+  {
+   "id": "k23",
+   "type": "equal",
+   "a": "A1",
+   "b": "A2"
+  },
+  {
+   "id": "k24",
+   "type": "angle",
+   "a": "L1",
+   "b": "L7",
+   "value": -45.0
+  }
+ ],
+ "reference": {
+  "L1.p0": [
+   5.0,
+   0.0
+  ],
+  "L1.p1": [
+   60.0,
+   0.0
+  ],
+  "L2.p0": [
+   60.0,
+   0.0
+  ],
+  "L2.p1": [
+   60.0,
+   10.0
+  ],
+  "L3.p0": [
+   60.0,
+   10.0
+  ],
+  "L3.p1": [
+   15.0,
+   10.0
+  ],
+  "A1.c": [
+   15.0,
+   15.0
+  ],
+  "A1.s": [
+   10.0,
+   15.0
+  ],
+  "A1.e": [
+   15.0,
+   10.0
+  ],
+  "L4.p0": [
+   10.0,
+   15.0
+  ],
+  "L4.p1": [
+   10.0,
+   50.0
+  ],
+  "A2.c": [
+   5.0,
+   50.0
+  ],
+  "A2.s": [
+   10.0,
+   50.0
+  ],
+  "A2.e": [
+   0.0,
+   50.0
+  ],
+  "L6.p0": [
+   0.0,
+   50.0
+  ],
+  "L6.p1": [
+   0.0,
+   5.0
+  ],
+  "L7.p0": [
+   0.0,
+   5.0
+  ],
+  "L7.p1": [
+   5.0,
+   0.0
+  ]
+ }
+}

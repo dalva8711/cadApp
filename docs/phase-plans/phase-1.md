@@ -233,11 +233,11 @@ Owners come from `.claude/agents/`. Spike tasks follow a reduced workflow (imple
   - Acceptance: the weighted totals and gates are in `ui-spike-results.md`. ADR 0002 records the decision, licenses and obligations, the **wgpu version we commit to**, and the conditions for revisiting it.
 
 ### Track C: sketch solver
-- [ ] **1.15 Solver survey and custom LM prototype** (owner: geometry-engineer; time-box: 4 h)
+- [x] **1.15 Solver survey and custom LM prototype** (owner: geometry-engineer; time-box: 4 h)
   - Verify which Rust crates and C/C++ solvers exist, and record their license and maintenance status.
   - Build a custom Levenberg–Marquardt solver with DOF analysis through Jacobian rank (SVD) that solves S1–S5.
   - Acceptance: the survey table is written, and the custom solver results for S1–S5 are recorded in `sketch-solver-benchmark.md`.
-- [ ] **1.16 Wrapped-solver prototype** (owner: geometry-engineer; time-box: 4 h)
+- [x] **1.16 Wrapped-solver prototype** (owner: geometry-engineer; time-box: 4 h)
   - Wrap planegcs, or libslvs if that's easier to build, plus the best Rust crate from the survey if one exists. Run them on S1–S5.
   - Acceptance: a results row for each candidate.
 - [ ] **1.17 Solver scoring and ADR 0004** (owner: rust-architect, with geometry-engineer)

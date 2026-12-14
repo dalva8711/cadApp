@@ -1,0 +1,202 @@
+{
+ "name": "S5",
+ "description": "Under-constrained: rectangle with fixed corner, H/V and width only (height free = 1 DOF), a 30 deg arm of fixed length off the top-right corner (0 DOF added), and a circle with only its radius set (position free = 2 DOF). Expected DOF = 3.",
+ "units": "mm, degrees",
+ "initial_perturbation_mm": 0.8,
+ "perturbation_seed": 5,
+ "expected": {
+  "dof": 3,
+  "redundant": [],
+  "conflicting": []
+ },
+ "entities": [
+  {
+   "id": "B.p0",
+   "type": "point",
+   "x": 0.196643,
+   "y": 0.386859
+  },
+  {
+   "id": "B.p1",
+   "type": "point",
+   "x": 40.47231,
+   "y": 0.70792
+  },
+  {
+   "id": "B",
+   "type": "line",
+   "p0": "B.p0",
+   "p1": "B.p1"
+  },
+  {
+   "id": "R.p0",
+   "type": "point",
+   "x": 40.383838,
+   "y": 0.67572
+  },
+  {
+   "id": "R.p1",
+   "type": "point",
+   "x": 39.246408,
+   "y": 24.944996
+  },
+  {
+   "id": "R",
+   "type": "line",
+   "p0": "R.p0",
+   "p1": "R.p1"
+  },
+  {
+   "id": "T.p0",
+   "type": "point",
+   "x": 40.709371,
+   "y": 25.238359
+  },
+  {
+   "id": "T.p1",
+   "type": "point",
+   "x": 0.641441,
+   "y": 24.38113
+  },
+  {
+   "id": "T",
+   "type": "line",
+   "p0": "T.p0",
+   "p1": "T.p1"
+  },
+  {
+   "id": "Lf.p0",
+   "type": "point",
+   "x": -0.04949,
+   "y": 24.594517
+  },
+  {
+   "id": "Lf.p1",
+   "type": "point",
+   "x": 0.070017,
+   "y": 0.118306
+  },
+  {
+   "id": "Lf",
+   "type": "line",
+   "p0": "Lf.p0",
+   "p1": "Lf.p1"
+  },
+  {
+   "id": "Arm.p0",
+   "type": "point",
+   "x": 39.220983,
+   "y": 24.546768
+  },
+  {
+   "id": "Arm.p1",
+   "type": "point",
+   "x": 56.96768,
+   "y": 35.666153
+  },
+  {
+   "id": "Arm",
+   "type": "line",
+   "p0": "Arm.p0",
+   "p1": "Arm.p1"
+  },
+  {
+   "id": "C.c",
+   "type": "point",
+   "x": 20.425161,
+   "y": 11.455367
+  },
+  {
+   "id": "C",
+   "type": "circle",
+   "center": "C.c",
+   "radius": 5.237718
+  }
+ ],
+ "constraints": [
+  {
+   "id": "k0",
+   "type": "fixed",
+   "point": "B.p0",
+   "x": 0.0,
+   "y": 0.0
+  },
+  {
+   "id": "k1",
+   "type": "coincident",
+   "a": "B.p1",
+   "b": "R.p0"
+  },
+  {
+   "id": "k2",
+   "type": "coincident",
+   "a": "R.p1",
+   "b": "T.p0"
+  },
+  {
+   "id": "k3",
+   "type": "coincident",
+   "a": "T.p1",
+   "b": "Lf.p0"
+  },
+  {
+   "id": "k4",
+   "type": "coincident",
+   "a": "Lf.p1",
+   "b": "B.p0"
+  },
+  {
+   "id": "k5",
+   "type": "horizontal",
+   "line": "B"
+  },
+  {
+   "id": "k6",
+   "type": "horizontal",
+   "line": "T"
+  },
+  {
+   "id": "k7",
+   "type": "vertical",
+   "line": "R"
+  },
+  {
+   "id": "k8",
+   "type": "vertical",
+   "line": "Lf"
+  },
+  {
+   "id": "k9",
+   "type": "distance",
+   "a": "B.p0",
+   "b": "B.p1",
+   "value": 40.0
+  },
+  {
+   "id": "k10",
+   "type": "coincident",
+   "a": "Arm.p0",
+   "b": "R.p1"
+  },
+  {
+   "id": "k11",
+   "type": "distance",
+   "a": "Arm.p0",
+   "b": "Arm.p1",
+   "value": 20.0
+  },
+  {
+   "id": "k12",
+   "type": "angle",
+   "a": "B",
+   "b": "Arm",
+   "value": 30.0
+  },
+  {
+   "id": "k13",
+   "type": "radius",
+   "curve": "C",
+   "value": 5.0
+  }
+ ]
+}

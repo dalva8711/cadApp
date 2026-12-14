@@ -1,0 +1,259 @@
+{
+  "candidate": "custom LM, distance-form tangent (ablation)",
+  "drag_note": "mouse-down rank test picks Fix (temporary fix of the dragged point) or Project (warm start with the point moved to the target, solve unfixed); System compiled once per drag",
+  "cases": [
+    {
+      "case": "S1",
+      "n_vars": 36,
+      "n_constraints": 25,
+      "claims_converged": false,
+      "iterations": 100,
+      "max_residual": 2.45862770142935e-8,
+      "pass_residual_gate": false,
+      "ref_error_mm": 0.0015387666790473986,
+      "solve_ms_median_of_20": 2.0249170000000003
+    },
+    {
+      "case": "S2",
+      "n_vars": 92,
+      "n_constraints": 66,
+      "claims_converged": false,
+      "iterations": 100,
+      "max_residual": 1.8297266812794533e-8,
+      "pass_residual_gate": false,
+      "ref_error_mm": 0.0009371510709144104,
+      "solve_ms_median_of_20": 39.541208000000005
+    },
+    {
+      "case": "S3",
+      "n_vars": 24,
+      "n_constraints": 14,
+      "claims_converged": true,
+      "iterations": 3,
+      "max_residual": 7.643475540424181e-13,
+      "pass_residual_gate": true,
+      "ref_error_mm": 1.891478795812418e-8,
+      "solve_ms_median_of_20": 0.022709
+    },
+    {
+      "case": "S4",
+      "n_vars": 16,
+      "n_constraints": 13,
+      "claims_converged": false,
+      "iterations": 5,
+      "max_residual": 1.250000000003692,
+      "pass_residual_gate": false,
+      "ref_error_mm": null,
+      "solve_ms_median_of_20": 0.049709
+    },
+    {
+      "case": "S5",
+      "n_vars": 23,
+      "n_constraints": 14,
+      "claims_converged": true,
+      "iterations": 7,
+      "max_residual": 2.4313884239290928e-14,
+      "pass_residual_gate": true,
+      "ref_error_mm": null,
+      "solve_ms_median_of_20": 0.046667
+    }
+  ],
+  "sweeps": [
+    {
+      "case": "S1",
+      "amplitude_mm": 1.0,
+      "seeds": 50,
+      "converged": 0,
+      "nan": 0,
+      "on_reference_branch": 0
+    },
+    {
+      "case": "S1",
+      "amplitude_mm": 2.5,
+      "seeds": 50,
+      "converged": 0,
+      "nan": 0,
+      "on_reference_branch": 0
+    },
+    {
+      "case": "S2",
+      "amplitude_mm": 1.0,
+      "seeds": 50,
+      "converged": 0,
+      "nan": 0,
+      "on_reference_branch": 0
+    },
+    {
+      "case": "S2",
+      "amplitude_mm": 2.5,
+      "seeds": 50,
+      "converged": 0,
+      "nan": 0,
+      "on_reference_branch": 0
+    },
+    {
+      "case": "S5",
+      "amplitude_mm": 1.0,
+      "seeds": 50,
+      "converged": 50,
+      "nan": 0,
+      "on_reference_branch": null
+    },
+    {
+      "case": "S5",
+      "amplitude_mm": 2.5,
+      "seeds": 50,
+      "converged": 50,
+      "nan": 0,
+      "on_reference_branch": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "case": "S1",
+      "expected_dof": 0,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": 0,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "rank 36; groups: "
+      },
+      "dof_correct": true,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 2.911333,
+      "violated_after_solve": []
+    },
+    {
+      "case": "S2",
+      "expected_dof": 2,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": 2,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "rank 90; groups: "
+      },
+      "dof_correct": true,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 118.077792,
+      "violated_after_solve": []
+    },
+    {
+      "case": "S3",
+      "expected_dof": 1,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": 1,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "rank 23; groups: "
+      },
+      "dof_correct": true,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.128333,
+      "violated_after_solve": []
+    },
+    {
+      "case": "S4",
+      "expected_dof": 0,
+      "expected_redundant": [
+        "k_par"
+      ],
+      "expected_conflicting": [
+        "k_top60"
+      ],
+      "reported": {
+        "dof": 0,
+        "redundant": [
+          "k_par"
+        ],
+        "conflicting": [
+          "k_top60"
+        ],
+        "notes": "rank 16; groups: k_par <- [k5, k6]; k_top60 <- [k1, k2, k3, k4, k7, k8, k9]"
+      },
+      "dof_correct": true,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.145,
+      "violated_after_solve": [
+        "k1",
+        "k2",
+        "k3",
+        "k4",
+        "k7",
+        "k8",
+        "k9",
+        "k_top60"
+      ]
+    },
+    {
+      "case": "S5",
+      "expected_dof": 3,
+      "expected_redundant": [],
+      "expected_conflicting": [],
+      "reported": {
+        "dof": 3,
+        "redundant": [],
+        "conflicting": [],
+        "notes": "rank 20; groups: "
+      },
+      "dof_correct": true,
+      "redundant_correct": true,
+      "conflicting_correct": true,
+      "diagnose_ms": 0.15779100000000001,
+      "violated_after_solve": []
+    }
+  ],
+  "drags": [
+    {
+      "case": "S2",
+      "steps": 200,
+      "repetitions": 5,
+      "step_ms": {
+        "n": 1000,
+        "p50": 69.051083,
+        "p95": 128.50275,
+        "max": 344.253958,
+        "mean": 73.14659853499998
+      },
+      "drag_begin_ms": 1.197833,
+      "max_jump_mm": 0.2589452833747042,
+      "jumps_over_gate": 0,
+      "analytic_max_step_mm": null,
+      "max_step_residual": 9.023882086012236e-9,
+      "steps_failing_residual_gate": 1000,
+      "max_target_miss_mm": 1.5382593725535607,
+      "pass_p95_gate": false,
+      "pass_stability_gate": true
+    },
+    {
+      "case": "S3",
+      "steps": 200,
+      "repetitions": 5,
+      "step_ms": {
+        "n": 1000,
+        "p50": 0.020999999999999998,
+        "p95": 0.041916,
+        "max": 26.875208,
+        "mean": 0.058623334000000006
+      },
+      "drag_begin_ms": 0.163292,
+      "max_jump_mm": 0.2513566779658574,
+      "jumps_over_gate": 0,
+      "analytic_max_step_mm": 0.283972,
+      "max_step_residual": 1.040465053338751e-11,
+      "steps_failing_residual_gate": 0,
+      "max_target_miss_mm": 1.9757369750065776,
+      "pass_p95_gate": true,
+      "pass_stability_gate": true
+    }
+  ]
+}
