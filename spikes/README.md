@@ -8,7 +8,7 @@ Each spike is its own Cargo project, with an empty `[workspace]` table in its `C
 | Dir | Purpose | Task |
 |---|---|---|
 | `hello/` | Checks that the scaffold builds standalone | 1.2 |
-| `gpui-viewport/` | Can GPUI host a wgpu viewport? | 1.3 |
+| `gpui-viewport/` | Can GPUI host a wgpu viewport? **PASS** via `NativeView` + `CAMetalLayer` (see `docs/specs/ui-spike-results.md`). Run with `MODE=native` or `MODE=surface`. | 1.3 |
 | `occt-smoke/` | Do the OCCT wrappers build locally and on CI? | 1.4 |
 | `kernel-bench/` | Kernel bake-off K1–K11 (harness plus adapters) | 1.5–1.9 |
 | `ui/` | UI bake-off mock screens plus measurement scripts | 1.11–1.13 |
@@ -27,7 +27,7 @@ On CI, run the **Spikes** workflow manually (Actions → Spikes → Run workflow
 |---|---|---|---|
 | iced | 0.14.0 | `iced_wgpu` | **wgpu ^27** |
 | Slint | 1.19.1 | Optional wgpu backend (`unstable-wgpu-30` or `-29`) | **wgpu ^30** (or ^29.0.4) |
-| GPUI | 0.3.0 | **Metal directly** (`objc2-metal`), no wgpu dependency | — (it would need texture sharing with our wgpu) |
+| GPUI | 0.3.0 | **Metal directly** (`objc2-metal`), no wgpu dependency | None. Task 1.3 embeds our wgpu 31 through a `NativeView`-hosted `CAMetalLayer`. |
 | egui / egui-wgpu | 0.38.0 | `egui-wgpu` | **wgpu ^30** |
 | Latest wgpu | 31.0.1 | — | — |
 

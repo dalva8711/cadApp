@@ -1,0 +1,24 @@
+[package]
+name = "spike-gpui-viewport"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone project: not part of the main workspace.
+[workspace]
+
+[dependencies]
+gpui = "=0.3.0"
+# runtime_shaders: the default build needs Xcode's separately downloaded Metal Toolchain.
+gpui_platform = { version = "=0.3.0", features = ["runtime_shaders", "font-kit"] }
+wgpu = "31"
+glam = "0.30"
+bytemuck = { version = "1", features = ["derive"] }
+objc2 = "0.6"
+objc2-metal = { version = "0.3", features = ["objc2-io-surface"] }
+objc2-io-surface = "0.3"
+objc2-core-foundation = "=0.3.2"
+objc2-core-video = { version = "=0.3.2", features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferIOSurface", "CVReturn", "CVBase", "objc2-io-surface"] }
+
+[profile.release]
+debug = 1
