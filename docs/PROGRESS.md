@@ -4,6 +4,16 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.26 done (inspector panel)
+- `cad_ui::inspector::InspectorPanel` renders `InspectorModel` sections: number rows (keyed `NumberField` entities kept across renders, settled before they are dropped), a new `cad_ui::switch::Switch`, segmented choice rows (`.fill()`), static text rows ("Unavailable" for bad values), and the empty state. `RowFrame` is reusable for the Phase 6 specs panel.
+- `InspectorEvent::PreviewEnd` makes the end of a preview explicit (ADR 0007 note).
+- `cad-app/inspector.rs`: `InspectorState` validates commits (kind, finite, limits, read-only), holds the preview, and is driven by the primary selection with `SIDEBAR_FIXTURE`.
+- Tests:
+  - 25 in `crates/ui/tests/inspector.rs`, plus app unit and round-trip tests. They cover commits, typed text kept on a selection change, preview end on vanished and rebuilt rows, the switch by click and Space, choices, Tab order, a11y names, and hint bounds measured inside the reserve (which caught a 4 pt overflow). Mutation-checked.
+- Goldens: `inspector/` (fixture, error, empty, hint, odd, switch) in both themes. The number_field and shell goldens were updated for the hairline field border and the new copy.
+- Reviews: code-reviewer approved after two rounds (blocker fixed: typed text was lost when the row went away); ui-designer approved after one.
+- Merged after 2.31 with no conflicts. All gates and the full SELFTEST pass on the merged tree; live screenshots in both themes look right.
+
 ## 2026-12-15: Phase 2 task 2.31 done (native menu bar and shortcuts)
 - The menu bar is generated from the command registry (`commands::menu::menu_tree` → `gpui_menus`), with Title Case titles (`title_case`), dynamic Show/Hide titles, an Appearance check mark, and native items (Hide, Hide Others, Show All, Quit, Close Window, Minimize, Zoom). Help is registered as NSApp.helpMenu.
 - Fixes:

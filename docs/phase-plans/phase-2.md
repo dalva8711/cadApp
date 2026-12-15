@@ -335,7 +335,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - a synthetic drag changes the value by the expected amount
     - typing "12.5" then Enter commits a single event
 
-- [ ] **2.26 Inspector panel** (owner: ui-designer)
+- [x] **2.26 Inspector panel** (owner: ui-designer). Live screenshots with `SIDEBAR_FIXTURE=typical` match the goldens. For 2.39, check that the inspector's right inset looks smaller than the left (the values and the switch sit about 12 pt from the window edge).
   - Depends on: 2.25
   - Renders `InspectorModel` sections using `NumberField`, a switch and a choice control, with an empty state that says "Select something to see its properties". The Phase 6 specs panel will reuse these rows.
   - Acceptance:
@@ -554,6 +554,14 @@ The user was away, so these were decided with engineering judgment (see memory `
   - **Copy:** Edit > Copy is always enabled in the main window, because gpui-component's Root registers a Copy handler. It does nothing without a selection.
   - **Help:** the Help menu is registered as NSApp.helpMenu (search field) but has no items until 2.30 adds Keyboard Shortcuts.
   - **Menu rebuilds:** the menu bar is rebuilt only when its inputs change. That fixed a real bug: a theme chosen from the menu didn't apply, because the window was updated during the menu dispatch.
+- **2.26 inspector:**
+  - **Controls:** our own switch, because gpui-component's has no accessible name or toggled state. Choice rows put the label above a full-width segmented control.
+  - **Hint space:** only number rows reserve 18 pt for the floating hint.
+  - **Field look:** editable fields rest on a hairline border; read-only fields have no fill.
+  - **Empty state:** "No selection" / "Select a feature to see its properties."
+  - **Edits survive:** typed text is committed (or dropped with a reason if invalid) when the selection changes or the row goes away.
+  - **Preview end:** a live scrub preview ends with an explicit `PreviewEnd` event.
+  - **Owed (2.28 and later):** "Name" is read-only (renaming belongs to the tree), advanced sections have no disclosure yet, and long choices have no menu fallback.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
@@ -563,4 +571,5 @@ The checks below need new SELFTEST steps. They go into the 2.37 suite:
 - 2.23: with `SIDEBAR_FIXTURE=typical`, test clicks, shift- and command-click, Tab then arrows and Left/Right; the native tree items with level and expanded state; idle CPU of 0 % with the tree showing; scroll-to-cursor; and the error, AI-made, suppressed and truncation tooltips.
 - 2.21: add SELFTEST checks that clicking toolbar buttons (and Return/Space on a focused one) works; that a toolbar click leaves viewport focus, so cmd-0 still works; that the panel toggles collapse and reopen and show their state; that tooltips show shortcuts; that dragging the empty band moves the window but a button press doesn't; and that the Tab order and arrows work through the toolbar.
 - 2.31: make the Window > Zoom step skip with a note when the window already fills the visible frame (small displays).
+- 2.26: click and Space on a switch in the native tree; a Tab walk through the inspector; a live scrub that updates the inspector state.
 - 2.25: native a11y increment and decrement (`accessibilityPerformIncrement`) drive the wired actions; the AXIncrementor value reads "40 millimeters" with min and max; NSCursor is hidden during a live drag and restored on release, Escape and deactivation; VoiceOver announces the messages and the description; a real click places the caret; Option-arrow steps; `tnum` is applied.
