@@ -4,6 +4,17 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 task 2.14 done (token test suite)
+- `crates/ui/tests/tokens.rs` has 17 tests:
+  - WCAG contrast for every pair in spec §2.5, in both themes, with translucent surfaces composited over the stated backdrops in sRGB
+  - spec sync in both directions for colours, accent, type, space, size, layout, radii, elevation, motion and ease
+  - the 4 pt grid
+  - sidebar and viewport distinct from each other
+  - a token lint over `crates/*/src` that catches raw colours, colour struct literals, named colours, `rgb8` with literals and font-size literals
+- Every test category was mutation-tested.
+- Shell font sizes now use `TypeStep` via `TypeStyle`, and the printed ratios in spec §2.5 were refreshed to the computed values (checked two-sided, ±0.01).
+- code-reviewer approved after one round.
+
 ## 2026-12-14: Phase 2 tasks 2.13, 2.15, 2.16 done
 - **2.13 tokens and theme (N7):**
   - `cad_ui::tokens` is pure data: 41 colour tokens plus type, spacing, size, layout, radius, elevation, motion and easing.

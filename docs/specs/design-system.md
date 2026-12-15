@@ -93,19 +93,19 @@ Token count: **41 color tokens**.
 
 Rule: body and 11 pt text need **4.5:1**. Large text (18 pt, or 14 pt bold), non-text glyphs, the focus ring, and control outlines need **3:1**. The contrast test computes the WCAG 2.x relative-luminance ratio for each row below, for both themes, and fails the build under the minimum. `ALL_SURFACES` is the ten `surface.*` tokens excluding `surface.scrim`.
 
-For translucent surfaces the test composites the token over fixed worst-case backdrops: light `#A0A0A0` and `#FFFFFF`; dark `#000000` and `#48484C`. These bound what the material (`UnderWindowBackground`, appearance-aware) is expected to show behind the tint. The opaque twin is tested separately. The ratio shown is the worst case; the surface that produces it is in brackets. Printed ratios are informational; the test computes them and the minimums are what bind.
+For translucent surfaces the test composites the token over fixed worst-case backdrops: light `#A0A0A0` and `#FFFFFF`; dark `#000000` and `#48484C`. These bound what the material (`UnderWindowBackground`, appearance-aware) is expected to show behind the tint. The opaque twin is tested separately. The ratio shown is the worst case; the surface that produces it is in brackets. Ratios assume sRGB-space source-over compositing (alpha blending on the 8-bit sRGB values, no linear-light blending). Printed ratios are informational (task 2.14 keeps them within 0.01 of the computed worst case); the test computes them and the minimums are what bind.
 
 | fg | on (bg) | min | light (worst bg) | dark (worst bg) |
 |---|---|---|---|---|
-| `text.primary` | `ALL_SURFACES` | 4.5 | 13.03 (sidebar) | 11.76 (overlay) |
-| `text.secondary` | `ALL_SURFACES` | 4.5 | 7.48 (sidebar) | 6.21 (overlay) |
+| `text.primary` | `ALL_SURFACES` | 4.5 | 13.02 (sidebar) | 11.76 (overlay) |
+| `text.secondary` | `ALL_SURFACES` | 4.5 | 7.47 (sidebar) | 6.21 (overlay) |
 | `text.tertiary` | `ALL_SURFACES` | 4.5 | 4.90 (sidebar) | 4.70 (overlay) |
-| `accent.text` | `ALL_SURFACES` | 4.5 | 5.22 (sidebar) | 5.67 (overlay) |
-| `status.success` | `ALL_SURFACES` | 4.5 | 4.91 (sidebar) | 6.70 (overlay) |
-| `status.warning` | `ALL_SURFACES` | 4.5 | 5.03 (sidebar) | 6.96 (overlay) |
+| `accent.text` | `ALL_SURFACES` | 4.5 | 5.21 (sidebar) | 5.67 (overlay) |
+| `status.success` | `ALL_SURFACES` | 4.5 | 4.90 (sidebar) | 6.70 (overlay) |
+| `status.warning` | `ALL_SURFACES` | 4.5 | 5.02 (sidebar) | 6.96 (overlay) |
 | `status.danger` | `ALL_SURFACES` | 4.5 | 5.14 (sidebar) | 5.61 (overlay) |
-| `status.info` | `ALL_SURFACES` | 4.5 | 5.22 (sidebar) | 5.67 (overlay) |
-| `border.focus` | `ALL_SURFACES` | 3.0 | 4.36 (sidebar) | 5.67 (overlay) |
+| `status.info` | `ALL_SURFACES` | 4.5 | 5.21 (sidebar) | 5.67 (overlay) |
+| `border.focus` | `ALL_SURFACES` | 3.0 | 4.35 (sidebar) | 5.67 (overlay) |
 | `text.on-accent` | `accent.default` | 4.5 | 5.63 (accent.default) | 4.69 (accent.default) |
 | `text.on-accent` | `accent.hover` | 4.5 | 6.65 (accent.hover) | 5.29 (accent.hover) |
 | `text.on-accent` | `accent.pressed` | 4.5 | 8.07 (accent.pressed) | 6.39 (accent.pressed) |
@@ -114,9 +114,9 @@ For translucent surfaces the test composites the token over fixed worst-case bac
 | `viewport.edge` | `surface.viewport` | 3.0 | 9.18 () | 11.30 () |
 | `viewport.sel` | `surface.viewport` | 3.0 | 4.90 () | 6.21 () |
 | `viewport.hover` | `surface.viewport` | 3.0 | 3.50 () | 8.19 () |
-| `text.primary` | `control.selected` over `control.fill` over `surface.toolbar.opaque` | 4.5 | 16.83 | 5.59 |
-| `text.primary` / `text.secondary` | `accent.subtle` over `surface.window`, `surface.inspector`, `surface.sidebar.opaque`, `surface.toolbar.opaque`, and over `surface.sidebar` / `surface.toolbar` (translucent, over the stated backdrops) | 4.5 | 11.11 / 6.38 (sidebar, worst) | 8.97 / 4.74 (toolbar, worst) |
-| `accent.text` (glyph only) | the same tinted backgrounds, including the toolbar selected-tool pair | 3.0 | 4.45 (sidebar) | 4.32 (toolbar) |
+| `text.primary` | `control.selected` over `control.fill` over `surface.toolbar.opaque` | 4.5 | 16.83 | 5.61 |
+| `text.primary` / `text.secondary` | `accent.subtle` over `surface.window`, `surface.inspector`, `surface.sidebar.opaque`, `surface.toolbar.opaque`, and over `surface.sidebar` / `surface.toolbar` (translucent, over the stated backdrops) | 4.5 | 11.08 / 6.36 (sidebar, worst) | 9.24 / 4.88 (toolbar.opaque, worst) |
+| `accent.text` (glyph only) | the same tinted backgrounds, including the toolbar selected-tool pair | 3.0 | 4.43 (sidebar) | 4.45 (toolbar) |
 
 Not subject to the minimum: `text.disabled` (WCAG exempts disabled controls; measured 2.57 light, 3.07 dark on window/input, informational), `border.hairline`, `viewport.grid`, `viewport.plate`, `viewport.model.base` (shaded; the edge lines carry the 3:1). Other required checks:
 
@@ -434,3 +434,4 @@ Review output format: a list of issues, each with severity (blocker, should-fix,
 | 2026-12-14 | v1.1 review fixes: rounded corners only; instant Reduce Motion; native Lucide stroke; focus-ring, easing, hairline, and material mechanisms; shortcut table; selected-row rules and translucent tint pairs; `size.control.*` rename. |
 | 2026-12-14 | v1.2 final review fixes (rust-architect): `app.*` bindings global (no key context); `view.zoom_to_fit` = cmd-0 in `Viewport`; `Input` key context; F6/shift-F6 are `window.focus_next_region`/`window.focus_prev_region`; theme commands in View > Appearance; `file.*` not registered in Phase 2; shortcut table mirrors ADR 0008 row for row; focus-ring radius = control radius + 4 (outer edge); `tnum` as a `LazyLock<FontFeatures>`; grid test covers layout metrics. |
 | 2026-12-14 | Task 2.13: dark `surface.sidebar` `#2A2B2FD1` to `#1E1F23EB` and dark `surface.toolbar` `#2E2F33E6` to `#232428EB` so the translucent material matches its `.opaque` twin; contrast re-verified, no ratio changed below its minimum. |
+| 2026-12-14 | Task 2.14: refreshed the printed ratios in section 2.5 to the computed worst cases (sRGB-space source-over compositing); the test now keeps them within 0.01. |

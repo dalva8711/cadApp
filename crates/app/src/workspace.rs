@@ -5,8 +5,8 @@ use crate::perf;
 use crate::selftest;
 use crate::viewport::Viewport;
 use cad_ui::theme;
-use cad_ui::theme::Colors;
-use cad_ui::tokens::Material;
+use cad_ui::theme::{Colors, TypeStyle as _};
+use cad_ui::tokens::{self, Material};
 use cad_ui::widgets::{self, Glyph};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, IntoElement, MouseButton,
@@ -285,14 +285,13 @@ impl Workspace {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(13.))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .type_step(tokens::TYPE_BODY_EMPHASIS)
                                     .text_color(tokens.text_primary)
                                     .child("Hello cube"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .type_step(tokens::TYPE_CAPTION)
                                     .text_color(tokens.text_secondary)
                                     .child("Untitled"),
                             ),
@@ -326,7 +325,7 @@ impl Workspace {
                 div()
                     .px(px(8.))
                     .pb(px(6.))
-                    .text_size(px(11.))
+                    .type_step(tokens::TYPE_CAPTION)
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(tokens.text_secondary)
                     .child("Browser"),
@@ -340,7 +339,7 @@ impl Workspace {
                     .gap(px(6.))
                     .px(px(8.))
                     .rounded(px(6.))
-                    .text_size(px(13.))
+                    .type_step(tokens::TYPE_BODY)
                     .text_color(tokens.text_primary)
                     .child(widgets::glyph(Glyph::Body, 15.))
                     .child("Body 1"),
@@ -365,7 +364,7 @@ impl Render for Workspace {
             .flex()
             .flex_col()
             .font_family(".SystemUIFont")
-            .text_size(px(13.))
+            .type_step(tokens::TYPE_BODY)
             .text_color(tokens.text_primary)
             .child(self.toolbar(&tokens, cx))
             .child(

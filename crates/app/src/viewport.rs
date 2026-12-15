@@ -10,7 +10,7 @@ use crate::perf;
 use cad_render::{
     CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
 };
-use cad_ui::theme;
+use cad_ui::theme::{self, TypeStyle as _};
 use cad_ui::tokens::{self, Material};
 use gpui::{
     App, Bounds, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
@@ -33,12 +33,9 @@ fn viewport_theme(dark: bool) -> cad_render::Theme {
 
 /// The viewport background as a GPUI color (for `NativeView::set_background`), from the same
 /// `surface.viewport` value as the renderer clear color.
-fn viewport_background(dark: bool) -> gpui::Rgba {
+fn viewport_background(dark: bool) -> impl Into<gpui::Hsla> {
     let [r, g, b] = viewport_theme(dark).clear;
-    theme::hsla(tokens::Rgba::rgb(
-        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
-    ))
-    .into()
+    theme::rgb8([r, g, b])
 }
 
 /// Radians of orbit per pixel dragged.
@@ -365,7 +362,7 @@ impl Render for Viewport {
                     .px(px(8.))
                     .py(px(3.))
                     .rounded(px(6.))
-                    .text_size(px(11.))
+                    .type_step(tokens::TYPE_CAPTION)
                     .bg(tokens.surface_overlay)
                     .text_color(tokens.text_secondary)
                     .child(format!("Perspective  ·  {dx:.0} × {dy:.0} × {dz:.0} mm")),

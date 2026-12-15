@@ -230,7 +230,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - `cad_ui::tokens` is pure data for both appearances. `theme` maps the tokens onto gpui-component's `Theme` in one place. `cad-app` builds `cad_render::Theme` from `viewport.*` tokens. The accent is one fixed cadApp color token, with light and dark values (question 2).
   - Fixes the carry-over items for tokens, `surface.sidebar` versus `surface.viewport` (item 2), `surface.overlay` for the chip (item 8), and the WCAG AA check for 11 pt secondary and tertiary text.
   - Acceptance: no raw color in `cad-app`, and `cad_render::Theme::{LIGHT, DARK}` are no longer used by the shell.
-- [ ] **2.14 Token test suite** (owner: test-engineer)
+- [x] **2.14 Token test suite** (owner: test-engineer)
   - Depends on: 2.13
   - Tests:
     - WCAG contrast for every declared text/surface pair in both themes (≥ 4.5:1 body and 11 pt; ≥ 3:1 for large text, glyphs and the focus ring)
@@ -264,6 +264,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 
 ### E. Shell
 - [ ] **2.18 Window shell layout** (owner: ui-designer)
+  - Review notes (2.17): set `AppState::text_input_focused` when focus enters or leaves a text input (the Doc-undo exception relies on it). Wire the window listeners for `view.*`, `window.*` and `edit.undo`/`edit.redo`.
   - Review notes (2.13): move the remaining `px()` size, radius and font-size literals in `workspace.rs` and `viewport.rs` onto tokens.
   - Depends on: 2.10, 2.13, 2.15, 2.16
   - Title bar integration with the real document name ("Untitled"), a 16 pt gap after the traffic lights, and a semibold title step (items 5 and 7).
@@ -370,6 +371,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - goldens in both themes
     - the list has accessibility roles
 - [ ] **2.31 Native menu bar and shortcuts** (owner: rust-architect; ui-designer reviews)
+  - Review notes (2.17): convert `commands::menu::menu_tree` to `gpui::Menu`. SELFTEST confirms ⌘X/⌘C/⌘V/⌘A in a focused text field. Never register a window handler for `edit.cut`, `edit.copy`, `edit.paste` or `edit.select_all`.
   - Depends on: 2.17
   - `set_menus` generated from the registry: App (About, Settings ⌘,, Hide, Quit), File, Edit (`OsAction` Undo, Redo, Cut, Copy, Paste, Select All), View (including an Appearance submenu with the three theme commands, `MenuItem::checked` on the current one), Window, Help. Menu validation greys out unavailable commands.
   - `view.zoom_to_fit` (cmd-0) is bound in the `Viewport` key context, so it depends on the viewport host's focus handle and `.key_context("Viewport")` from 2.18. `app.*` bindings have no key context (global), so they work in the Settings window.

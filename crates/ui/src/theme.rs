@@ -24,6 +24,15 @@ pub fn hsla(c: Rgba) -> Hsla {
     .into()
 }
 
+/// An opaque GPUI color from 8-bit sRGB channels, for values that arrive as bytes from another
+/// token consumer (the renderer clear color). Screens still take colors from [`colors`].
+#[must_use]
+pub fn rgb8([r, g, b]: [u8; 3]) -> Hsla {
+    hsla(Rgba::rgb(
+        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
+    ))
+}
+
 /// The GPUI colors a screen draws with for an appearance and material.
 #[must_use]
 pub fn colors(dark: bool, material: Material) -> Colors {
@@ -134,6 +143,20 @@ pub fn map_colors(k: &mut ThemeColor, c: &Colors, translucent: bool) {
     k.danger = c.status_danger;
     k.info = c.status_info;
 }
+
+/// Applies a named step of the type scale to a styled element. This is the only way screens set
+/// a font size (the token lint of task 2.14 forbids `text_size(` outside `cad_ui::{tokens, theme}`).
+/// Sets size and weight; line height and tracking are left to the caller's layout.
+pub trait TypeStyle: gpui::Styled + Sized {
+    /// Set the font size and weight of `step`.
+    #[must_use]
+    fn type_step(self, step: tokens::TypeStep) -> Self {
+        self.text_size(px(step.size))
+            .font_weight(gpui::FontWeight(f32::from(step.weight)))
+    }
+}
+
+impl<T: gpui::Styled> TypeStyle for T {}
 
 /// The window background color the component theme currently paints (SELFTEST reads it).
 #[must_use]
