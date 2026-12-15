@@ -20,6 +20,7 @@ mod app_state;
 mod commands;
 mod geometry;
 mod identity;
+mod inspector;
 mod native;
 mod perf;
 mod selection;

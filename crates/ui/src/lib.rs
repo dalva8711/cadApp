@@ -5,11 +5,13 @@
 //! Transparency, Reduce Motion) are queried by `cad-app` and passed in as plain values.
 
 pub mod debug_states;
+pub mod inspector;
 pub mod model;
 pub mod motion;
 pub mod number_field;
 pub mod segmented;
 pub mod shell;
+pub mod switch;
 pub mod theme;
 pub mod tokens;
 pub mod toolbar;

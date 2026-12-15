@@ -292,7 +292,7 @@ fn commits(events: &Events) -> Vec<NumberCommit> {
         .iter()
         .filter_map(|e| match e {
             NumberFieldEvent::Commit(c) => Some(*c),
-            NumberFieldEvent::Preview(_) => None,
+            NumberFieldEvent::Preview(_) | NumberFieldEvent::PreviewEnd => None,
         })
         .collect()
 }
@@ -303,7 +303,7 @@ fn previews(events: &Events) -> Vec<f64> {
         .iter()
         .filter_map(|e| match e {
             NumberFieldEvent::Preview(v) => Some(*v),
-            NumberFieldEvent::Commit(_) => None,
+            NumberFieldEvent::Commit(_) | NumberFieldEvent::PreviewEnd => None,
         })
         .collect()
 }
@@ -579,7 +579,7 @@ fn a_leftward_drag_decreases_and_shift_and_option_scale_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn a_drag_back_to_the_start_commits_nothing_and_restores_the_preview(cx: &mut TestAppContext) {
+fn a_drag_back_to_the_start_commits_nothing_and_ends_the_preview(cx: &mut TestAppContext) {
     let mut f = open(cx, length(40.0));
     drag(&mut f, LABEL_X, LABEL_X + 20.0, Modifiers::default());
     f.vcx.simulate_mouse_move(
@@ -590,8 +590,9 @@ fn a_drag_back_to_the_start_commits_nothing_and_restores_the_preview(cx: &mut Te
     release(&mut f, LABEL_X, Modifiers::default());
     assert!(commits(&f.events).is_empty(), "{:?}", f.events);
     assert!(
-        near(*previews(&f.events).last().unwrap(), 40.0),
-        "the last preview is the stored value"
+        matches!(f.events.borrow().last(), Some(NumberFieldEvent::PreviewEnd)),
+        "the preview ends explicitly: {:?}",
+        f.events
     );
 }
 
@@ -605,12 +606,48 @@ fn escape_cancels_a_scrub_without_a_commit(cx: &mut TestAppContext) {
     assert!(commits(&f.events).is_empty(), "{:?}", f.events);
     assert!(near(value(&f), 40.0));
     assert!(
-        near(*previews(&f.events).last().unwrap(), 40.0),
-        "the preview is restored: {:?}",
+        matches!(f.events.borrow().last(), Some(NumberFieldEvent::PreviewEnd)),
+        "the preview ends explicitly: {:?}",
         f.events
     );
     let text = f.field.read_with(&*f.vcx, |f, _| f.model().text());
     assert_eq!(text, "40");
+}
+
+/// `settle` (for an owner about to drop the field) commits valid typed text synchronously and
+/// returns it without emitting an event; invalid text is dropped; a scrub is cancelled.
+#[gpui::test]
+fn settle_returns_the_typed_commit_and_emits_nothing(cx: &mut TestAppContext) {
+    let mut f = open(cx, length(40.0));
+    focus_field(&mut f);
+    f.vcx.simulate_input("12.5");
+    let field = f.field.clone();
+    let c = f
+        .vcx
+        .update(|w, cx| field.update(cx, |f, cx| f.settle(w, cx)));
+    assert!(c.is_some_and(|c| near(c.value, 12.5)), "{c:?}");
+    assert!(f.events.borrow().is_empty(), "no event: {:?}", f.events);
+
+    let mut g = open(cx, length(40.0));
+    focus_field(&mut g);
+    g.vcx.simulate_input("abc");
+    let field = g.field.clone();
+    assert!(
+        g.vcx
+            .update(|w, cx| field.update(cx, |f, cx| f.settle(w, cx)))
+            .is_none()
+    );
+    assert!(near(value(&g), 40.0));
+
+    let mut h = open(cx, length(40.0));
+    drag(&mut h, LABEL_X, LABEL_X + 20.0, Modifiers::default());
+    let field = h.field.clone();
+    assert!(
+        h.vcx
+            .update(|w, cx| field.update(cx, |f, cx| f.settle(w, cx)))
+            .is_none()
+    );
+    assert!(near(value(&h), 40.0), "the scrub was cancelled");
 }
 
 #[gpui::test]

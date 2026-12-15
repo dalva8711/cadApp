@@ -70,8 +70,11 @@ pub const SCRUB_THRESHOLD: f32 = 3.0;
 pub enum NumberFieldEvent {
     /// A scrub is in progress and `0` is the value to show now. Not a commit: nothing is stored
     /// and there is no undo step. After a cancelled scrub, or one that ended where it began,
-    /// a `Preview` with the stored value follows, so a previewing consumer can restore.
+    /// a [`NumberFieldEvent::PreviewEnd`] follows, so a previewing consumer can restore.
     Preview(f64),
+    /// The preview is over without a commit (the scrub was cancelled, ended where it began, or
+    /// the field became inert): show the stored value again.
+    PreviewEnd,
     /// One committed change (Return, blur, an arrow step, the end of a scrub, an accessibility
     /// increment). The value is finite and within the limits.
     Commit(NumberCommit),
@@ -92,6 +95,7 @@ impl NumberFieldEvent {
                 key: key.clone(),
                 value: kind.prop_value(*v)?,
             },
+            Self::PreviewEnd => InspectorEvent::PreviewEnd { key: key.clone() },
             Self::Commit(c) => InspectorEvent::Commit {
                 key: key.clone(),
                 value: kind.prop_value(c.value)?,
@@ -376,9 +380,14 @@ impl NumberField {
         let live = self.model.scrub_by(f64::from(dx), modifiers);
         self.sync_input(window, cx);
         if (live - before).abs() > crate::model::number::VALUE_EPSILON {
-            self.previewing =
-                (live - self.model.value()).abs() > crate::model::number::VALUE_EPSILON;
-            cx.emit(NumberFieldEvent::Preview(live));
+            if (live - self.model.value()).abs() > crate::model::number::VALUE_EPSILON {
+                self.previewing = true;
+                cx.emit(NumberFieldEvent::Preview(live));
+            } else if std::mem::take(&mut self.previewing) {
+                // Back at the stored value: the preview is over (explicitly, not a `Preview`
+                // that equals the stored value).
+                cx.emit(NumberFieldEvent::PreviewEnd);
+            }
         }
         cx.notify();
     }
@@ -394,6 +403,28 @@ impl NumberField {
             }
         }
         self.sync_input(window, cx);
+    }
+
+    /// Ends whatever the field was doing, synchronously and without emitting anything, for an
+    /// owner that is about to drop or replace it (GPUI delivers the input's blur after the
+    /// frame, when the field is already gone): a scrub is cancelled, the pointer is shown again,
+    /// and typed text is committed if it is a valid number (returned, for the owner to report)
+    /// or dropped. A pending preview is forgotten; the owner ends it itself.
+    pub fn settle(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Option<NumberCommit> {
+        self.gesture = None;
+        self.show_pointer(cx);
+        self.previewing = false;
+        if self.model.is_scrubbing() {
+            self.model.cancel_scrub();
+        }
+        if self.is_inert() {
+            self.model.revert();
+            return None;
+        }
+        match self.model.commit_or_revert() {
+            CommitOutcome::Committed(commit) => Some(commit),
+            CommitOutcome::Unchanged | CommitOutcome::Reverted(_) => None,
+        }
     }
 
     /// Releases the gesture. After a drag: one commit if the value changed. Without a drag: a
@@ -455,7 +486,7 @@ impl NumberField {
     /// After a scrub that did not commit: tell a previewing consumer to show the stored value.
     fn restore_preview(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.previewing) {
-            cx.emit(NumberFieldEvent::Preview(self.model.value()));
+            cx.emit(NumberFieldEvent::PreviewEnd);
         }
     }
 
@@ -666,9 +697,11 @@ pub fn field_look(c: &Colors, state: FieldState) -> FieldLook {
             ring: false,
         };
     }
+    // An editable field rests on `border.hairline` (its fill marks it as editable) and takes
+    // `border.control` on hover and focus; read-only has no fill.
     let border = if state.invalid {
         c.status_danger
-    } else if state.read_only {
+    } else if state.read_only || !(state.hover || state.focused || state.scrubbing) {
         c.border_hairline
     } else {
         c.border_control
@@ -892,9 +925,12 @@ impl Render for NumberField {
             .border_color(look.border)
             .when_some(look.fill, Styled::bg)
             .when(live_hover, |d| {
-                d.hover(|s| match hover_fill {
-                    Some(fill) => s.bg(fill),
-                    None => s,
+                d.hover(|s| {
+                    let s = s.border_color(c.border_control);
+                    match hover_fill {
+                        Some(fill) => s.bg(fill),
+                        None => s,
+                    }
                 })
             })
             // Up and Down (and Shift or Option with them) step instead of moving a caret that a
@@ -961,10 +997,13 @@ impl Render for NumberField {
                 assertive,
             )
             .type_step(tokens::TYPE_CAPTION)
+            .line_height(px(tokens::TYPE_CAPTION.line))
             .text_color(color);
             let fade = cx.motion_fast();
             let danger = message.danger;
+            let selector = format!("{id}-hint");
             let holder = div()
+                .debug_selector(move || selector)
                 .id(SharedString::from(format!("{id}-message-holder")))
                 .when(danger, |d| d.mt(px(tokens::SPACE_1)))
                 // A transient hint floats under the field instead of pushing the rows below it
@@ -1029,7 +1068,7 @@ mod tests {
             let c = colors(dark);
             let rest = field_look(&c, FieldState::default());
             assert_eq!(rest.fill, Some(c.surface_input));
-            assert_eq!(rest.border, c.border_control);
+            assert_eq!(rest.border, c.border_hairline, "rest: hairline");
             assert_eq!(rest.label, c.text_secondary);
             assert_eq!(rest.value, c.text_primary);
             assert!(!rest.ring);
@@ -1042,6 +1081,7 @@ mod tests {
                 },
             );
             assert_ne!(hover.fill, rest.fill, "hover washes the field");
+            assert_eq!(hover.border, c.border_control, "hover: control outline");
 
             let focus = field_look(
                 &c,
@@ -1121,6 +1161,10 @@ mod tests {
                 key: key.clone(),
                 value: crate::model::PropValue::angle(30.0).expect("finite"),
             })
+        );
+        assert_eq!(
+            NumberFieldEvent::PreviewEnd.to_inspector(&key, NumberKind::Length),
+            Ok(InspectorEvent::PreviewEnd { key: key.clone() })
         );
         assert!(
             NumberFieldEvent::Preview(f64::NAN)

@@ -11,6 +11,7 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use cad_ui::inspector::InspectorPanel;
 use cad_ui::model::fixtures::Fixture;
 use cad_ui::model::{RowKey, SelectMode, TreeEvent, TreeModel};
 use cad_ui::shell::{
@@ -50,6 +51,7 @@ struct ShellFx {
     events: Rc<RefCell<Vec<ShellEvent>>>,
     tree: TreeModel,
     tree_events: Rc<RefCell<Vec<TreeEvent>>>,
+    inspector_panel: Entity<InspectorPanel>,
 }
 
 #[derive(Clone, Copy)]
@@ -85,7 +87,14 @@ impl ShellFx {
     ) -> Self {
         let dark = scheme == Scheme::Dark;
         theme::apply_theme(dark, Material::Opaque, window, cx);
+        let colors = theme::colors(dark, Material::Opaque);
+        let inspector_panel = cx.new(|cx| {
+            let mut panel = InspectorPanel::new(colors);
+            panel.set_model(setup.fixture.inspector(), colors, window, cx);
+            panel
+        });
         Self {
+            inspector_panel,
             dark,
             fixture: setup.fixture,
             sidebar: setup.sidebar,
@@ -180,7 +189,7 @@ impl Render for ShellFx {
         .viewport(viewport)
         .sidebar_keys(keys)
         .sidebar(tree)
-        .inspector(shell::inspector_content(&colors, &self.fixture.inspector()))
+        .inspector(self.inspector_panel.clone())
         .timeline(shell::timeline_content(&colors, &self.fixture.timeline()))
     }
 }
@@ -446,12 +455,20 @@ fn window(
 #[gpui::test]
 fn tab_order_is_toolbar_sidebar_viewport_inspector_timeline(cx: &mut TestAppContext) {
     let (_, vcx) = window(cx, Setup::OPEN, (1440.0, 900.0));
-    let order = a11y::tab_order(vcx, 20);
+    let order = a11y::tab_order(vcx, 30);
     let want = [
         "Button:Toggle sidebar",
         "Region:Sidebar",
         "Region:Viewport",
         "Region:Inspector",
+        // The inspector's own controls come right after its region (task 2.26).
+        "TextInput:Distance",
+        "RadioButton:One side",
+        "TextInput:Taper",
+        "Switch:Merge with body",
+        "TextInput:Width",
+        "TextInput:Depth",
+        "TextInput:Height",
         "Region:Timeline",
         "Button:Hide timeline",
     ];

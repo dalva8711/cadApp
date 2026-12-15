@@ -100,6 +100,11 @@ As built (task 2.12): `cad_ui::{tokens, theme, widgets}`, with `cad_ui::Root` an
 - Tabular figures: `theme::TNUM` (`LazyLock<FontFeatures>`) and `TypeStyle::tabular()`.
 - The view takes its `Colors` as a value like the other components; the owner calls `set_colors` on a theme change.
 
+### As built (task 2.26)
+- `cad_ui::inspector::InspectorPanel` (an entity) renders an `InspectorModel` and emits `InspectorEvent`; `Switch` and `SegmentedControl::fill` were added. **`InspectorEvent::PreviewEnd { key }` was added** and replaces the "restoring `Preview` with the stored value" of 2.25: a preview now ends explicitly (a `Commit` also ends it), never by comparing floats. `NumberFieldEvent::PreviewEnd` is its source; a scrub that returns to its start sends it too.
+- A consumer shows previews in the viewport only and keeps the stored values in the model it passes to the panel. `InspectorPanel::set_model` settles a field it is about to drop or rebuild (`NumberField::settle`: typed valid text becomes one `Commit`, a scrub is cancelled) because GPUI delivers blur after the frame; it sends `PreviewEnd` for a row with a pending preview. A rebuild that changes the kind commits nothing.
+- `cad-app`'s `InspectorState` validates commits (kind, finiteness, limits, options, read-only) and `set_preview` checks the kind.
+
 ## Consequences
 **Easier:**
 - Component tests build and link without OCCT, so they're fast and runnable on any Mac.

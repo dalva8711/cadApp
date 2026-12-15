@@ -91,7 +91,7 @@ macro_rules! color_tokens {
 
         /// One value of type `C` per color token (`surface.sidebar.opaque` is `surface_sidebar_opaque`).
         /// `Tokens<Rgba>` is pure data; `crate::theme::Colors` is `Tokens<gpui::Hsla>`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(Clone, Copy, Debug, PartialEq)]
         pub struct Tokens<C> {
             $(pub $field: C,)*
         }

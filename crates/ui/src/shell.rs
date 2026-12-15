@@ -5,9 +5,9 @@
 //! Following ADR 0007 the shell is a component: `cad-app` hands it plain values (the document
 //! title, the panel intents and widths, focus handles) and the content of each region, and gets
 //! [`ShellEvent`]s back. It never reads application state. The region *contents* it can draw
-//! itself ([`inspector_content`], [`timeline_content`]) render the view models from
-//! [`crate::model`]; the real inspector and timeline components (tasks 2.26 and 2.27) replace
-//! them behind the same slots. The sidebar's content is the [`crate::tree::Tree`] component.
+//! itself ([`timeline_content`]) renders a view model from [`crate::model`]; the real timeline
+//! component (task 2.27) replaces it behind the same slot. The sidebar's content is the
+//! [`crate::tree::Tree`] component and the inspector's the [`crate::inspector::InspectorPanel`].
 //!
 //! The layout arithmetic is pure ([`Layout::compute`]) so the collapse rules and the
 //! no-overlap guarantee are unit-tested without a window.
@@ -24,7 +24,7 @@ use gpui::{
 };
 
 use crate::debug_states::{VisualState, forced};
-use crate::model::{InspectorModel, PropValue, TimelineModel};
+use crate::model::TimelineModel;
 use crate::theme::{Colors, TypeStyle as _};
 use crate::tokens;
 use crate::tree::KeyHandler;
@@ -825,7 +825,7 @@ impl RenderOnce for Shell {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Placeholder region content, drawn from the view models (replaced by tasks 2.23 to 2.27).
+// Placeholder region content, drawn from the view models (the timeline is replaced by task 2.27).
 
 /// An empty-state panel (section 10.14): icon, `title2` title and one line of help.
 pub(crate) fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str) -> gpui::Div {
@@ -862,82 +862,6 @@ pub(crate) fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str
                 .text_center()
                 .child(SharedString::from(help.to_owned())),
         )
-}
-
-fn format_value(value: &PropValue) -> String {
-    match value {
-        PropValue::Length(mm) => format!("{mm} mm"),
-        PropValue::Angle(deg) => format!("{deg}°"),
-        PropValue::Bool(on) => if *on { "On" } else { "Off" }.to_owned(),
-        PropValue::Choice { .. } => value.choice_label().unwrap_or_default().to_owned(),
-        PropValue::Text(t) => t.clone(),
-    }
-}
-
-/// The inspector region body for an inspector model: sections of label and value rows, or the
-/// empty state when nothing is selected.
-#[must_use]
-pub fn inspector_content(colors: &Colors, model: &InspectorModel) -> AnyElement {
-    if model.is_empty() {
-        return empty_state(
-            colors,
-            Glyph::Select,
-            "No selection",
-            "Select a shape or a feature to see its settings.",
-        )
-        .into_any_element();
-    }
-    div()
-        .id("inspector-list")
-        .role(Role::List)
-        .aria_label("Properties")
-        .size_full()
-        .flex()
-        .flex_col()
-        .gap(px(tokens::SPACE_4))
-        .p(px(tokens::SPACE_4))
-        .children(model.sections.iter().map(|section| {
-            div()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .h(px(tokens::SIZE_CONTROL_REGULAR))
-                        .flex()
-                        .items_center()
-                        .type_step(tokens::TYPE_BODY_EMPHASIS)
-                        .text_color(colors.text_secondary)
-                        .child(SharedString::from(section.title.clone())),
-                )
-                .children(section.rows.iter().map(|row| {
-                    let value = format_value(&row.value);
-                    div()
-                        .id(SharedString::from(format!("prop-{}", row.key)))
-                        .role(Role::ListItem)
-                        .aria_label(SharedString::from(format!("{}, {value}", row.label)))
-                        .h(px(tokens::SIZE_CONTROL_REGULAR))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(tokens::SPACE_2))
-                        .type_step(tokens::TYPE_BODY)
-                        .child(
-                            div()
-                                .text_color(colors.text_secondary)
-                                .child(SharedString::from(row.label.clone())),
-                        )
-                        .child(
-                            div()
-                                .text_color(if row.read_only {
-                                    colors.text_tertiary
-                                } else {
-                                    colors.text_primary
-                                })
-                                .child(SharedString::from(value)),
-                        )
-                }))
-        }))
-        .into_any_element()
 }
 
 /// The timeline body (below the shell's header): the steps as chips with the rollback cursor,

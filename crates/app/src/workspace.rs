@@ -4,13 +4,15 @@ use crate::app_state::{self, AppState, SettingsHandle};
 use crate::commands::registry::{
     FocusNextRegion, FocusPrevRegion, ToggleInspector, ToggleSidebar, ToggleTimeline, ZoomToFit,
 };
+use crate::inspector::InspectorState;
 use crate::native::{self, DisplayOptionsObserver};
 use crate::perf;
 use crate::selftest;
 use crate::theme_follow::{self, ThemeFollow};
 use crate::toolbar;
 use crate::viewport::Viewport;
-use cad_ui::model::{TreeEvent, fixtures::Fixture};
+use cad_ui::inspector::InspectorPanel;
+use cad_ui::model::{InspectorEvent, TreeEvent, fixtures::Fixture};
 use cad_ui::shell::{
     self, Layout, LayoutRequest, Panel, PanelIntent, Region, RegionBounds, Shell, ShellEvent,
     ShellFocus,
@@ -55,7 +57,12 @@ pub struct Workspace {
     /// What the menu bar was last built from; it is rebuilt when this changes.
     menu_inputs: Option<MenuInputs>,
     _app_subscription: Subscription,
+    /// The inspector view (it keeps the number fields between frames).
+    inspector: Entity<InspectorPanel>,
+    /// What the inspector shows and the user's edits to it (a UI fixture in Phase 2).
+    inspector_state: InspectorState,
     _selection_subscription: Subscription,
+    _inspector_subscription: Subscription,
 }
 
 /// The main window's workspace, so `app.*` commands (global listeners) can reach it.
@@ -199,16 +206,29 @@ impl Workspace {
         .detach();
         // `SIDEBAR_FIXTURE=typical|error` shows a UI fixture in the sidebar (there is no document
         // in Phase 2); anything else leaves it empty.
-        let sidebar_tree = match std::env::var("SIDEBAR_FIXTURE").as_deref() {
-            Ok("typical") => Fixture::Typical.tree(),
-            Ok("error") => Fixture::Error.tree(),
-            _ => Fixture::Empty.tree(),
+        let fixture = match std::env::var("SIDEBAR_FIXTURE").as_deref() {
+            Ok("typical") => Fixture::Typical,
+            Ok("error") => Fixture::Error,
+            _ => Fixture::Empty,
         };
+        let sidebar_tree = fixture.tree();
         let app = cx.new(|cx| AppState::with_sidebar(SettingsHandle::global(cx), sidebar_tree, cx));
         let app_subscription = cx.observe(&app, |_, _, cx| cx.notify());
         // The sidebar tree (and later the viewport and inspector) redraw on selection changes.
         let selection = app.read(cx).selection.clone();
+        // (A selection change ends a scrub preview too: the inspector panel sends the
+        // `PreviewEnd` for the row that goes away.)
         let selection_subscription = cx.observe(&selection, |_, _, cx| cx.notify());
+        let inspector = cx.new(|_| InspectorPanel::new(theme::colors(dark, Material::Translucent)));
+        let inspector_subscription = cx.subscribe_in(
+            &inspector,
+            window,
+            |this, _, event: &InspectorEvent, _, cx| {
+                if this.inspector_state.apply(event) {
+                    cx.notify();
+                }
+            },
+        );
         let mut this = Self {
             toolbar_nav: ToolbarNav::new(),
             focus: cx.focus_handle(),
@@ -233,7 +253,10 @@ impl Workspace {
             text_input_watch: app_state::TextInputWatch::default(),
             menu_inputs: None,
             _app_subscription: app_subscription,
+            inspector,
+            inspector_state: InspectorState::new(fixture.inspector()),
             _selection_subscription: selection_subscription,
+            _inspector_subscription: inspector_subscription,
         };
         cx.set_global(MainWindow {
             handle: window.window_handle(),
@@ -610,7 +633,19 @@ impl Render for Workspace {
             )
         };
         let sidebar_keys = sidebar_tree.key_handler();
-        let inspector = shell::inspector_content(&tokens, &Fixture::Empty.inspector());
+        // The inspector shows the primary selected row's settings; `set_model` is cheap when
+        // nothing changed, and it carries the theme to the fields.
+        let primary = self
+            .app
+            .read(cx)
+            .selection
+            .read(cx)
+            .state()
+            .primary()
+            .map(|k| k.row_key().clone());
+        let inspector_model = self.inspector_state.model_for(primary.as_ref());
+        self.inspector
+            .update(cx, |p, cx| p.set_model(inspector_model, tokens, window, cx));
         let timeline = shell::timeline_content(&tokens, &Fixture::Empty.timeline());
         div()
             .id("workspace")
@@ -660,7 +695,7 @@ impl Render for Workspace {
                 .viewport(self.viewport.clone())
                 .sidebar_keys(sidebar_keys)
                 .sidebar(sidebar_tree)
-                .inspector(inspector)
+                .inspector(self.inspector.clone())
                 .timeline(timeline),
             )
     }

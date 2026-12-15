@@ -214,6 +214,7 @@ pub struct SegmentedControl {
     colors: Colors,
     disabled: bool,
     nav: Option<ToolbarNav>,
+    fill: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -236,8 +237,18 @@ impl SegmentedControl {
             colors,
             disabled: false,
             nav: None,
+            fill: false,
             on_change: None,
         }
+    }
+
+    /// Stretches the control to the width of its container, as a form row does: the segments
+    /// share it equally (`space.2` padding, a label that does not fit is cut with an ellipsis)
+    /// instead of sizing to the widest label.
+    #[must_use]
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
     }
 
     /// Dims the whole control.
@@ -359,6 +370,7 @@ impl RenderOnce for SegmentedControl {
         let rects = cx.try_global::<HitRects>().cloned();
         let on_change = self.on_change;
         let nav = self.nav;
+        let fill = self.fill;
 
         let drawn_in_thumb = Rc::clone(&drawn);
         let thumb = (selected < n).then(|| {
@@ -460,7 +472,19 @@ impl RenderOnce for SegmentedControl {
                 .justify_center()
                 .min_w(px(tokens::SIZE_CONTROL_REGULAR))
                 .h(px(tokens::SIZE_CONTROL_REGULAR))
-                .when(!has_glyph, |d| d.px(px(tokens::SPACE_3)))
+                .when(!has_glyph, |d| {
+                    d.px(px(if fill {
+                        tokens::SPACE_2
+                    } else {
+                        tokens::SPACE_3
+                    }))
+                })
+                .when(fill, |d| {
+                    d.min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                })
                 .rounded(px(tokens::RADIUS_SEGMENT_THUMB))
                 .text_color(rest.foreground)
                 .type_step(tokens::TYPE_BODY)
@@ -559,6 +583,7 @@ impl RenderOnce for SegmentedControl {
         // The cells are equal columns (the widest content sets the width), the thumb a fraction.
         let cells = div()
             .relative()
+            .when(fill, Styled::w_full)
             .grid()
             .grid_cols(u16::try_from(n.max(1)).unwrap_or(u16::MAX))
             .children(thumb)
@@ -570,7 +595,8 @@ impl RenderOnce for SegmentedControl {
             .aria_label(self.label)
             .aria_orientation(gpui::accesskit::Orientation::Horizontal)
             .relative()
-            .flex_none()
+            .when(fill, Styled::w_full)
+            .when(!fill, Styled::flex_none)
             .p(px(tokens::SPACE_0_5))
             .rounded(px(tokens::RADIUS_SEGMENT_TRACK))
             .bg(c.control_fill)
