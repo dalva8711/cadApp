@@ -380,7 +380,7 @@ Keyboard map. The command registry (ADR 0008) is authoritative; menus, the palet
 | `window.focus_prev_region` | `shift-f6` | Workspace |
 | `edit.undo` | `cmd-z` (native; a focused text field handles it first) | Workspace |
 | `edit.redo` | `cmd-shift-z` (native; same routing) | Workspace |
-| `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` | `cmd-x`, `cmd-c`, `cmd-v`, `cmd-a` (native `OsAction`) | Input |
+| `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` | `cmd-x`, `cmd-c`, `cmd-v`, `cmd-a` (native `OsAction`; bound by the text input itself, so enabled only while a text field has focus) | Input |
 | `sketch.new`, `feature.extrude`, `feature.revolve`, `feature.fillet` | none yet (later phase, disabled) | Workspace |
 | `export.stl`, `export.3mf` | none yet (later phase, disabled) | Workspace |
 

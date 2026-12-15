@@ -1,0 +1,27 @@
+# Command ID snapshot (ADR 0008 invariant 3). One row per live ID, alias and retired ID, sorted.
+# IDs are public API: never remove or rename one without moving it to `aliases` or `RETIRED`.
+# Changing this file needs code-review sign-off.
+app.about live
+app.command_palette live
+app.settings live
+app.theme_dark live
+app.theme_light live
+app.theme_system live
+edit.copy live
+edit.cut live
+edit.paste live
+edit.redo live
+edit.select_all live
+edit.undo live
+export.3mf live
+export.stl live
+feature.extrude live
+feature.fillet live
+feature.revolve live
+sketch.new live
+view.toggle_inspector live
+view.toggle_sidebar live
+view.toggle_timeline live
+view.zoom_to_fit live
+window.focus_next_region live
+window.focus_prev_region live

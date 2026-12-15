@@ -13,6 +13,12 @@ use gpui_kit_assets::IconName;
 /// overlays, such as tooltips and popovers).
 pub use gpui_component::Root;
 
+/// The text-input edit actions. The command registry backs `edit.undo`, `edit.redo`, `edit.cut`,
+/// `edit.copy`, `edit.paste` and `edit.select_all` with these types (ADR 0008), so a focused text
+/// field's own handler takes them (and the menu item is enabled exactly then); the document's
+/// handler (Phase 5) takes undo and redo otherwise.
+pub use gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+
 /// Component-library items the rest of `cad-ui` maps onto (for example `theme`), kept behind this
 /// module so `gpui_component` is named in one place.
 pub(crate) mod component {

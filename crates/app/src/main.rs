@@ -13,6 +13,7 @@
 //! It prints `FIRST_PRESENT_MS=<ms since process start>` once and frame-rate lines every 2 s.
 
 mod app_state;
+mod commands;
 mod geometry;
 mod native;
 mod perf;

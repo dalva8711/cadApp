@@ -40,15 +40,15 @@ A static table (`&'static [CommandSpec]`) in `cad-app/src/commands/`:
 | `category` | `Category` | Menu placement (`App`, `File`, `Edit`, `View`, `Window`, `Help`, or `None` for palette-only) and palette grouping |
 | `submenu` | `Option<&'static str>` | Optional submenu inside the category (for example `"Appearance"` under View for the theme commands) |
 | `keywords` | `&'static [&'static str]` | Extra palette search terms |
-| `default_binding` | `Option<Binding { keys: &'static str, context: KeyContext }>` | GPUI keystroke syntax (`"cmd-k"`) plus the key context it applies in: `None` for global bindings (every `app.*` command, so they work in the Settings window too), or `Workspace`, `Viewport`, `Sketch`, or gpui-component's text-input context `Input` (`gpui-base` `input/base/state.rs:169`) |
-| `os_action` | `Option<OsAction>` | Edit-menu items. In gpui-pre-macos 0.3.16 only `Cut`, `Copy`, `Paste` and `SelectAll` map to native selectors (`cut:`, `copy:`, `paste:`, `selectAll:`) so text fields handle them; `Undo` and `Redo` are dispatched and validated like any other GPUI action (`handleGPUIMenuItem:`), so their routing is ours (below) |
+| `default_binding` | `Option<Binding { keys: &'static str, context: KeyContext, source: BindingSource }>` | GPUI keystroke syntax (`"cmd-k"`) plus the key context it applies in: `None` for global bindings (every `app.*` command, so they work in the Settings window too), or `Workspace`, `Viewport`, `Sketch`, or gpui-component's text-input context `Input` (`gpui-base` `input/base/state.rs:169`) |
+| `os_action` | `Option<OsAction>` | Edit-menu items. In gpui-pre-macos 0.3.16 only `Cut`, `Copy`, `Paste` and `SelectAll` map to native selectors (`cut:`, `copy:`, `paste:`, `selectAll:`), so an AppKit first responder (for example a text field in an OS save panel) takes them first; otherwise the app delegate dispatches and validates the item's GPUI action like any other (`handle_menu_item`, `validateMenuItem:`). `Undo` and `Redo` always go through `handleGPUIMenuItem:`. Routing for all six is below |
 | `icon` | `Option<Glyph>` | `cad_ui` icon for toolbar, palette and menus |
 | `availability` | `fn(&AppState) -> Availability` | `Enabled`, `Disabled(reason: &'static str)`, or `Hidden` |
 | `kind` | `Ui` or `Doc` | How it runs (below) |
 | `action` | `fn() -> Box<dyn gpui::Action>` | Builds the GPUI action that dispatches this command |
 
 ### Generation and dispatch
-- **Actions.** Each command is a GPUI unit action declared with `actions!(cad, [...])`, except `edit.undo` and `edit.redo`, which use gpui-component's own `input::Undo` and `input::Redo` action types (re-exported from `gpui-component` `input/mod.rs:46`; `cad-app` reaches them through `cad_ui::widgets`). The registry maps `CommandId ↔ action TypeId` both ways.
+- **Actions.** Each command is a GPUI unit action declared with `actions!(cad, [...])`, except the six text-edit commands `edit.undo`, `edit.redo`, `edit.cut`, `edit.copy`, `edit.paste` and `edit.select_all`, which use gpui-component's own `input::Undo`, `Redo`, `Cut`, `Copy`, `Paste` and `SelectAll` action types (re-exported from `gpui-component` `input/mod.rs:30,42,46`; `cad-app` reaches them through `cad_ui::widgets`). The registry maps `CommandId ↔ action TypeId` both ways.
 - **Where handlers live.**
   - **`app.*` commands are global listeners** (`App::on_action`), so they stay available whatever window is key, including the Settings window (⌘, and ⌘K must work there too).
   - **`view.*`, `edit.*` and modeling commands are window listeners** registered on the main window's workspace root (or the focused panel, for context-specific commands), so they're available only while the main window is key. With the Settings window key they grey out, as in other Mac apps.
@@ -62,11 +62,11 @@ A static table (`&'static [CommandSpec]`) in `cad-app/src/commands/`:
 - **`Doc`**: changes the document. The handler builds a typed, serializable `cad_doc::Operation` and calls the **single** `Document::apply(op) -> Result<Change, DocError>` path, which owns validation, undo, and selection-to-restore. That path is Phase 5's. **In Phase 2, every `Doc` command is registered with availability `Disabled("Available in a later version")`**, so menus and the palette already have their final shape.
 - Undo grouping is Phase 5's design; the fixed requirements are in "Phase 5 and Phase 8 requirements" below.
 - **Edit menu routing.**
-  - `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` are `Ui` commands with the matching `os_action`. AppKit sends the native selector to the first responder, so text fields work with no extra code. Model-level cut, copy and paste (bodies, sketch entities) are a later phase's decision and will reuse these IDs.
-  - `edit.undo` and `edit.redo` are `Doc` commands with `os_action` `Undo`/`Redo`. GPUI doesn't route those natively, so cadApp routes them through the dispatch path, using **gpui-component's `input::Undo` and `input::Redo` action types** (re-exported from `cad_ui::widgets`):
+  - `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` are `Ui` commands with the matching `os_action`, backed by **gpui-component's `input::Cut`, `Copy`, `Paste` and `SelectAll` action types** (re-exported from `cad_ui::widgets`). gpui-base already binds `cmd-x`, `cmd-c`, `cmd-v` and `cmd-a` to them in the `Input` context, so the registry records those bindings (`BindingSource::ProvidedByInput`) but doesn't bind them again. The menu item is **enabled exactly when a focused input's handler is on the dispatch path** (GPUI validates it with `is_action_available`), and choosing it runs that handler. Availability over `AppState` mirrors this (`Enabled` only while `text_input_focused`). Model-level cut, copy and paste (bodies, sketch entities) are a later phase's decision and will reuse these IDs, with a handler on the workspace root for when no input has focus.
+  - `edit.undo` and `edit.redo` are `Doc` commands with `os_action` `Undo`/`Redo`, routed through the dispatch path the same way, using **gpui-component's `input::Undo` and `input::Redo` action types** (re-exported from `cad_ui::widgets`):
     - **When a text input has focus**, the input's own handler (on its dispatch path, inside the workspace) takes the action, so the menu item is enabled and undoes the text edit.
     - **Otherwise** the document's handler on the workspace root takes it. That handler **isn't registered in Phase 2**, so the item is greyed out with no extra code. Phase 5 registers it (`Document::undo`/`redo`).
-    - The `CommandId ↔ action` bijection still holds: `input::Undo` ↔ `edit.undo` and `input::Redo` ↔ `edit.redo`, and no other command uses those types.
+    - The `CommandId ↔ action` bijection still holds: each of the six `input::*` types maps to exactly one of these commands, and no other command uses them.
 
 ### The AI (Phase 8)
 - `cad-ai`'s tool schemas map to **`cad_doc::Operation`s**, applied through the same `Document` path, with the same validation as user edits. Read-only tools (`get_model_specs`, `check_printability`) are query APIs on `&Document`, not operations or commands. `cad-ai` does **not** dispatch GPUI actions or `CommandId`s, and stays free of UI crates (ADR 0001).
@@ -91,13 +91,13 @@ Bindings are in GPUI keystroke syntax. "none (global)" means a `KeyBinding` with
 | `window.focus_prev_region` | Ui, main window | `shift-f6` | Workspace | Window menu, palette |
 | `edit.undo` | Doc, `os_action` Undo; action `input::Undo` | `cmd-z` (native) | Workspace | Edit menu |
 | `edit.redo` | Doc, `os_action` Redo; action `input::Redo` | `cmd-shift-z` (native) | Workspace | Edit menu |
-| `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` | Ui, `os_action` (native selectors) | `cmd-x`, `cmd-c`, `cmd-v`, `cmd-a` (native) | Input | Edit menu |
+| `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` | Ui, `os_action` (native selectors) | `cmd-x`, `cmd-c`, `cmd-v`, `cmd-a` (native; bound by the text input, not the registry) | Input | Edit menu |
 | `sketch.new`, `feature.extrude`, `feature.revolve`, `feature.fillet` | Doc, disabled ("Available in a later version") | none yet | Workspace | palette |
 | `export.stl`, `export.3mf` | Doc, disabled ("Available in a later version") | none yet | Workspace | palette |
 
 `file.new`, `file.open` and `file.save` are **not registered in Phase 2** (they arrive with the file format work in Phase 7) and aren't seed IDs.
 
-The viewport's `NativeView` host has a focus handle and `.key_context("Viewport")`, so `Viewport` bindings work when it has focus (tasks 2.18 and 2.31). `gpui-base` also binds `cmd-z` / `cmd-shift-z` to `input::Undo` / `input::Redo` in the `Input` context on its own; those bindings aren't ours and don't count against invariant 4.
+The viewport's `NativeView` host has a focus handle and `.key_context("Viewport")`, so `Viewport` bindings work when it has focus (tasks 2.18 and 2.31). `gpui-base` also binds `cmd-z` / `cmd-shift-z` to `input::Undo` / `input::Redo`, and `cmd-x` / `cmd-c` / `cmd-v` / `cmd-a` to `input::Cut` / `Copy` / `Paste` / `SelectAll`, in the `Input` context on its own; those bindings aren't ours and don't count against invariant 4.
 
 Task 2.17 may add more `Ui` commands under these rules; it may not change these IDs. `design-system.md` §13 holds the full shortcut table; where it and this table overlap, they must agree (the invariants below check the code).
 
@@ -111,8 +111,20 @@ Task 2.17 may add more `Ui` commands under these rules; it may not change these 
 7. Every registry command with a menu `category` appears exactly once in the generated menu tree, and no two menu items share a key equivalent (task 2.31).
 8. In Phase 2, every `Doc` command's availability is `Disabled` for every fixture `AppState`, except `edit.undo`/`edit.redo` while a text input has focus.
 9. The `CommandId ↔ action` mapping is a bijection: each action type maps to one command and back.
-10. With a GPUI test context (task 2.17): for every command with a `default_binding`, `bindings_for_action` returns that binding in its context (for `edit.undo`/`edit.redo`, gpui-base's own `Input`-context bindings also appear and are ignored).
+10. With a GPUI test context (task 2.17): for every command with a `default_binding`, `bindings_for_action` returns that binding in its context (for `edit.undo`/`edit.redo`, gpui-base's own `Input`-context bindings also appear and are ignored; for cut, copy, paste and select all, the recorded `Input` binding is gpui-base's, and the test checks it is present).
 11. Every `app.*` command is registered as a global listener, and dispatching it with only the Settings window open still runs it (GPUI test context, task 2.17).
+
+### Implementation notes (task 2.17)
+Code: `crates/app/src/commands/` (`mod.rs` types and lookups, `registry.rs` table and actions, `keymap.rs`, `menu.rs`, `global.rs`, `surfaces.rs`, `tests.rs`). These are refinements, not changes to the decision:
+- **Naming.** "none (global)" is the variant `KeyContext::Global` (mapped to a `KeyBinding` with no context), so it can't be confused with `Option::None`. Palette-only commands use `Category::None` as written above.
+- **Text-input focus.** `AppState` gained `text_input_focused: bool` (set by the shell from task 2.18 on, with a focus in/out test). All six input-routed commands use the availability `text_input_only`: `Enabled` while it is true and `Disabled("Available in a later version")` otherwise. Invariant 8 checks this.
+- **Bindings** are built with `KeyBinding::load` (fallible), not `KeyBinding::new` (panics on a parse error); a bad row is skipped and returned from `commands::install`, and a test asserts there are none. Rows with `BindingSource::ProvidedByInput` (cut, copy, paste, select all) are not bound. `install` runs once, after `cad_ui::widgets::init`; a global marker makes a second call a no-op (and a `debug_assert`).
+- **Menu key equivalents (for task 2.31).** gpui-pre-macos 0.3.16 (`platform.rs:345-369`) picks a menu item's key equivalent as the **earliest** binding for its action whose predicate matches a hard-coded `Workspace > Pane > Editor` context (falling back to the first binding), not the highest-precedence one that tooltips show. Our `Workspace` and global bindings match that context; gpui-base's `Input` bindings don't, so cut, copy, paste and select all fall back to the first (gpui-base's) binding. Task 2.31 must check every generated menu item's key equivalent against `default_binding`, and must not add an earlier binding for a registry action in a matching context.
+- **Lookups.** `CommandId` has a private field; only the registry constructs one (`CommandId::new` is crate-visible). `for_action` / `for_type` use a `TypeId → index` map built once, and each `app.*` global listener resolves its `CommandId` at registration, so dispatch doesn't allocate.
+- **Invariant 6** checks `commands::surfaces::ALL` (seeded with the toolbar's current commands; task 2.21 owns its final contents) and the generated menu tree. **Invariant 7** runs now against the pure `commands::menu::menu_tree` model; task 2.31 converts that model into `gpui::Menu`s.
+- **Invariant 10** uses `Window::bindings_for_action_in_context`, which doesn't depend on the rendered frame, and also checks that the registry binding is the highest-precedence one (what a tooltip shows). **Invariant 11** dispatches every command in a window with no workspace listeners (standing in for Settings): `app.*` commands reach the global `CommandSink` and nothing else does.
+- **Extra check:** a test parses this ADR's seed table and `design-system.md` §13 and fails if either disagrees with the code (IDs, bindings, contexts, kinds).
+- **Dev-only GPUI.** `cad-app` has `gpui` with `test-support` as a dev-dependency only; `cargo tree -e features -p cad-app --edges normal | grep test-support` is empty.
 
 ## Phase 5 and Phase 8 requirements (from ai-integration-engineer)
 These are requirements on Phase 5's `cad-doc` design, not Phase 2 work. Phase 5's plan must show how each is met.

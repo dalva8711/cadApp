@@ -186,6 +186,11 @@ pub struct AppState {
     pub selection: Entity<Selection>,
     /// The open document (placeholder); `None` is a new, untitled document.
     pub doc: Option<DocPlaceholder>,
+    /// Whether a text input in this window has keyboard focus. The shell sets it on focus
+    /// changes (task 2.18 onward); the command registry enables the six input-routed commands
+    /// (undo, redo, cut, copy, paste, select all) while it is true, because the input's own
+    /// handler takes those actions (ADR 0008).
+    pub text_input_focused: bool,
     toasts: ToastQueue,
 }
 
@@ -201,6 +206,7 @@ impl AppState {
             panels: PanelLayout::default(),
             selection: cx.new(|_| Selection::default()),
             doc: None,
+            text_input_focused: false,
             toasts: ToastQueue::default(),
         }
     }

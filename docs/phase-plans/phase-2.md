@@ -257,14 +257,14 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - `TreeModel` and `TreeRow` (states `Ok`, `Suppressed`, `Error(msg)`, `AiMade`), `InspectorModel` and `PropRow` (`PropValue::Length` in mm, `Angle`, `Bool`, `Choice`, `Text`), `TimelineModel`, and their events.
   - Fixture builders: empty, typical (about 10 rows) and an error case.
   - Acceptance: pure unit tests of selection semantics and the fixture shapes; no GPUI needed for the models.
-- [ ] **2.17 Command registry core** (owner: rust-architect)
+- [x] **2.17 Command registry core** (owner: rust-architect)
   - Depends on: 2.3, 2.16
   - A static `CommandSpec` table in `cad-app`, with GPUI actions generated from it, `KeyBinding`s from `default_binding`, and availability over `&AppState`. Seed it with the Phase 2 `Ui` commands (theme, panels, palette, settings, zoom to fit, and so on) and the disabled `Doc` commands.
   - Acceptance: the ADR 0008 invariant tests pass (unique IDs matching the pattern, no duplicate binding per context, every command titled, every menu and palette reference resolves), and `bindings_for_action` returns each default binding.
 
 ### E. Shell
 - [ ] **2.18 Window shell layout** (owner: ui-designer)
-  - Review notes (2.17): set `AppState::text_input_focused` when focus enters or leaves a text input (the Doc-undo exception relies on it). Wire the window listeners for `view.*`, `window.*` and `edit.undo`/`edit.redo`.
+  - Review notes (2.17): set `AppState::text_input_focused` when focus enters or leaves a text input (the Doc-undo exception relies on it). Wire the window listeners for `view.*`, `window.*` and `edit.undo`/`edit.redo`. Add a test that moving focus into and out of a text input toggles the flag.
   - Review notes (2.13): move the remaining `px()` size, radius and font-size literals in `workspace.rs` and `viewport.rs` onto tokens.
   - Depends on: 2.10, 2.13, 2.15, 2.16
   - Title bar integration with the real document name ("Untitled"), a 16 pt gap after the traffic lights, and a semibold title step (items 5 and 7).

@@ -4,6 +4,17 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 task 2.17 done (command registry core)
+- `crates/app/src/commands/` holds a static `CommandSpec` table (24 seed IDs; `file.*` is not registered) and one GPUI action per command.
+  - Key bindings are built with `KeyBinding::load`, which never panics.
+  - Availability is computed over `AppState`.
+  - `app.*` commands are global listeners feeding a `CommandSink`.
+  - A plain menu-tree model is ready for 2.31.
+  - The committed ID snapshot is `crates/app/tests/command_ids.txt`.
+- The text-edit commands (undo, redo, cut, copy, paste, select all) use gpui-component's own input actions. Their menu items are enabled only while a text field is focused, and clicking them reaches the field.
+- All 11 ADR 0008 invariants are tested, plus a check that the seed table matches ADR 0008 and design-system §13. They were mutation-checked.
+- code-reviewer approved after one round. The fix: Edit-menu Cut, Copy, Paste and Select All would otherwise have stayed greyed out.
+
 ## 2026-12-14: Phase 2 task 2.14 done (token test suite)
 - `crates/ui/tests/tokens.rs` has 17 tests:
   - WCAG contrast for every pair in spec §2.5, in both themes, with translucent surfaces composited over the stated backdrops in sRGB
