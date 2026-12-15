@@ -1,0 +1,53 @@
+# native NSAccessibility walk (first walk 2 nodes, second walk 52 nodes)
+- role=AXUnknown sub="" rdesc="unknown" title="" label="" help="" value="" min="" max="" id="" enabled=no focused=no selected=no expanded=no level=
+  - role=AXGroup sub="" rdesc="group" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+    - role=AXGroup sub="AXApplicationGroup" rdesc="group" title="Gallery" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXToolbar sub="" rdesc="toolbar" title="Modeling tools" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="Extrude" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="Export" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXRadioGroup sub="" rdesc="radio group" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRadioButton sub="" rdesc="radio button" title="Light" label="" help="" value="1" min="" max="" id="" enabled=yes focused=no selected=yes expanded=no level=
+        - role=AXRadioButton sub="" rdesc="radio button" title="Dark" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRadioButton sub="" rdesc="radio button" title="Match system" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXToolbar sub="" rdesc="toolbar" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXCheckBox sub="AXToggle" rdesc="toggle button" title="Model" label="" help="" value="1" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXCheckBox sub="AXToggle" rdesc="toggle button" title="Sketch" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXCheckBox sub="AXToggle" rdesc="toggle button" title="Print" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXRadioGroup sub="" rdesc="radio group" title="Workspace mode" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRadioButton sub="" rdesc="radio button" title="Model" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+          - role=AXStaticText sub="" rdesc="text" title="" label="" help="" value="Model" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRadioButton sub="" rdesc="radio button" title="Sketch" label="" help="" value="1" min="" max="" id="" enabled=yes focused=no selected=yes expanded=no level=
+          - role=AXStaticText sub="" rdesc="text" title="" label="" help="" value="Sketch" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRadioButton sub="" rdesc="radio button" title="Print" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+          - role=AXStaticText sub="" rdesc="text" title="" label="" help="" value="Print" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXRadioGroup sub="" rdesc="radio group" title="Appearance" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="Light, selected" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="Dark" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXCheckBox sub="AXSwitch" rdesc="switch" title="Show grid" label="" help="" value="0" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXOutline sub="" rdesc="outline" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Bracket v3" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Origin" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Sketches" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Base profile" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Bodies" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXOutline sub="" rdesc="outline" title="Feature tree" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Bracket v3, expanded, level 1" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=yes expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Sketches, expanded, level 2" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Bodies, collapsed, level 2" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXRow sub="AXOutlineRow" rdesc="outline row" title="Origin, level 2" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXIncrementor sub="" rdesc="stepper" title="Width" label="" help="" value="40.00" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="Decrement" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXTextField sub="" rdesc="text field" title="" label="" help="" value="40.00" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXButton sub="" rdesc="button" title="Increment" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXIncrementor sub="" rdesc="stepper" title="Height" label="" help="" value="20 millimeters" min="0.1" max="500" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXIncrementor sub="" rdesc="stepper" title="Depth" label="" help="" value="30 millimeters" min="0.1" max="500" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXTextField sub="" rdesc="text field" title="Depth" label="" help="" value="30.00" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXGroup sub="AXApplicationStatus" rdesc="group" title="Exported bracket.stl" label="" help="" value="Exported bracket.stl" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXTextField sub="" rdesc="text field" title="Search commands" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXList sub="" rdesc="list" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXStaticText sub="" rdesc="text" title="" label="" help="" value="Extrude" min="" max="" id="" enabled=yes focused=no selected=yes expanded=no level=
+        - role=AXStaticText sub="" rdesc="text" title="" label="" help="" value="Revolve" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+        - role=AXStaticText sub="" rdesc="text" title="" label="" help="" value="Fillet" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+    - role=AXGroup sub="AXApplicationAlert" rdesc="group" title="" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=
+      - role=AXButton sub="" rdesc="button" title="Close" label="" help="" value="" min="" max="" id="" enabled=yes focused=no selected=no expanded=no level=

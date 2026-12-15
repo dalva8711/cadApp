@@ -1,0 +1,32 @@
+[package]
+name = "spike-a11y-gallery"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone project: not part of the main workspace (spikes/README.md). Task 2.9.
+[workspace]
+
+[lib]
+name = "a11y_gallery"
+path = "src/lib.rs"
+
+[[bin]]
+name = "a11y-gallery"
+path = "src/main.rs"
+
+[dependencies]
+# Same pins as the root Cargo.toml (ADR 0002).
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["font-kit"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders"] }
+gpui-component = { version = "=0.13.0" }
+gpui-base = { version = "=0.13.0" }
+gpui-kit-assets = { version = "=0.13.0" }
+objc2 = "0.6.5"
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+
+[dev-dependencies]
+# Dev-only, as ADR 0010 prescribes: the test platform (VisualTestContext) lives behind test-support.
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["font-kit", "test-support"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders", "test-support"] }
+serde_json = "1"

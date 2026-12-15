@@ -100,6 +100,13 @@ Task 2.8 (spike in `spikes/golden-capture/`; run with `cd spikes/golden-capture 
 
 **Not yet confirmed (deferred to task 2.38).** The spike could not be run on CI (no CI access from this task, and `.github/workflows/spikes.yml` only builds a spike, it does not run its tests). The `macos-26` runner's cross-run noise, and whether its output matches the M4's bytes, are unknown. Task 2.38 must run `cargo test --test headless_libtest` (and `visual_main_thread` once) on `macos-26` twice and compare PNG hashes, then record the result here. Expect that CI bytes may differ from the M4's (different GPU/font stack: "Apple Paravirtual device"), which is why CI goldens stay canonical and the local comparison is a warning when the machine differs. If CI noise is nonzero, record it here and adjust the tolerance once.
 
+#### Task 2.9: accessibility-tree gallery (2026-12-14)
+- Full gap table: [a11y-gaps.md](../specs/ui-spike/a11y-gaps.md). Every gap has a fallback, so ADR 0002's revisit trigger does not fire.
+- The logical tree works through `VisualTestContext` + `simulate_accessibility_activation()`; `debug_a11y_tree_json()` returns the tree on the first call after activation. The native `accessibilityChildren` walk works in-process and needs no AX permission.
+- Custom controls needed: `NumberField` (a `SpinButton` wrapper with label, value, unit and min/max/step), the segmented control (`RadioGroup`/`RadioButton` with `aria_selected`), and the tree (built from primitives, with expanded state and level in the label, because NSAccessibility shows neither at the pins). Toasts are announced through `LiveRegion`, not the stock `Notification`.
+- Every icon-only button needs a label (enforced by a required-label constructor), and `assert_no_unlabeled()` runs on both trees.
+- **SELFTEST:** the native walk needs the display awake. If the window is occluded GPUI draws no frames and the tree stays a 2-node placeholder. SELFTEST asserts the window is not occluded and retries the walk until it has more than 2 nodes (tasks 2.37/2.38).
+
 ## Consequences
 **Easier:**
 - Every UI claim has a test, and nobody has to look at a screen to accept a task.

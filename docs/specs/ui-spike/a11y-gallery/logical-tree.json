@@ -1,0 +1,790 @@
+{
+  "root": "bb",
+  "gpui_focus": null,
+  "active_descendant_focus": null,
+  "frame": {
+    "rendered_at": "2026-12-15T02:09:03.387Z",
+    "frame_number": 4,
+    "window_title": null,
+    "node_count": 54,
+    "tab_stop_count": 13,
+    "viewport_size": {
+      "width": 1920.0,
+      "height": 1080.0
+    },
+    "scale_factor": 2.0
+  },
+  "nodes": {
+    "a": {
+      "accesskit_id": "11177795710437555783",
+      "element_id": "Name(\"btn-icon-labeled\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/button.rs:48:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Focus"
+        ],
+        "label": "Extrude"
+      }
+    },
+    "b": {
+      "accesskit_id": "7063486592642552071",
+      "element_id": "Name(\"btn-icon-unlabeled\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/button.rs:48:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Focus"
+        ]
+      }
+    },
+    "c": {
+      "accesskit_id": "16767743346528886423",
+      "element_id": "Name(\"btn-label\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/button.rs:48:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Focus"
+        ],
+        "label": "Export"
+      }
+    },
+    "d": {
+      "accesskit_id": "10986544843991732623",
+      "children": [
+        "a",
+        "b",
+        "c"
+      ],
+      "element_id": "Name(\"toolbar\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:104:13",
+      "aria": {
+        "role": "Toolbar",
+        "label": "Modeling tools"
+      }
+    },
+    "e": {
+      "accesskit_id": "7103645298733055113",
+      "element_id": "Name(\"Light\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/radio.rs:65:19",
+      "aria": {
+        "role": "RadioButton",
+        "on_action": [
+          "Focus"
+        ],
+        "label": "Light",
+        "selected": true,
+        "toggled": "True",
+        "position_in_set": 1,
+        "size_of_set": 3
+      }
+    },
+    "f": {
+      "accesskit_id": "15447632998714811518",
+      "element_id": "Name(\"Dark\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/radio.rs:65:19",
+      "aria": {
+        "role": "RadioButton",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Dark",
+        "selected": false,
+        "toggled": "False",
+        "position_in_set": 2,
+        "size_of_set": 3
+      }
+    },
+    "g": {
+      "accesskit_id": "102020649652974340",
+      "element_id": "Name(\"Match system\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/radio.rs:65:19",
+      "aria": {
+        "role": "RadioButton",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Match system",
+        "selected": false,
+        "toggled": "False",
+        "position_in_set": 3,
+        "size_of_set": 3
+      }
+    },
+    "h": {
+      "accesskit_id": "4746101527711596497",
+      "children": [
+        "e",
+        "f",
+        "g"
+      ],
+      "element_id": "Name(\"radio-group\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/radio_group.rs:46:19",
+      "aria": {
+        "role": "RadioGroup",
+        "orientation": "Horizontal"
+      }
+    },
+    "i": {
+      "accesskit_id": "11019193228677340342",
+      "element_id": "Name(\"tg-model\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/toggle.rs:60:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Model",
+        "toggled": "True"
+      }
+    },
+    "j": {
+      "accesskit_id": "11088709213370541540",
+      "element_id": "Name(\"tg-sketch\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/toggle.rs:60:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Sketch",
+        "toggled": "False"
+      }
+    },
+    "k": {
+      "accesskit_id": "15661608308446240497",
+      "element_id": "Name(\"tg-print\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/toggle.rs:60:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Print",
+        "toggled": "False"
+      }
+    },
+    "l": {
+      "accesskit_id": "16325779496382984297",
+      "children": [
+        "i",
+        "j",
+        "k"
+      ],
+      "element_id": "Name(\"toggle-group\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/toggle_group.rs:22:19",
+      "aria": {
+        "role": "Toolbar",
+        "on_action": [
+          "Click"
+        ],
+        "orientation": "Horizontal"
+      }
+    },
+    "m": {
+      "accesskit_id": "4994947985920192712",
+      "element_id": "Integer(0)",
+      "view": "a11y_gallery::Gallery",
+      "aria": {
+        "role": "Label",
+        "value": "Model"
+      }
+    },
+    "n": {
+      "accesskit_id": "7614487511166018796",
+      "children": [
+        "m"
+      ],
+      "element_id": "NamedInteger(\"seg\", 0)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:149:21",
+      "aria": {
+        "role": "RadioButton",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Model",
+        "selected": false,
+        "toggled": "False"
+      }
+    },
+    "o": {
+      "accesskit_id": "13507572338812103118",
+      "element_id": "Integer(1)",
+      "view": "a11y_gallery::Gallery",
+      "aria": {
+        "role": "Label",
+        "value": "Sketch"
+      }
+    },
+    "p": {
+      "accesskit_id": "1325644556715670232",
+      "children": [
+        "o"
+      ],
+      "element_id": "NamedInteger(\"seg\", 1)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:149:21",
+      "aria": {
+        "role": "RadioButton",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Sketch",
+        "selected": true,
+        "toggled": "True"
+      }
+    },
+    "q": {
+      "accesskit_id": "8987440424007189480",
+      "element_id": "Integer(2)",
+      "view": "a11y_gallery::Gallery",
+      "aria": {
+        "role": "Label",
+        "value": "Print"
+      }
+    },
+    "r": {
+      "accesskit_id": "13483545675974873283",
+      "children": [
+        "q"
+      ],
+      "element_id": "NamedInteger(\"seg\", 2)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:149:21",
+      "aria": {
+        "role": "RadioButton",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Print",
+        "selected": false,
+        "toggled": "False"
+      }
+    },
+    "s": {
+      "accesskit_id": "6923419768182687334",
+      "children": [
+        "n",
+        "p",
+        "r"
+      ],
+      "element_id": "Name(\"seg\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:141:13",
+      "aria": {
+        "role": "RadioGroup",
+        "label": "Workspace mode"
+      }
+    },
+    "t": {
+      "accesskit_id": "4758197369839200046",
+      "element_id": "NamedInteger(\"seg-label\", 0)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:173:21",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Light, selected"
+      }
+    },
+    "u": {
+      "accesskit_id": "16916098489098403097",
+      "element_id": "NamedInteger(\"seg-label\", 1)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:173:21",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Dark"
+      }
+    },
+    "v": {
+      "accesskit_id": "1240361618712754341",
+      "children": [
+        "t",
+        "u"
+      ],
+      "element_id": "Name(\"seg-label\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:164:13",
+      "aria": {
+        "role": "RadioGroup",
+        "label": "Appearance"
+      }
+    },
+    "w": {
+      "accesskit_id": "11310842166800541608",
+      "element_id": "Name(\"switch\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/switch.rs:247:19",
+      "aria": {
+        "role": "Switch",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Show grid",
+        "toggled": "False"
+      }
+    },
+    "x": {
+      "accesskit_id": "7220825713748276153",
+      "element_id": "Integer(0)",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/tree.rs:467:25",
+      "aria": {
+        "role": "TreeItem",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Bracket v3",
+        "selected": false,
+        "expanded": true
+      }
+    },
+    "y": {
+      "accesskit_id": "931982759297927589",
+      "element_id": "Integer(1)",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/tree.rs:467:25",
+      "aria": {
+        "role": "TreeItem",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Origin",
+        "selected": false
+      }
+    },
+    "z": {
+      "accesskit_id": "13089883878557130640",
+      "element_id": "Integer(2)",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/tree.rs:467:25",
+      "aria": {
+        "role": "TreeItem",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Sketches",
+        "selected": false,
+        "expanded": true
+      }
+    },
+    "aa": {
+      "accesskit_id": "6801040924106782076",
+      "element_id": "Integer(3)",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/tree.rs:467:25",
+      "aria": {
+        "role": "TreeItem",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Base profile",
+        "selected": false
+      }
+    },
+    "ab": {
+      "accesskit_id": "512197969656433512",
+      "element_id": "Integer(4)",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/tree.rs:467:25",
+      "aria": {
+        "role": "TreeItem",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Bodies",
+        "selected": false,
+        "expanded": false
+      }
+    },
+    "ac": {
+      "accesskit_id": "425615969661256523",
+      "children": [
+        "x",
+        "y",
+        "z",
+        "aa",
+        "ab"
+      ],
+      "element_id": "Name(\"tree-4294967303\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/tree.rs:557:9",
+      "aria": {
+        "role": "Tree",
+        "on_action": [
+          "Focus"
+        ]
+      }
+    },
+    "ad": {
+      "accesskit_id": "7889425323954784492",
+      "element_id": "NamedInteger(\"crow\", 0)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:205:35",
+      "aria": {
+        "role": "TreeItem",
+        "label": "Bracket v3, expanded, level 1",
+        "selected": true,
+        "expanded": true,
+        "level": 1
+      }
+    },
+    "ae": {
+      "accesskit_id": "1600582369504435928",
+      "element_id": "NamedInteger(\"crow\", 1)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:205:35",
+      "aria": {
+        "role": "TreeItem",
+        "label": "Sketches, expanded, level 2",
+        "selected": false,
+        "expanded": true,
+        "level": 2
+      }
+    },
+    "af": {
+      "accesskit_id": "13758483488830747843",
+      "element_id": "NamedInteger(\"crow\", 2)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:205:35",
+      "aria": {
+        "role": "TreeItem",
+        "label": "Bodies, collapsed, level 2",
+        "selected": false,
+        "expanded": false,
+        "level": 2
+      }
+    },
+    "ag": {
+      "accesskit_id": "7469640534380399279",
+      "element_id": "NamedInteger(\"crow\", 3)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:205:35",
+      "aria": {
+        "role": "TreeItem",
+        "label": "Origin, level 2",
+        "selected": false,
+        "level": 2
+      }
+    },
+    "ah": {
+      "accesskit_id": "17499331054657627889",
+      "children": [
+        "ad",
+        "ae",
+        "af",
+        "ag"
+      ],
+      "element_id": "Name(\"ctree\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:195:13",
+      "aria": {
+        "role": "Tree",
+        "label": "Feature tree"
+      }
+    },
+    "ai": {
+      "accesskit_id": "1631814529526437969",
+      "element_id": "Name(\"decrement\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/button.rs:48:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Decrement"
+      }
+    },
+    "aj": {
+      "accesskit_id": "11035096453638564816",
+      "element_id": "Name(\"input-state\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/state.rs:5742:23",
+      "synthetic": true,
+      "aria": {
+        "role": "TextRun",
+        "value": "40.00"
+      }
+    },
+    "ak": {
+      "accesskit_id": "10750457478790786346",
+      "children": [
+        "aj"
+      ],
+      "element_id": "Name(\"input-state\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/state.rs:5742:23",
+      "aria": {
+        "role": "TextInput",
+        "on_action": [
+          "Focus",
+          "SetValue"
+        ],
+        "value": "40.00"
+      }
+    },
+    "al": {
+      "accesskit_id": "5074625398327160138",
+      "element_id": "Name(\"increment\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/button.rs:48:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Increment"
+      }
+    },
+    "am": {
+      "accesskit_id": "13423246118244266786",
+      "children": [
+        "ai",
+        "ak",
+        "al"
+      ],
+      "element_id": "NamedInteger(\"number-input\", 4294967299)",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/mod.rs:140:19",
+      "aria": {
+        "role": "SpinButton",
+        "label": "Width",
+        "numeric_value": 40.0
+      }
+    },
+    "an": {
+      "accesskit_id": "17936887495009745881",
+      "element_id": "Name(\"height\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:231:13",
+      "aria": {
+        "role": "SpinButton",
+        "on_action": [
+          "Focus",
+          "Increment"
+        ],
+        "label": "Height",
+        "value": "20 millimeters",
+        "numeric_value": 20.0,
+        "min_numeric_value": 0.1,
+        "max_numeric_value": 500.0,
+        "numeric_value_step": 1.0
+      }
+    },
+    "ao": {
+      "accesskit_id": "11503382395550645561",
+      "element_id": "Name(\"input-state\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/state.rs:5742:23",
+      "synthetic": true,
+      "aria": {
+        "role": "TextRun",
+        "value": "30.00"
+      }
+    },
+    "ap": {
+      "accesskit_id": "8371773500737881773",
+      "children": [
+        "ao"
+      ],
+      "element_id": "Name(\"input-state\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/state.rs:5742:23",
+      "aria": {
+        "role": "TextInput",
+        "on_action": [
+          "Focus",
+          "SetValue"
+        ],
+        "label": "Depth",
+        "value": "30.00"
+      }
+    },
+    "aq": {
+      "accesskit_id": "7094495828558765464",
+      "children": [
+        "ap"
+      ],
+      "element_id": "Name(\"depth\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:257:13",
+      "aria": {
+        "role": "SpinButton",
+        "label": "Depth",
+        "value": "30 millimeters",
+        "numeric_value": 30.0,
+        "min_numeric_value": 0.1,
+        "max_numeric_value": 500.0,
+        "numeric_value_step": 1.0
+      }
+    },
+    "ar": {
+      "accesskit_id": "7879976239081371707",
+      "element_id": "Name(\"status\")",
+      "view": "a11y_gallery::Gallery",
+      "aria": {
+        "role": "Status",
+        "label": "Exported bracket.stl",
+        "value": "Exported bracket.stl"
+      }
+    },
+    "as": {
+      "accesskit_id": "13642944363817403844",
+      "element_id": "Name(\"input-state\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/state.rs:5742:23",
+      "synthetic": true,
+      "aria": {
+        "role": "TextRun",
+        "value": ""
+      }
+    },
+    "at": {
+      "accesskit_id": "5410667079664740396",
+      "children": [
+        "as"
+      ],
+      "element_id": "Name(\"input-state\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/input/base/state.rs:5742:23",
+      "aria": {
+        "role": "TextInput",
+        "on_action": [
+          "Focus",
+          "SetValue"
+        ],
+        "label": "Search commands",
+        "value": "",
+        "placeholder": "Search commands"
+      }
+    },
+    "au": {
+      "accesskit_id": "3842210725985757233",
+      "element_id": "Name(\"index-path(0,0,0)\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/command/state.rs:739:9",
+      "aria": {
+        "role": "ListBoxOption",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Extrude",
+        "selected": true
+      }
+    },
+    "av": {
+      "accesskit_id": "7933487428621028357",
+      "element_id": "Name(\"index-path(0,1,0)\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/command/state.rs:739:9",
+      "aria": {
+        "role": "ListBoxOption",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Revolve",
+        "selected": false
+      }
+    },
+    "aw": {
+      "accesskit_id": "11051498751665695462",
+      "element_id": "Name(\"index-path(0,2,0)\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/command/state.rs:739:9",
+      "aria": {
+        "role": "ListBoxOption",
+        "on_action": [
+          "Click"
+        ],
+        "label": "Fillet",
+        "selected": false
+      }
+    },
+    "ax": {
+      "accesskit_id": "388909627531114946",
+      "children": [
+        "au",
+        "av",
+        "aw"
+      ],
+      "element_id": "Name(\"command-list-container\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/styled.rs:47:5",
+      "aria": {
+        "role": "ListBox"
+      }
+    },
+    "ay": {
+      "accesskit_id": "2613280741280014807",
+      "children": [
+        "d",
+        "h",
+        "l",
+        "s",
+        "v",
+        "w",
+        "ac",
+        "ah",
+        "am",
+        "an",
+        "aq",
+        "ar",
+        "at",
+        "ax"
+      ],
+      "element_id": "Name(\"gallery\")",
+      "view": "a11y_gallery::Gallery",
+      "source_location": "src/lib.rs:293:9",
+      "aria": {
+        "role": "Group",
+        "label": "Gallery"
+      }
+    },
+    "az": {
+      "accesskit_id": "8625201773732196628",
+      "element_id": "Name(\"close\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/button.rs:48:19",
+      "aria": {
+        "role": "Button",
+        "on_action": [
+          "Click",
+          "Focus"
+        ],
+        "label": "Close"
+      }
+    },
+    "ba": {
+      "accesskit_id": "2328321019763432814",
+      "children": [
+        "az"
+      ],
+      "element_id": "Name(\"notification\")",
+      "source_location": "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/toast.rs:608:19",
+      "aria": {
+        "role": "Alert"
+      }
+    },
+    "bb": {
+      "accesskit_id": "0",
+      "children": [
+        "ay",
+        "ba"
+      ],
+      "aria": {
+        "role": "Window"
+      }
+    }
+  }
+}
