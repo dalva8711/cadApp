@@ -7,7 +7,8 @@
 //!
 //! - [`registry`]: the table, the GPUI action types and the retired IDs.
 //! - [`keymap`]: `KeyBinding`s built from each `default_binding`.
-//! - [`menu`]: the pure menu model the native menu bar is built from.
+//! - [`menu`]: the menu-bar model and its conversion to `gpui::Menu` (task 2.31).
+//! - [`native_items`]: the standard macOS items that aren't registry commands (Hide, Quit, ...).
 //! - [`global`]: the `app.*` global listeners.
 //! - [`surfaces`]: command references held by other surfaces (toolbar, context menus).
 //!
@@ -21,6 +22,7 @@
 pub mod global;
 pub mod keymap;
 pub mod menu;
+pub mod native_items;
 pub mod registry;
 pub mod surfaces;
 
@@ -115,7 +117,7 @@ impl Category {
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
-            Self::App => "cadApp",
+            Self::App => crate::identity::APP_NAME,
             Self::File => "File",
             Self::Edit => "Edit",
             Self::View => "View",
@@ -356,6 +358,32 @@ pub fn install(cx: &mut gpui::App, sink: &global::CommandSink) -> Vec<keymap::Bi
     )]);
     cx.bind_keys(bindings);
     global::register(cx, sink);
+    for e in &errors {
+        eprintln!("{e}");
+    }
+    errors
+}
+
+/// Marks that [`install_native_items`] has run in this app.
+struct NativeInstalled;
+
+impl gpui::Global for NativeInstalled {}
+
+/// Binds the native menu items' standard shortcuts (⌘H, ⌥⌘H, ⌘Q, ⌘W, ⌘M; no key context) and
+/// registers their global listeners. Call once at start, after [`install`]. Invalid bindings are
+/// skipped and returned. A second call is ignored (and asserts in debug builds).
+pub fn install_native_items(
+    cx: &mut gpui::App,
+    ops: &native_items::WindowOps,
+) -> Vec<keymap::BindingError> {
+    if cx.has_global::<NativeInstalled>() {
+        debug_assert!(false, "commands::install_native_items called twice");
+        return Vec::new();
+    }
+    cx.set_global(NativeInstalled);
+    let (bindings, errors) = native_items::key_bindings(cx);
+    cx.bind_keys(bindings);
+    native_items::register(cx, ops);
     for e in &errors {
         eprintln!("{e}");
     }

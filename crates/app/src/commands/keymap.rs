@@ -8,14 +8,14 @@ use std::rc::Rc;
 
 use gpui::{App, KeyBinding, KeyBindingContextPredicate};
 
-use super::{BindingSource, COMMANDS, CommandId, CommandSpec};
+use super::{BindingSource, COMMANDS, CommandSpec};
 
 /// A default binding that GPUI could not parse. The binding is skipped; the invariant tests make
 /// sure the shipped table has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BindingError {
-    /// The command whose binding failed.
-    pub id: CommandId,
+    /// Whose binding failed: a command ID, or a native menu item's title.
+    pub owner: &'static str,
     /// The keystroke text.
     pub keys: &'static str,
     /// What went wrong.
@@ -26,8 +26,8 @@ impl fmt::Display for BindingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "command `{}`: invalid default binding `{}`: {}",
-            self.id, self.keys, self.reason
+            "`{}`: invalid default binding `{}`: {}",
+            self.owner, self.keys, self.reason
         )
     }
 }
@@ -47,7 +47,7 @@ pub fn key_binding(spec: &CommandSpec, cx: &App) -> Result<Option<KeyBinding>, B
         return Ok(None);
     };
     let err = |reason: String| BindingError {
-        id: spec.id,
+        owner: spec.id.as_str(),
         keys: binding.keys,
         reason,
     };

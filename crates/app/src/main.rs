@@ -38,6 +38,7 @@ use gpui::{
     App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
     WindowOptions, point, px, size,
 };
+use std::rc::Rc;
 use workspace::Workspace;
 
 fn main() {
@@ -58,6 +59,25 @@ fn main() {
         cad_ui::number_field::install_pointer_visibility(cx, native::set_pointer_hidden);
         settings::app::init(cx);
         commands::install(cx, &workspace::app_command_sink());
+        commands::install_native_items(
+            cx,
+            &commands::native_items::WindowOps {
+                close: Rc::new(|| native::perform_on_key_window(native::KeyWindowAction::Close)),
+                minimize: Rc::new(|| {
+                    native::perform_on_key_window(native::KeyWindowAction::Minimize);
+                }),
+                zoom: Rc::new(|| native::perform_on_key_window(native::KeyWindowAction::Zoom)),
+            },
+        );
+        // Quit when no document window remains (Phase 2 has one: the main window), rather than
+        // leave a running app with no document and no way to open one. Closing Settings or About
+        // doesn't count. Phase 7 (documents) revisits this.
+        cx.on_window_closed(|cx, id| {
+            if workspace::is_document_window(cx, id) {
+                cx.quit();
+            }
+        })
+        .detach();
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         cx.open_window(
             WindowOptions {

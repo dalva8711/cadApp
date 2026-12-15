@@ -2,7 +2,7 @@
 
 use crate::app_state::{self, AppState, SettingsHandle};
 use crate::commands::registry::{
-    FocusNextRegion, FocusPrevRegion, ToggleInspector, ToggleSidebar, ToggleTimeline,
+    FocusNextRegion, FocusPrevRegion, ToggleInspector, ToggleSidebar, ToggleTimeline, ZoomToFit,
 };
 use crate::native::{self, DisplayOptionsObserver};
 use crate::perf;
@@ -52,6 +52,8 @@ pub struct Workspace {
     pub region_bounds: RegionBounds,
     last_window_title: String,
     text_input_watch: app_state::TextInputWatch,
+    /// What the menu bar was last built from; it is rebuilt when this changes.
+    menu_inputs: Option<MenuInputs>,
     _app_subscription: Subscription,
     _selection_subscription: Subscription,
 }
@@ -64,14 +66,66 @@ struct MainWindow {
 
 impl gpui::Global for MainWindow {}
 
+/// The last `app.*` command the sink ran, and how many it has run. SELFTEST reads it to check
+/// that a menu item reached the global listener when the command's effect arrives with a later
+/// task (palette 2.30, settings window 2.34).
+#[derive(Default, Clone, Copy, Debug)]
+pub struct AppCommandLog {
+    /// The most recent `app.*` command the sink received.
+    pub last: Option<crate::commands::CommandId>,
+    /// How many `app.*` commands the sink has received since launch (saturating).
+    pub runs: u64,
+}
+
+/// Everything the menu bar is built from (task 2.31): the checked theme, which panels are on
+/// screen (Show/Hide titles), and which commands are `Hidden`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct MenuInputs {
+    theme: ThemePref,
+    shown: [bool; 3],
+    hidden: Vec<bool>,
+}
+
+/// Whether `id` is a document window (the main window in Phase 2). The app quits when the last
+/// one closes; other windows (Settings, About) don't keep it running on their own.
+pub fn is_document_window(cx: &App, id: gpui::WindowId) -> bool {
+    cx.try_global::<MainWindow>()
+        .is_some_and(|m| m.handle.window_id() == id)
+}
+
+impl gpui::Global for AppCommandLog {}
+
+/// The theme command that matches a preference (the checked item in View > Appearance).
+pub fn theme_command(pref: ThemePref) -> &'static str {
+    match pref {
+        ThemePref::System => "app.theme_system",
+        ThemePref::Light => "app.theme_light",
+        ThemePref::Dark => "app.theme_dark",
+    }
+}
+
 /// The sink for the `app.*` global commands (ADR 0008). The theme commands change the main
-/// window's theme; the palette, settings and about commands arrive with tasks 2.30, 2.33 and 2.31.
+/// window's theme and About shows the standard panel; the palette and settings commands arrive
+/// with tasks 2.30 and 2.34.
 pub fn app_command_sink() -> crate::commands::global::CommandSink {
     Rc::new(|id, cx| {
+        {
+            let log = cx.default_global::<AppCommandLog>();
+            log.last = Some(id);
+            log.runs = log.runs.saturating_add(1);
+        }
         let pref = match id.as_str() {
             "app.theme_system" => ThemePref::System,
             "app.theme_light" => ThemePref::Light,
             "app.theme_dark" => ThemePref::Dark,
+            "app.about" => {
+                // Outside the app borrow, like the other AppKit window calls (ADR 0008 note).
+                cx.spawn(async move |_| {
+                    native::show_about_panel(crate::identity::APP_NAME, env!("CARGO_PKG_VERSION"));
+                })
+                .detach();
+                return;
+            }
             _ => return,
         };
         let Some((handle, ws)) = cx
@@ -80,8 +134,15 @@ pub fn app_command_sink() -> crate::commands::global::CommandSink {
         else {
             return;
         };
-        let _ = handle.update(cx, |_, window, cx| {
-            let _ = ws.update(cx, |w, cx| w.set_theme_pref(pref, window, cx));
+        // Deferred: an action dispatched from the menu bar or a keystroke runs while GPUI is
+        // updating the key window, and updating that same window here would fail (silently).
+        cx.defer(move |cx| {
+            let updated = handle.update(cx, |_, window, cx| {
+                ws.update(cx, |w, cx| w.set_theme_pref(pref, window, cx))
+            });
+            if let Err(e) = updated.and_then(|inner| inner) {
+                eprintln!("`{id}`: the main window could not be updated: {e}");
+            }
         });
     })
 }
@@ -170,6 +231,7 @@ impl Workspace {
             region_bounds: RegionBounds::default(),
             last_window_title: String::new(),
             text_input_watch: app_state::TextInputWatch::default(),
+            menu_inputs: None,
             _app_subscription: app_subscription,
             _selection_subscription: selection_subscription,
         };
@@ -217,6 +279,53 @@ impl Workspace {
             settings.update(cx, |m, cx| m.change(cx, |s| s.theme = pref));
         }
         self.apply_theme(window, cx);
+        // The menu bar's check mark follows on the next render (`sync_menus`).
+        cx.notify();
+    }
+
+    /// The appearance the user chose (View > Appearance shows it checked).
+    pub fn theme_pref(&self) -> ThemePref {
+        self.theme_pref
+    }
+
+    /// Rebuilds the menu bar (task 2.31) when anything it shows has changed: the theme check
+    /// mark, the panel toggles' Show/Hide titles (which also change when the collapse rules hide a
+    /// panel on resize), or a command's `Hidden` state. GPUI fixes titles and check marks when it
+    /// builds the `NSMenu`s, so the whole bar is replaced. Runs from `render`, deferred so it never
+    /// replaces the bar mid-action. GPUI keeps one boxed action per item per rebuild (16 bytes
+    /// each for our unit actions); rebuilds happen only on these rare changes.
+    fn sync_menus(&mut self, layout: &Layout, cx: &mut Context<Self>) {
+        use crate::commands::{Availability, all, menu};
+        let state = self.app.read(cx);
+        let inputs = MenuInputs {
+            theme: self.theme_pref,
+            shown: [Panel::Sidebar, Panel::Inspector, Panel::Timeline].map(|p| layout.is_open(p)),
+            hidden: all()
+                .iter()
+                .map(|c| (c.availability)(state) == Availability::Hidden)
+                .collect(),
+        };
+        if self.menu_inputs.as_ref() == Some(&inputs) {
+            return;
+        }
+        let checked = theme_command(inputs.theme);
+        let hidden = inputs.hidden.clone();
+        let shown = inputs.shown;
+        let menus = menu::gpui_menus(
+            &menu::menu_tree(|c| !all().iter().zip(&hidden).any(|(x, &h)| h && x.id == c.id)),
+            |id| id.as_str() == checked,
+            |id| match id.as_str() {
+                "view.toggle_sidebar" => Some(shown[0]),
+                "view.toggle_inspector" => Some(shown[1]),
+                "view.toggle_timeline" => Some(shown[2]),
+                _ => None,
+            },
+        );
+        self.menu_inputs = Some(inputs);
+        cx.defer(move |cx| {
+            cx.set_menus(menus);
+            native::register_help_menu(crate::commands::Category::Help.title());
+        });
     }
 
     /// How many times the material was re-evaluated (SELFTEST observes the OS notification path).
@@ -474,6 +583,7 @@ impl Render for Workspace {
             window.set_window_title(&title);
             self.last_window_title.clone_from(&title);
         }
+        self.sync_menus(&layout, cx);
         let text_input_focused = self.app.read(cx).text_input_focused;
         let weak = cx.weak_entity();
         let on_event: shell::ShellHandler = Rc::new(move |event, window, cx| {
@@ -518,6 +628,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &ToggleTimeline, window, cx| {
                 this.toggle_panel(Panel::Timeline, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ZoomToFit, _, cx| {
+                this.viewport.update(cx, |v, _| v.zoom_to_fit());
             }))
             .on_action(cx.listener(|this, _: &FocusNextRegion, window, cx| {
                 this.cycle_focus(true, window, cx);

@@ -4,7 +4,6 @@
 //! GPUI is asked for a frame only when the UI changes. Orbit drags go straight to the render
 //! thread and never call `cx.notify()`, and the spinning box never causes a GPUI frame.
 
-use crate::commands::registry::ZoomToFit;
 use crate::geometry::{self, BOX_MM};
 use crate::native::{self, MetalLayerView};
 use crate::perf;
@@ -201,7 +200,10 @@ impl Viewport {
         self.zoom_to_fit_count
     }
 
-    fn zoom_to_fit(&mut self, _: &ZoomToFit, _: &mut Window, _: &mut Context<Self>) {
+    /// `view.zoom_to_fit`: reframes the camera. The workspace root handles the action (it is
+    /// bound in the `Workspace` context, so it works wherever focus is in the main window) and
+    /// calls this.
+    pub fn zoom_to_fit(&mut self) {
         self.zoom_to_fit_count = self.zoom_to_fit_count.saturating_add(1);
         self.send_camera(CameraCommand::Reframe);
     }
@@ -375,7 +377,6 @@ impl Render for Viewport {
             .aria_label(shell::Region::Viewport.label())
             .key_context("Viewport")
             .track_focus(&shell::viewport_focus(&self.focus))
-            .on_action(cx.listener(Self::zoom_to_fit))
             .relative()
             .size_full();
         if let Some(view) = &self.view {

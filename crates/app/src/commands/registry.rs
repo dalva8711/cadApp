@@ -113,7 +113,7 @@ const APPEARANCE: Option<&str> = Some("Appearance");
 
 /// Every registered command, in menu order within each category.
 pub static COMMANDS: &[CommandSpec] = &[
-    // App (global listeners; bindings have no key context).
+    // App (global listeners; bindings have no key context). The palette sits in View (task 2.31).
     CommandSpec {
         keywords: &["about", "version"],
         ..row(
@@ -142,45 +142,9 @@ pub static COMMANDS: &[CommandSpec] = &[
         ..row(
             "app.command_palette",
             "Command palette",
-            Category::App,
+            Category::View,
             CommandKind::Ui,
             act::<CommandPalette>,
-        )
-    },
-    CommandSpec {
-        submenu: APPEARANCE,
-        keywords: &["theme", "appearance", "automatic", "system"],
-        icon: Some(Glyph::System),
-        ..row(
-            "app.theme_system",
-            "Match system",
-            Category::View,
-            CommandKind::Ui,
-            act::<ThemeSystem>,
-        )
-    },
-    CommandSpec {
-        submenu: APPEARANCE,
-        keywords: &["theme", "appearance", "light mode"],
-        icon: Some(Glyph::Light),
-        ..row(
-            "app.theme_light",
-            "Light",
-            Category::View,
-            CommandKind::Ui,
-            act::<ThemeLight>,
-        )
-    },
-    CommandSpec {
-        submenu: APPEARANCE,
-        keywords: &["theme", "appearance", "dark mode"],
-        icon: Some(Glyph::Dark),
-        ..row(
-            "app.theme_dark",
-            "Dark",
-            Category::View,
-            CommandKind::Ui,
-            act::<ThemeDark>,
         )
     },
     // Edit.
@@ -220,6 +184,9 @@ pub static COMMANDS: &[CommandSpec] = &[
             act::<widgets::Cut>,
         )
     },
+    // Edit > Copy stays enabled in the main window even with no text field focused: gpui-base's
+    // `Root` (around every window) registers a window-wide `Copy` handler that copies selected
+    // static text, so menu validation finds a handler. With nothing selected it does nothing.
     CommandSpec {
         default_binding: Some(input_bind("cmd-c")),
         availability: text_input_only,
@@ -293,13 +260,53 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         keywords: &["camera", "frame", "fit", "view all"],
-        default_binding: Some(bind("cmd-0", KeyContext::Viewport)),
+        // Workspace, not Viewport: Zoom to fit works wherever focus is in the main window
+        // (sidebar, inspector, toolbar), and the workspace routes it to the viewport. No text
+        // input binds cmd-0, so typing is unaffected (task 2.31, ADR 0008 note).
+        default_binding: Some(bind("cmd-0", KeyContext::Workspace)),
         ..row(
             "view.zoom_to_fit",
             "Zoom to fit",
             Category::View,
             CommandKind::Ui,
             act::<ZoomToFit>,
+        )
+    },
+    // View > Appearance (global listeners; also in the palette and the Settings window).
+    CommandSpec {
+        submenu: APPEARANCE,
+        keywords: &["theme", "appearance", "automatic", "system"],
+        icon: Some(Glyph::System),
+        ..row(
+            "app.theme_system",
+            "Match system",
+            Category::View,
+            CommandKind::Ui,
+            act::<ThemeSystem>,
+        )
+    },
+    CommandSpec {
+        submenu: APPEARANCE,
+        keywords: &["theme", "appearance", "light mode"],
+        icon: Some(Glyph::Light),
+        ..row(
+            "app.theme_light",
+            "Light",
+            Category::View,
+            CommandKind::Ui,
+            act::<ThemeLight>,
+        )
+    },
+    CommandSpec {
+        submenu: APPEARANCE,
+        keywords: &["theme", "appearance", "dark mode"],
+        icon: Some(Glyph::Dark),
+        ..row(
+            "app.theme_dark",
+            "Dark",
+            Category::View,
+            CommandKind::Ui,
+            act::<ThemeDark>,
         )
     },
     // Window.

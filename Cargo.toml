@@ -43,7 +43,7 @@ objc2-app-kit = "0.3.2"
 objc2-quartz-core = "0.3.2"
 # cad-app only (ADR 0009, task 2.33): the Application Support folder for settings. Already linked
 # with all features through gpui-base and objc2-app-kit, so no new crate enters the build.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSFileManager", "NSPathUtilities", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSFileManager", "NSObject", "NSPathUtilities", "NSString", "NSURL"] }
 # Reduce Transparency observer (task 2.11): the NSNotificationCenter block and its wake-up channel.
 block2 = "0.6.2"
 futures = { version = "0.3.34", default-features = false, features = ["std"] }

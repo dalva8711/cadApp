@@ -200,3 +200,80 @@ pub fn set_app_appearance(dark: Option<bool>) {
     });
     NSApplication::sharedApplication(mtm).setAppearance(appearance.as_deref());
 }
+
+/// Shows the standard About panel with the app's name and version (`app.about`, task 2.31).
+/// Outside a bundle `AppKit` would show the process name (`cad-app`), so both are passed in.
+/// Main thread only; does nothing elsewhere.
+pub fn show_about_panel(name: &str, version: &str) {
+    use objc2_app_kit::{
+        NSAboutPanelOptionApplicationName, NSAboutPanelOptionApplicationVersion, NSApplication,
+    };
+    use objc2_foundation::{NSDictionary, NSString};
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let name = NSString::from_str(name);
+    let version = NSString::from_str(version);
+    // SAFETY: the keys are AppKit's constant NSStrings, valid for the process lifetime.
+    let keys = unsafe {
+        [
+            NSAboutPanelOptionApplicationName,
+            NSAboutPanelOptionApplicationVersion,
+        ]
+    };
+    let values: [&AnyObject; 2] = [name.as_ref(), version.as_ref()];
+    let options = NSDictionary::<NSString, AnyObject>::from_slices(&keys, &values);
+    let app = NSApplication::sharedApplication(mtm);
+    // SAFETY: main thread (checked above); both values are NSStrings, the type AppKit documents
+    // for these two keys.
+    unsafe { app.orderFrontStandardAboutPanelWithOptions(&options) };
+}
+
+/// Which standard window action to send to the key window.
+#[derive(Clone, Copy, Debug)]
+pub enum KeyWindowAction {
+    /// `performClose:` (the close button's path, so a window can still refuse).
+    Close,
+    /// `performMiniaturize:`.
+    Minimize,
+    /// `performZoom:`.
+    Zoom,
+}
+
+/// Sends a standard window action to the key window, GPUI's or not (the About panel too). Does
+/// nothing when no window is key. Main thread only; does nothing elsewhere.
+pub fn perform_on_key_window(action: KeyWindowAction) {
+    use objc2_app_kit::NSApplication;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let Some(window) = NSApplication::sharedApplication(mtm).keyWindow() else {
+        return;
+    };
+    match action {
+        KeyWindowAction::Close => window.performClose(None),
+        KeyWindowAction::Minimize => window.performMiniaturize(None),
+        KeyWindowAction::Zoom => window.performZoom(None),
+    }
+}
+
+/// Makes the top-level menu titled `title` the app's Help menu (`NSApp.helpMenu`), so macOS adds
+/// its search field. GPUI's `set_menus` doesn't, and it replaces the bar, so call this after each
+/// rebuild. Main thread only; does nothing elsewhere or when there is no such menu.
+pub fn register_help_menu(title: &str) {
+    use objc2_app_kit::NSApplication;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(bar) = app.mainMenu() else {
+        return;
+    };
+    let help = (0..bar.numberOfItems())
+        .filter_map(|i| bar.itemAtIndex(i))
+        .find(|item| item.title().to_string() == title)
+        .and_then(|item| item.submenu());
+    if let Some(help) = help {
+        app.setHelpMenu(Some(&help));
+    }
+}

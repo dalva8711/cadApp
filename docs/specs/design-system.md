@@ -143,7 +143,7 @@ SF Pro through the system font stack (`.SystemUIFont`), no bundled fonts. Only t
 | `title1` | 22 | 28 | 700 | -0.3 | Welcome and large empty states only |
 | `mono.numeric` | 12 | 16 | 400 | 0 | Numeric readouts: SF Pro with `tnum` |
 
-Rules: sentence case everywhere ("Add sketch", not "Add Sketch"). Section headers use `body.emphasis` in `text.secondary`, not all caps. Minimum text is `caption` (11 pt). Truncate with an ellipsis in the middle for file names, at the end otherwise, and show the full text in a tooltip. macOS has no Dynamic Type, so sizes are fixed; layouts must not clip at the sizes in section 11.
+Rules: sentence case everywhere ("Add sketch", not "Add Sketch"), with one exception: macOS menu bar items use Title Case per the HIG ("Zoom to Fit", "Hide Sidebar"); all other UI copy, the command palette included, stays sentence case. Menu titles are derived from the registry titles (ADR 0008, task 2.31). Section headers use `body.emphasis` in `text.secondary`, not all caps. Minimum text is `caption` (11 pt). Truncate with an ellipsis in the middle for file names, at the end otherwise, and show the full text in a tooltip. macOS has no Dynamic Type, so sizes are fixed; layouts must not clip at the sizes in section 11.
 
 ## 4. Spacing, sizes, and layout metrics
 
@@ -382,14 +382,14 @@ Keyboard map. The command registry (ADR 0008) is authoritative; menus, the palet
 
 | CommandId | binding | key context |
 |---|---|---|
-| `app.command_palette` | `cmd-k` | none (global) |
+| `app.command_palette` | `cmd-k` (View menu, first item) | none (global) |
 | `app.settings` | `cmd-,` (native) | none (global) |
 | `app.theme_system`, `app.theme_light`, `app.theme_dark` | none (View > Appearance menu with a check mark, palette, Settings window) | none (global) |
 | `app.about` | none (App menu) | none (global) |
-| `view.toggle_sidebar` | `ctrl-cmd-s` | Workspace |
-| `view.toggle_inspector` | `cmd-alt-i` | Workspace |
-| `view.toggle_timeline` | none for now (menu and palette) | Workspace |
-| `view.zoom_to_fit` | `cmd-0` | Viewport |
+| `view.toggle_sidebar` | `ctrl-cmd-s` (menu: Show/Hide Sidebar) | Workspace |
+| `view.toggle_inspector` | `cmd-alt-i` (menu: Show/Hide Inspector) | Workspace |
+| `view.toggle_timeline` | none for now (menu: Show/Hide Timeline; palette) | Workspace |
+| `view.zoom_to_fit` | `cmd-0` | Workspace |
 | `window.focus_next_region` | `f6` | Workspace |
 | `window.focus_prev_region` | `shift-f6` | Workspace |
 | `edit.undo` | `cmd-z` (native; a focused text field handles it first) | Workspace |
@@ -406,7 +406,7 @@ Not in the registry in Phase 2:
 | window close, quit | `cmd-w`, `cmd-q` | native, handled by macOS |
 | cancel | `escape` | any context; handled by each component |
 
-The viewport host has a focus handle and the `Viewport` key context, so `cmd-0` works when the viewport has focus.
+The viewport host has a focus handle and the `Viewport` key context (for future viewport-only bindings). `cmd-0` is bound in `Workspace`, so Zoom to Fit works wherever focus is in the main window (task 2.31).
 
 ## 14. Verification (how this spec is enforced)
 

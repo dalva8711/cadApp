@@ -372,7 +372,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - Escape closes it
     - goldens in both themes
     - the list has accessibility roles
-- [ ] **2.31 Native menu bar and shortcuts** (owner: rust-architect; ui-designer reviews)
+- [x] **2.31 Native menu bar and shortcuts** (owner: rust-architect; ui-designer reviews). The SELFTEST menu walk passes on a live screen. The palette and settings effects are owed to 2.30 and 2.34.
   - Review notes (2.17): convert `commands::menu::menu_tree` to `gpui::Menu`. SELFTEST confirms ⌘X/⌘C/⌘V/⌘A in a focused text field. Never register a window handler for `edit.cut`, `edit.copy`, `edit.paste` or `edit.select_all`.
   - Depends on: 2.17
   - `set_menus` generated from the registry: App (About, Settings ⌘,, Hide, Quit), File, Edit (`OsAction` Undo, Redo, Cut, Copy, Paste, Select All), View (including an Appearance submenu with the three theme commands, `MenuItem::checked` on the current one), Window, Help. Menu validation greys out unavailable commands.
@@ -399,6 +399,13 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - an unwritable directory gives a typed error and no panic
     - writes are atomic (no partial file after an interrupted write simulated through the temp-file path)
 - [ ] **2.34 Settings window** (owner: ui-designer)
+  - Review notes (2.31):
+    - The app quits when no document window remains (the main window in Phase 2), not when no window remains, so the Settings window must not count as a document window (`workspace::is_document_window`).
+    - Re-run the 2.31 menu checks with the real Settings window as the key window:
+      - `app.*` and native items are enabled; `view.*`, `window.*` and edit items are greyed.
+      - ⌘, and the Settings… item open the window.
+      - ⌘W closes it through `performClose:` (honouring any should-close handler).
+    - Closing Settings must not quit the app.
   - Depends on: 2.22, 2.31, 2.33
   - A second window opened with ⌘, (created lazily) using gpui-component `setting` pages. Appearance has Theme (System, Light, Dark) as a segmented control, and a read-only "Units: Millimeters".
   - Acceptance:
@@ -537,6 +544,16 @@ The user was away, so these were decided with engineering judgment (see memory `
   - A Magic Mouse or smooth-scrolling mouse reports precise deltas like a trackpad, so it orbits instead of zooming. A follow-up could add a heuristic or a setting.
   - Shift with a notched wheel pans sideways only.
   - All drag, scroll and pinch camera maths now lives in `cad_render::camera_command`.
+- **2.31 menu bar:**
+  - **Title Case:** menu titles use Title Case, as the HIG asks; the palette and the rest of the UI stay sentence case. This is a design-system exception.
+  - **App menu:** About | Settings… | Services | Hide cadApp, Hide Others, Show All | Quit.
+  - **View menu:** Command Palette ⌘K sits in View, not the app menu. The panel items read Show or Hide Sidebar, Inspector and Timeline, matching the state.
+  - **⌘0 (Zoom to Fit):** works from any region of the main window. It is bound in the Workspace context, which changes the plan text that put it in Viewport; recorded in ADR 0008.
+  - **Close Window:** File > Close Window ⌘W. The app quits when the document window closes.
+  - **Native window items:** Hide, Quit, Close, Minimize and Zoom are native items outside the registry. Close, Minimize, Zoom and About run outside GPUI's borrow, because AppKit calls back into GPUI.
+  - **Copy:** Edit > Copy is always enabled in the main window, because gpui-component's Root registers a Copy handler. It does nothing without a selection.
+  - **Help:** the Help menu is registered as NSApp.helpMenu (search field) but has no items until 2.30 adds Keyboard Shortcuts.
+  - **Menu rebuilds:** the menu bar is rebuilt only when its inputs change. That fixed a real bug: a theme chosen from the menu didn't apply, because the window was updated during the menu dispatch.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
@@ -545,4 +562,5 @@ The checks below need new SELFTEST steps. They go into the 2.37 suite:
 - 2.22: the appearance switch works with the mouse (the thumb slides, viewport focus is kept) and with arrows (Right from Select lands on the selected segment, arrows change the theme live, Right on Dark moves to Command palette); with Reduce Motion the thumb jumps; the native tree shows AXRadioGroup "Appearance".
 - 2.23: with `SIDEBAR_FIXTURE=typical`, test clicks, shift- and command-click, Tab then arrows and Left/Right; the native tree items with level and expanded state; idle CPU of 0 % with the tree showing; scroll-to-cursor; and the error, AI-made, suppressed and truncation tooltips.
 - 2.21: add SELFTEST checks that clicking toolbar buttons (and Return/Space on a focused one) works; that a toolbar click leaves viewport focus, so cmd-0 still works; that the panel toggles collapse and reopen and show their state; that tooltips show shortcuts; that dragging the empty band moves the window but a button press doesn't; and that the Tab order and arrows work through the toolbar.
+- 2.31: make the Window > Zoom step skip with a note when the window already fills the visible frame (small displays).
 - 2.25: native a11y increment and decrement (`accessibilityPerformIncrement`) drive the wired actions; the AXIncrementor value reads "40 millimeters" with min and max; NSCursor is hidden during a live drag and restored on release, Escape and deactivation; VoiceOver announces the messages and the description; a real click places the caret; Option-arrow steps; `tnum` is applied.

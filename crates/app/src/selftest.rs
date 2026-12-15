@@ -7,7 +7,9 @@
 //! Checks: the box animates; an idle viewport renders zero frames; an orbit drag over the
 //! viewport orbits; a drag over the side panel does not; theme switching re-renders; a resize
 //! reaches the render thread at the right pixel size; picking hits the box; no wgpu validation
-//! errors occurred.
+//! errors occurred; the native menu bar matches the registry and its safe items work (`menus`).
+
+mod menus;
 
 use crate::theme_follow::ThemeFollow;
 use crate::workspace::{ThemePref, Workspace};
@@ -560,6 +562,10 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
 
     // 5c. Window shell (task 2.18): title, panel toggles, F6 and cmd-0 through the real keymap.
     shell_check(&ws, cx).await?;
+
+    // 5d. Native menu bar (task 2.31): walk NSApp.mainMenu, perform the safe items, and drive
+    // Cut, Copy, Paste and Select all in a real text field.
+    menus::menu_check(&ns, &ws, cx).await?;
 
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
@@ -1378,7 +1384,8 @@ async fn shell_check(
         return Err("shift-F6 from the toolbar did not reach the timeline".into());
     }
 
-    // cmd-0 reaches the viewport only while it has focus (the Viewport key context).
+    // cmd-0 is bound in the Workspace context (task 2.31): it zooms to fit wherever focus is in
+    // the main window, here the timeline (F6 left focus there) and then the viewport.
     let count = |cx: &mut AsyncWindowContext| {
         ws.read_with(cx, |w, cx| w.viewport.read(cx).zoom_to_fit_count())
             .map_err(|e| e.to_string())
@@ -1386,8 +1393,12 @@ async fn shell_check(
     let c0 = count(cx)?;
     key(cx, "cmd-0")?;
     sleep(cx, 80).await;
-    if count(cx)? != c0 {
-        return Err("cmd-0 ran while the viewport did not have focus".into());
+    let c1 = count(cx)?;
+    if c1 != c0 + 1 {
+        return Err(format!(
+            "cmd-0 with the {:?} focused did not zoom to fit",
+            region(cx)?
+        ));
     }
     ws.update_in(cx, |w, window, cx| {
         w.focus_region(Region::Viewport, window, cx);
@@ -1399,13 +1410,12 @@ async fn shell_check(
     sleep(cx, 200).await;
     let b = snap(cx, ws)?;
     println!(
-        "selftest: cmd-0 with the viewport focused: zoom_to_fit {} -> {}, frames {}->{}",
-        c0,
+        "selftest: cmd-0 zoom_to_fit {c0} -> {c1} (timeline focused) -> {} (viewport focused), frames {}->{}",
         count(cx)?,
         a.frames,
         b.frames
     );
-    if count(cx)? != c0 + 1 || b.frames <= a.frames {
+    if count(cx)? != c1 + 1 || b.frames <= a.frames {
         return Err("cmd-0 did not zoom to fit in the focused viewport".into());
     }
     // Leave the window as it was: panels back to the collapse rules, workspace focused.

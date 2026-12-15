@@ -5,3 +5,7 @@
 /// Never derive it from `NSBundle.mainBundle`, so `cargo run` and the bundled app share one
 /// settings folder.
 pub const BUNDLE_ID: &str = "io.github.dalva8711.cad";
+
+/// The name shown in menus, the Dock and the About panel. Must match `app_name` in
+/// `scripts/bundle.sh`.
+pub const APP_NAME: &str = "cadApp";

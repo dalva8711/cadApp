@@ -326,9 +326,321 @@ fn inv07_menu_tree_complete_and_key_equivalents_unique() {
         ids,
         ["app.theme_system", "app.theme_light", "app.theme_dark"]
     );
-    // Hidden commands are left out.
+    // Hidden commands are left out; only native items, Services and separators remain, and a
+    // menu never starts or ends with a separator or has two in a row.
     let none = menu_tree(|_| false);
-    assert!(none.iter().all(|m| m.items.is_empty()));
+    assert!(none.iter().all(|m| m.commands().next().is_none()));
+    for m in tree.iter().chain(&none) {
+        let seps: Vec<bool> = m
+            .items
+            .iter()
+            .map(|n| matches!(n, menu::MenuNode::Separator))
+            .collect();
+        assert!(
+            seps.first() != Some(&true) && seps.last() != Some(&true),
+            "{:?}",
+            m.category
+        );
+        assert!(!seps.windows(2).any(|w| w[0] && w[1]), "{:?}", m.category);
+    }
+}
+
+/// The expected tree, as titles per menu (separators as "-"). Pins the order and grouping the
+/// ui-designer reviewed (task 2.31).
+#[test]
+fn menu_tree_order_and_grouping() {
+    let title = |n: &menu::MenuNode| match n {
+        menu::MenuNode::Command(c) => menu::menu_title(c, None),
+        menu::MenuNode::Submenu { title, items } => format!(
+            "{title} > {}",
+            items
+                .iter()
+                .map(|c| menu::menu_title(c, None))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        menu::MenuNode::Native(n) => n.title().to_owned(),
+        menu::MenuNode::Services => menu::SERVICES_TITLE.to_owned(),
+        menu::MenuNode::Separator => "-".to_owned(),
+    };
+    let got: Vec<(&str, Vec<String>)> = menu_tree(|_| true)
+        .iter()
+        .map(|m| (m.category.title(), m.items.iter().map(title).collect()))
+        .collect();
+    let want: Vec<(&str, Vec<&str>)> = vec![
+        (
+            "cadApp",
+            vec![
+                "About cadApp",
+                "-",
+                "Settings…",
+                "-",
+                "Services",
+                "-",
+                "Hide cadApp",
+                "Hide Others",
+                "Show All",
+                "-",
+                "Quit cadApp",
+            ],
+        ),
+        ("File", vec!["Close Window"]),
+        (
+            "Edit",
+            vec!["Undo", "Redo", "-", "Cut", "Copy", "Paste", "Select All"],
+        ),
+        (
+            "View",
+            vec![
+                "Command Palette",
+                "-",
+                "Toggle Sidebar",
+                "Toggle Inspector",
+                "Toggle Timeline",
+                "Zoom to Fit",
+                "-",
+                "Appearance > Match System, Light, Dark",
+            ],
+        ),
+        (
+            "Window",
+            vec![
+                "Minimize",
+                "Zoom",
+                "-",
+                "Focus Next Region",
+                "Focus Previous Region",
+            ],
+        ),
+        ("Help", vec![]),
+    ];
+    let got: Vec<(&str, Vec<&str>)> = got
+        .iter()
+        .map(|(t, v)| (*t, v.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(got, want);
+}
+
+/// Every native item appears exactly once, in its standard menu.
+#[test]
+fn native_items_each_appear_once() {
+    use native_items::NativeItem;
+    let tree = menu_tree(|_| true);
+    for item in NativeItem::ALL {
+        let homes: Vec<Category> = tree
+            .iter()
+            .filter(|m| m.natives().any(|n| n == item))
+            .map(|m| m.category)
+            .collect();
+        let want = match item {
+            NativeItem::HideApp
+            | NativeItem::HideOthers
+            | NativeItem::ShowAll
+            | NativeItem::Quit => Category::App,
+            NativeItem::CloseWindow => Category::File,
+            NativeItem::Minimize | NativeItem::Zoom => Category::Window,
+        };
+        assert_eq!(homes, [want], "{item}");
+        let count: usize = tree
+            .iter()
+            .map(|m| m.natives().filter(|n| *n == item).count())
+            .sum();
+        assert_eq!(count, 1, "{item}");
+    }
+}
+
+/// Native shortcuts are context-free, so they must not collide with any registry binding in any
+/// context, nor with each other.
+#[test]
+fn native_shortcuts_collide_with_nothing() {
+    use native_items::NativeItem;
+    let mut seen: HashMap<(Modifiers, String), String> = HashMap::new();
+    for c in all() {
+        if let Some(b) = c.default_binding {
+            seen.insert(chord(b.keys), c.id.to_string());
+        }
+    }
+    for item in NativeItem::ALL {
+        let Some(keys) = item.keys() else { continue };
+        if let Some(other) = seen.insert(chord(keys), item.to_string()) {
+            panic!("{item} and `{other}` share `{keys}`");
+        }
+    }
+}
+
+fn install_all(cx: &mut App) -> Vec<keymap::BindingError> {
+    let (sink, _) = recording_sink();
+    cad_ui::widgets::init(cx);
+    let mut errors = install(cx, &sink);
+    let noop: Rc<dyn Fn()> = Rc::new(|| {});
+    errors.extend(install_native_items(
+        cx,
+        &native_items::WindowOps {
+            close: Rc::clone(&noop),
+            minimize: Rc::clone(&noop),
+            zoom: noop,
+        },
+    ));
+    errors
+}
+
+/// Acceptance (task 2.31): with the real keymap (gpui-base's bindings, the registry's and the
+/// native items'), the key equivalent GPUI gives each menu item is the registry's (or native)
+/// default binding, items without one get none, and no two items share one. This is what
+/// macOS shows and matches in the menu bar.
+#[gpui::test]
+fn menu_key_equivalents_match_the_registry_and_are_unique(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let errors = install_all(cx);
+        assert!(errors.is_empty(), "{errors:?}");
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        let mut seen: HashMap<(Modifiers, String), String> = HashMap::new();
+        let mut check =
+            |name: String, action: Box<dyn gpui::Action>, want: Option<&'static str>| {
+                let got = menu::key_equivalent(&keymap, action.as_ref())
+                    .map(|k| (*k.modifiers(), k.key().to_owned()));
+                assert_eq!(got, want.map(chord), "key equivalent of {name}");
+                if let Some(k) = got
+                    && let Some(other) = seen.insert(k, name.clone())
+                {
+                    panic!("menu items {name} and {other} share a key equivalent");
+                }
+            };
+        for m in menu_tree(|_| true) {
+            for c in m.commands() {
+                check(
+                    format!("`{}`", c.id),
+                    (c.action)(),
+                    c.default_binding.map(|b| b.keys),
+                );
+            }
+            for n in m.natives() {
+                check(n.to_string(), n.action(), n.keys());
+            }
+        }
+    });
+}
+
+/// The `gpui::Menu` conversion: same shape as the model, the check mark only where asked, items
+/// never built disabled (validation decides), and the Edit items keep their OS actions.
+#[gpui::test]
+fn gpui_menus_mirror_the_tree_and_check_only_the_current_theme(cx: &mut TestAppContext) {
+    use gpui::OwnedMenuItem;
+    fn walk(items: &[OwnedMenuItem], checked: &mut Vec<String>, os_actions: &mut usize) {
+        for item in items {
+            match item {
+                OwnedMenuItem::Action {
+                    name,
+                    checked: c,
+                    disabled,
+                    os_action,
+                    ..
+                } => {
+                    assert!(!disabled, "{name} built disabled");
+                    if *c {
+                        checked.push(name.clone());
+                    }
+                    *os_actions += usize::from(os_action.is_some());
+                }
+                OwnedMenuItem::Submenu(m) => walk(&m.items, checked, os_actions),
+                OwnedMenuItem::Separator | OwnedMenuItem::SystemMenu(_) => {}
+            }
+        }
+    }
+    let tree = menu_tree(|_| true);
+    let menus = menu::gpui_menus(
+        &tree,
+        |id| id.as_str() == "app.theme_dark",
+        |id| (id.as_str() == "view.toggle_sidebar").then_some(true),
+    );
+    cx.update(|cx| cx.set_menus(menus));
+    let owned = cx.update(|cx| cx.get_menus()).expect("menus were set");
+    assert_eq!(owned.len(), tree.len());
+    let mut checked = Vec::new();
+    let mut os_actions = 0;
+    for (m, model) in owned.iter().zip(&tree) {
+        assert_eq!(m.name.as_ref(), model.category.title());
+        assert_eq!(m.items.len(), model.items.len(), "{}", m.name);
+        walk(&m.items, &mut checked, &mut os_actions);
+    }
+    assert_eq!(checked, ["Dark"]);
+    let view = owned.iter().find(|m| m.name.as_ref() == "View").unwrap();
+    let names: Vec<&str> = view
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            OwnedMenuItem::Action { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Command Palette",
+            "Hide Sidebar",
+            "Toggle Inspector",
+            "Toggle Timeline",
+            "Zoom to Fit"
+        ],
+        "Title Case, and the Show/Hide title where the panel state is known"
+    );
+    assert_eq!(os_actions, 6, "Undo, Redo, Cut, Copy, Paste and Select all");
+}
+
+/// Menu validation (task 2.31): `AppKit` asks `App::is_action_available` per item. In a window
+/// with no workspace (the Settings window stand-in) only the global items are enabled: every
+/// `app.*` command and every native item; view, window and edit items grey out.
+#[gpui::test]
+fn menu_validation_in_a_window_without_the_workspace(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        install_all(cx);
+    });
+    let other = cx.add_empty_window();
+    other.update(|window, cx| {
+        for m in menu_tree(|_| true) {
+            for c in m.commands() {
+                let action = (c.action)();
+                assert_eq!(
+                    window.is_action_available(action.as_ref(), cx),
+                    c.is_global(),
+                    "`{}`",
+                    c.id
+                );
+            }
+            for n in m.natives() {
+                assert!(window.is_action_available(n.action().as_ref(), cx), "{n}");
+            }
+        }
+    });
+}
+
+/// The native window items call the supplied operations (no `AppKit` in tests).
+#[gpui::test]
+fn native_window_items_reach_their_operations(cx: &mut TestAppContext) {
+    let log: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let op = |name: &'static str| -> Rc<dyn Fn()> {
+        let log = Rc::clone(&log);
+        Rc::new(move || log.borrow_mut().push(name))
+    };
+    let ops = native_items::WindowOps {
+        close: op("close"),
+        minimize: op("minimize"),
+        zoom: op("zoom"),
+    };
+    cx.update(|cx| {
+        install_native_items(cx, &ops);
+    });
+    let w = cx.add_empty_window();
+    for item in [
+        native_items::NativeItem::CloseWindow,
+        native_items::NativeItem::Minimize,
+        native_items::NativeItem::Zoom,
+    ] {
+        w.update(|window, cx| window.dispatch_action(item.action(), cx));
+    }
+    w.run_until_parked();
+    assert_eq!(*log.borrow(), ["close", "minimize", "zoom"]);
 }
 
 /// Invariant 8: In Phase 2 every `Doc` command is `Disabled` for every fixture state, except
@@ -746,5 +1058,95 @@ fn a_later_user_binding_is_the_tooltip_shortcut(cx: &mut TestAppContext) {
                 .as_ref(),
             "⇧⌘J"
         );
+    });
+}
+
+#[test]
+fn title_case_follows_the_hig() {
+    use menu::title_case;
+    for (from, to) in [
+        ("Zoom to fit", "Zoom to Fit"),
+        ("Select all", "Select All"),
+        ("Match system", "Match System"),
+        ("Focus previous region", "Focus Previous Region"),
+        ("Command palette", "Command Palette"),
+        ("About cadApp", "About cadApp"),
+        ("Settings…", "Settings…"),
+        ("Export as 3MF…", "Export as 3MF…"),
+        ("Export as STL…", "Export as STL…"),
+        ("Log in", "Log In"),
+        ("to the end", "To the End"),
+        ("Dark", "Dark"),
+        ("", ""),
+    ] {
+        assert_eq!(title_case(from), to, "{from:?}");
+    }
+    // Every native title is already Title Case.
+    for n in native_items::NativeItem::ALL {
+        assert_eq!(title_case(n.title()), n.title(), "{n}");
+    }
+}
+
+#[test]
+fn panel_toggles_have_show_and_hide_titles() {
+    for (id, panel) in [
+        ("view.toggle_sidebar", "Sidebar"),
+        ("view.toggle_inspector", "Inspector"),
+        ("view.toggle_timeline", "Timeline"),
+    ] {
+        let c = get(id).unwrap();
+        assert_eq!(menu::menu_title(c, Some(true)), format!("Hide {panel}"));
+        assert_eq!(menu::menu_title(c, Some(false)), format!("Show {panel}"));
+        assert_eq!(menu::menu_title(c, None), format!("Toggle {panel}"));
+    }
+    let zoom = get("view.zoom_to_fit").unwrap();
+    assert_eq!(menu::menu_title(zoom, Some(true)), "Zoom to Fit");
+    assert_eq!(menu::toggle_title(zoom.id, true), None);
+}
+
+/// N7 (task 2.31 review): with the real workspace (inside `Root`, as in the app) and no text field
+/// focused, Cut, Paste, Select all, Undo and Redo are unavailable to menu validation, Copy is
+/// available (gpui-base's `Root` copies selected static text), and Zoom to fit is available
+/// wherever focus is in the window.
+#[gpui::test]
+fn edit_and_view_validation_in_the_real_workspace(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        install_all(cx);
+        crate::settings::app::install(&std::env::temp_dir().join("cadapp-menu-test"), cx);
+    });
+    let window = cx.add_window(|window, cx| {
+        let ws = cx.new(|cx| crate::workspace::Workspace::new(window, cx));
+        cad_ui::Root::new(ws, window, cx)
+    });
+    let vcx = &mut gpui::VisualTestContext::from_window(window.into(), cx);
+    vcx.run_until_parked();
+    vcx.update(|window, cx| {
+        let available = |id: &str, window: &gpui::Window, cx: &App| {
+            window.is_action_available((get(id).unwrap().action)().as_ref(), cx)
+        };
+        for id in [
+            "edit.cut",
+            "edit.paste",
+            "edit.select_all",
+            "edit.undo",
+            "edit.redo",
+        ] {
+            assert!(
+                !available(id, window, cx),
+                "`{id}` available with no text field"
+            );
+        }
+        assert!(available("edit.copy", window, cx), "Root's Copy");
+        for id in [
+            "view.zoom_to_fit",
+            "view.toggle_sidebar",
+            "app.command_palette",
+            "window.focus_next_region",
+        ] {
+            assert!(
+                available(id, window, cx),
+                "`{id}` unavailable in the workspace"
+            );
+        }
     });
 }

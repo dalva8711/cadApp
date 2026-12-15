@@ -4,6 +4,21 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.31 done (native menu bar and shortcuts)
+- The menu bar is generated from the command registry (`commands::menu::menu_tree` → `gpui_menus`), with Title Case titles (`title_case`), dynamic Show/Hide titles, an Appearance check mark, and native items (Hide, Hide Others, Show All, Quit, Close Window, Minimize, Zoom). Help is registered as NSApp.helpMenu.
+- Fixes:
+  - The app-command sink defers its window update. A theme picked from the menu silently did nothing before; SELFTEST found it.
+  - AppKit window operations run outside GPUI's borrow, so should-close vetoes and the Zoom resize work.
+  - ⌘0 now works from any region.
+  - The app quits only when the document window closes.
+- Tests:
+  - Menu order and grouping; native items appear once; key equivalents match the registry with no duplicates; validation in the real Workspace. Mutation-checked.
+  - SELFTEST walks the live NSMenu tree, then checks the theme items, Zoom to Fit from the sidebar and the viewport, the Show/Hide title flip, Window > Zoom, About, the Edit items in a probe text window (real keystrokes), a should-close veto, and an exact clipboard restore. It passed 3 of 3 runs.
+- Reviews: code-reviewer and ui-designer both approved after one round.
+- Owed:
+  - 2.30: the palette opens; a Keyboard Shortcuts item in Help.
+  - 2.34: the Settings window effect, plus the notes in the plan.
+
 ## 2026-12-15: Phase 2 task 2.32 done (trackpad and mouse gestures)
 - `cad_render::gesture::camera_command(Gesture, view_height)` is a pure mapping for drag, precise scroll, wheel and pinch. It ignores non-finite and zero input, clamps huge input, and is safe with a bad view height. The viewport's mouse drag goes through it as well.
 - The viewport input layer handles `on_scroll` and `on_pinch` and sends camera commands without any GPUI notify; a render-count test checks this. The render thread publishes the camera distance and target.
