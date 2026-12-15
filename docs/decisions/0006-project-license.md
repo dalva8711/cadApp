@@ -114,6 +114,9 @@ Contributions are accepted under the same dual license. This is Apache-2.0 §5's
 3. Link or attach the OCCT `V8_0_2` source plus the cadrum patches with each release.
 4. Write `BUILDING.md`, including the instructions for relinking against a different OCCT.
 
+### App icon artwork (task 2.35)
+The placeholder app icon is **original work for this project**: a hand-authored SVG (`assets/icon/cadApp-icon.svg`, an isometric cube in the accent colors on a light macOS-style tile). No third-party artwork, trace or template is used (Apple's icon grid is followed only as a layout guideline). It is under the same license as the rest of the repository. `assets/icon/cadApp.icns` is generated from it by `scripts/build-icon.sh` and committed, so bundling needs no rasterizer. It is a placeholder until the name and icon are settled near release.
+
 ### Revisit if
 - A dependency licensed GPL (any version) or AGPL becomes necessary. CI will fail first. The choice is then to drop it, or to move to GPL-3.0-or-later. The second option needs user approval.
 - We want to distribute through the **Mac App Store**, which needs a legal review of LGPL-2.1 §6 and §10 against Apple's terms.

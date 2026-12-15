@@ -4,6 +4,11 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.35 done (app icon)
+- `assets/icon/cadApp-icon.svg`: a hand-authored 1024 master (macOS icon grid, 824 pt body, accent-blue isometric cube on a light tile). `assets/icon/cadApp.icns` is generated and committed.
+- `scripts/build-icon.sh` rasterizes every size straight from the vector (`scripts/rasterize-svg.swift`, AppKit, no installs) and runs `iconutil`. `scripts/test-icon.sh` checks 16–1024 at @1x and @2x (PASS).
+- ADR 0006 records the icon licence. Reviewed by me: the 1024 and 16 px renders and both scripts. Built in an isolated worktree.
+
 ## 2026-12-15: Phase 2 task 2.33 done (settings model and persistence)
 - `cad-app/settings/`: `Settings` (schema version, theme, units, panel layout, window frame, unknown keys kept), lenient per-field decoding, secret-key denial at any depth, and typed `SettingsError`.
 - `SettingsStore`: atomic writes (per-process temp file at 0600, fsync, rename, folder fsync), a generation guard so an older snapshot never overwrites newer data, a lock-free dirty check, a 500 ms debounce on the GPUI clock, and flushes on quit and before the SELFTEST exit.

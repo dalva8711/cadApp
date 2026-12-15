@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- cadApp placeholder app icon, master artwork (1024 x 1024).
+     Original work for this project (see ADR 0006, "App icon artwork"); same license as the repository.
+     Layout follows Apple's macOS icon grid: 824 x 824 body centered on the 1024 canvas, soft drop shadow.
+     Cube colors derive from the accent tokens: accent.default #0A62D6, accent.pressed #0A4DA3. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6F8FB"/>
+      <stop offset="1" stop-color="#DCE1EA"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5BA2F7"/>
+      <stop offset="1" stop-color="#3A86EC"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B72E6"/>
+      <stop offset="1" stop-color="#0A62D6"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0A57BE"/>
+      <stop offset="1" stop-color="#083F8A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft drop shadow: stacked translucent rects (no filter, so every rasterizer renders it the same) -->
+  <g>
+    <rect x="104.0" y="116.0" width="816.0" height="816.0" rx="181.0" fill="#000" fill-opacity="0.0085"/>
+    <rect x="103.1" y="115.1" width="817.8" height="817.8" rx="181.9" fill="#000" fill-opacity="0.0085"/>
+    <rect x="102.2" y="114.2" width="819.6" height="819.6" rx="182.8" fill="#000" fill-opacity="0.0085"/>
+    <rect x="101.3" y="113.3" width="821.4" height="821.4" rx="183.7" fill="#000" fill-opacity="0.0085"/>
+    <rect x="100.4" y="112.4" width="823.2" height="823.2" rx="184.6" fill="#000" fill-opacity="0.0085"/>
+    <rect x="99.5" y="111.5" width="825.0" height="825.0" rx="185.5" fill="#000" fill-opacity="0.0085"/>
+    <rect x="98.6" y="110.6" width="826.8" height="826.8" rx="186.4" fill="#000" fill-opacity="0.0085"/>
+    <rect x="97.7" y="109.7" width="828.6" height="828.6" rx="187.3" fill="#000" fill-opacity="0.0085"/>
+    <rect x="96.8" y="108.8" width="830.4" height="830.4" rx="188.2" fill="#000" fill-opacity="0.0085"/>
+    <rect x="95.9" y="107.9" width="832.2" height="832.2" rx="189.1" fill="#000" fill-opacity="0.0085"/>
+    <rect x="95.0" y="107.0" width="834.0" height="834.0" rx="190.0" fill="#000" fill-opacity="0.0085"/>
+    <rect x="94.1" y="106.1" width="835.8" height="835.8" rx="190.9" fill="#000" fill-opacity="0.0085"/>
+    <rect x="93.2" y="105.2" width="837.6" height="837.6" rx="191.8" fill="#000" fill-opacity="0.0085"/>
+    <rect x="92.3" y="104.3" width="839.4" height="839.4" rx="192.7" fill="#000" fill-opacity="0.0085"/>
+    <rect x="91.4" y="103.4" width="841.2" height="841.2" rx="193.6" fill="#000" fill-opacity="0.0085"/>
+    <rect x="90.5" y="102.5" width="843.0" height="843.0" rx="194.5" fill="#000" fill-opacity="0.0085"/>
+    <rect x="89.6" y="101.6" width="844.8" height="844.8" rx="195.4" fill="#000" fill-opacity="0.0085"/>
+    <rect x="88.7" y="100.7" width="846.6" height="846.6" rx="196.3" fill="#000" fill-opacity="0.0085"/>
+    <rect x="87.8" y="99.8" width="848.4" height="848.4" rx="197.2" fill="#000" fill-opacity="0.0085"/>
+    <rect x="86.9" y="98.9" width="850.2" height="850.2" rx="198.1" fill="#000" fill-opacity="0.0085"/>
+    <rect x="86.0" y="98.0" width="852.0" height="852.0" rx="199.0" fill="#000" fill-opacity="0.0085"/>
+    <rect x="85.1" y="97.1" width="853.8" height="853.8" rx="199.9" fill="#000" fill-opacity="0.0085"/>
+    <rect x="84.2" y="96.2" width="855.6" height="855.6" rx="200.8" fill="#000" fill-opacity="0.0085"/>
+    <rect x="83.3" y="95.3" width="857.4" height="857.4" rx="201.7" fill="#000" fill-opacity="0.0085"/>
+  </g>
+
+  <!-- Body: 824 x 824 at (100,100), corner radius 185 -->
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#tile)"/>
+  <rect x="101" y="101" width="822" height="822" rx="184" ry="184" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="2"/>
+
+  <!-- Isometric cube, hexagon radius 270 around (512,512) -->
+  <g stroke-linejoin="round" stroke-width="14">
+    <path d="M512 242 L745.8 377 L512 512 L278.2 377 Z" fill="url(#top)" stroke="url(#top)"/>
+    <path d="M278.2 377 L512 512 L512 782 L278.2 647 Z" fill="url(#left)" stroke="url(#left)"/>
+    <path d="M745.8 377 L745.8 647 L512 782 L512 512 Z" fill="url(#right)" stroke="url(#right)"/>
+  </g>
+  <!-- Edge highlights where faces meet -->
+  <path d="M278.2 377 L512 512 L745.8 377" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M512 512 L512 782" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"/>
+</svg>
