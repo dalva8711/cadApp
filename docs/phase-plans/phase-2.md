@@ -125,7 +125,7 @@ Make the app feel like a polished Mac app before it can model anything. Every ch
 Ordered by dependency, with risky work first. Each task takes about half a day or less, except where a time-box says otherwise. Every implementation task follows the CLAUDE.md workflow: implementer → test-engineer → code-reviewer (plus ui-designer for UI) → docs-keeper. UI acceptance always includes goldens in both themes and an accessibility-tree assertion.
 
 ### A. Housekeeping
-- [ ] **2.1 Phase 1 doc hygiene** (owner: docs-keeper)
+- [x] **2.1 Phase 1 doc hygiene** (owner: docs-keeper). Done 2026-12-14, see [PROGRESS.md](../PROGRESS.md).
   - Fix the stale "CI-green pending" text at `PLAN.md:67`, `PROGRESS.md:26` (exit-check row) and `PROGRESS.md:32` ("Cached CI time not recorded"). CI went green at run 49359100555, and `BUILDING.md` already records the cached times (2 min 9 s and 2 min 32 s).
   - Confirm that no `CACHED_TIME` placeholder remains in `BUILDING.md`.
   - Tick the checkboxes for items 1–24 in [adr-review.md §6](../specs/adr-review.md) after checking each one against [reviews/1.21-1.22.md](../specs/reviews/1.21-1.22.md) and the code. Leave any item that can't be verified unticked, with a note.

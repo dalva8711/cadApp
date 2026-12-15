@@ -134,47 +134,50 @@ All of these are textual. No decision was changed.
 
 ## 6. Consolidated follow-up checklist for tasks 1.21–1.25
 
+Items 1–24 were ticked in task 2.1 (docs-keeper). Each one was checked against [reviews/1.21-1.22.md](reviews/1.21-1.22.md), the manifests, and the code. Items 25–46 are unchanged.
+
 Source references are given as ADR § or finding ID. Re-verify every version at the start of the task, as the phase plan requires.
 
 ### 1.21 Wire dependencies (rust-architect)
-- [ ] 1. Add `cadrum = { version = "=0.9.3", default-features = false }` to `cad-kernel` **only** (0003 Decision, §3).
-- [ ] 2. Add the five GPUI-stack crates, pinned exactly, to `cad-app` only: `gpui` = `gpui-pre =0.3.16` (no default features, `font-kit`), `gpui_platform` = `gpui-pre-platform =0.3.16` (no default features, `font-kit` and `runtime_shaders`), plus `gpui-component`, `gpui-base`, and `gpui-kit-assets`, each `=0.13.0` (0002, "Crates and versions").
-- [ ] 3. Add `wgpu = "31.0.1"` with `default-features = false` and features `std`, `metal`, and `wgsl` to `cad-render`. Keep it out of `cad-app` unless the glue needs it (0002; N4).
-- [ ] 4. Add `objc2 0.6.5`, `objc2-app-kit 0.3.2`, and `objc2-quartz-core 0.3.2` to `cad-app` only (0002).
-- [ ] 5. Choose one dependency-declaration convention, and add a third-party placement table to ADR 0001 (S3, N4).
-- [ ] 6. Commit `third_party/occt/SHA256SUMS` with the aarch64-apple-darwin digest `953d8087ee14c8cdcd3c4ddc07efcd89bfede85ea3250a2300e35190249a3ef0` (0003 §1).
-- [ ] 7. Write `scripts/fetch-occt.sh` (0003 §1 and §6). It must:
+- [x] 1. Add `cadrum = { version = "=0.9.3", default-features = false }` to `cad-kernel` **only** (0003 Decision, §3).
+- [x] 2. Add the five GPUI-stack crates, pinned exactly, to `cad-app` only: `gpui` = `gpui-pre =0.3.16` (no default features, `font-kit`), `gpui_platform` = `gpui-pre-platform =0.3.16` (no default features, `font-kit` and `runtime_shaders`), plus `gpui-component`, `gpui-base`, and `gpui-kit-assets`, each `=0.13.0` (0002, "Crates and versions").
+- [x] 3. Add `wgpu = "31.0.1"` with `default-features = false` and features `std`, `metal`, and `wgsl` to `cad-render`. Keep it out of `cad-app` unless the glue needs it (0002; N4).
+- [x] 4. Add `objc2 0.6.5`, `objc2-app-kit 0.3.2`, and `objc2-quartz-core 0.3.2` to `cad-app` only (0002).
+- [x] 5. Choose one dependency-declaration convention, and add a third-party placement table to ADR 0001 (S3, N4).
+- [x] 6. Commit `third_party/occt/SHA256SUMS` with the aarch64-apple-darwin digest `953d8087ee14c8cdcd3c4ddc07efcd89bfede85ea3250a2300e35190249a3ef0` (0003 §1).
+- [x] 7. Write `scripts/fetch-occt.sh` (0003 §1 and §6). It must:
   - download `occt-8_0_2_rev0-<target>.tar.xz` from cadrum's release URL, falling back to our mirror
   - run `shasum -a 256 -c` against `SHA256SUMS`
   - **delete the file and exit non-zero on a mismatch**
   - extract to `third_party/occt/<release-name>/`
   - skip the download when that tree is already present for the pinned hash, and re-verify any cached tarball before extracting it
-- [ ] 8. Gitignore `third_party/occt/<release-name>/` and the downloaded tarball (0003 §1).
-- [ ] 9. Create `.cargo/config.toml` with an `[env]` table (0003 §1). It sets `OCCT_ROOT` with `relative = true`, which is mandatory because cadrum resolves a relative path against the crate dir. It also sets `CADRUM_PREBUILT_URL` to a non-existent `file://` sentinel whose name says to run `scripts/fetch-occt.sh` first.
-- [ ] 10. Verify the build fails closed: build without running the fetch script, and confirm the build script fails with the sentinel path and that no `Downloading prebuilt OCCT from https` line appears (0003 §1).
-- [ ] 11. Add a `BUILDING.md` stub covering the Xcode command-line tools, the one-time `scripts/fetch-occt.sh`, and the fact that no Metal Toolchain is needed because of `runtime_shaders` (0002, 0003 Consequences). The relinking section comes in the release phase.
-- [ ] 12. Note in `spikes/README.md` that the root `.cargo/config.toml` also applies to the OCCT spikes (N7).
-- [ ] 13. In `deny.toml`, remove the LGPL allow entries (S2). Confirm the `webpki-roots` exception is now matched, and that `cargo deny check licenses` is green on the workspace.
-- [ ] 14. Acceptance check: `cargo tree -d --target aarch64-apple-darwin` shows no duplicate wgpu, and `cargo tree -i wgpu@31.0.1` shows only `cad-render` (and `cad-app`, if item 3 put it there). The wgpu 30.0.2 lock entry for non-macOS targets is expected (S5).
-- [ ] 15. Check placement: `cargo tree --invert cadrum` lists only `cad-kernel`, and `cargo tree -p cad-render` contains no `gpui*` crate (0003 §3, 0002).
-- [ ] 16. If any resolved version differs from what the ADRs say, update 0006 and `THIRD_PARTY_NOTICES.md`. Add `anyhow` if `cad-app` uses it (N3).
+- [x] 8. Gitignore `third_party/occt/<release-name>/` and the downloaded tarball (0003 §1).
+- [x] 9. Create `.cargo/config.toml` with an `[env]` table (0003 §1). It sets `OCCT_ROOT` with `relative = true`, which is mandatory because cadrum resolves a relative path against the crate dir. It also sets `CADRUM_PREBUILT_URL` to a non-existent `file://` sentinel whose name says to run `scripts/fetch-occt.sh` first.
+- [x] 10. Verify the build fails closed: build without running the fetch script, and confirm the build script fails with the sentinel path and that no `Downloading prebuilt OCCT from https` line appears (0003 §1).
+  - *Checked in task 2.1:* the review (`reviews/1.21-1.22.md`) records the fail-closed run and its output. Not re-run in 2.1. `crates/kernel/build.rs` (S1) also blocks an unverified tree.
+- [x] 11. Add a `BUILDING.md` stub covering the Xcode command-line tools, the one-time `scripts/fetch-occt.sh`, and the fact that no Metal Toolchain is needed because of `runtime_shaders` (0002, 0003 Consequences). The relinking section comes in the release phase.
+- [x] 12. Note in `spikes/README.md` that the root `.cargo/config.toml` also applies to the OCCT spikes (N7).
+- [x] 13. In `deny.toml`, remove the LGPL allow entries (S2). Confirm the `webpki-roots` exception is now matched, and that `cargo deny check licenses` is green on the workspace.
+- [x] 14. Acceptance check: `cargo tree -d --target aarch64-apple-darwin` shows no duplicate wgpu, and `cargo tree -i wgpu@31.0.1` shows only `cad-render` (and `cad-app`, if item 3 put it there). The wgpu 30.0.2 lock entry for non-macOS targets is expected (S5).
+- [x] 15. Check placement: `cargo tree --invert cadrum` lists only `cad-kernel`, and `cargo tree -p cad-render` contains no `gpui*` crate (0003 §3, 0002).
+- [x] 16. If any resolved version differs from what the ADRs say, update 0006 and `THIRD_PARTY_NOTICES.md`. Add `anyhow` if `cad-app` uses it (N3).
 
 ### 1.22 `cad-kernel` box and tessellation (geometry-engineer)
-- [ ] 17. The public API uses only cadApp-owned types (0003 §3):
+- [x] 17. The public API uses only cadApp-owned types (0003 §3):
   - an opaque `Solid` newtype
   - `Mesh { positions, normals, u32 indices }`
   - a `thiserror` `KernelError`, with OCCT's message carried as a `String`
   - no `pub use cadrum`, and no `cxx` or `glam` types in any signature
-- [ ] 18. `make_box` validates its inputs **before** FFI: every extent is finite, above a documented modeling minimum (at least 1e-7 mm), and below a documented maximum, and all three are positive. Anything else returns `KernelError::InvalidInput`. This matters because `Solid::cube(p, p)` aborts the process (0003 §2.1).
-- [ ] 19. `tessellate` validates `tol` (finite, positive, and above a documented floor), because `mesh_shape` is infallible across FFI and can abort (0003 §2.1).
-- [ ] 20. Post-check results: a solid with volume ≤ 0 or no faces is an error, never a value (0003 §2.2).
-- [ ] 21. Don't call cadrum's `scale`, `mirror`, `rotate`, or `align_*` (0003 §2.3).
-- [ ] 22. Write the tests (0003 §2.4):
+- [x] 18. `make_box` validates its inputs **before** FFI: every extent is finite, above a documented modeling minimum (at least 1e-7 mm), and below a documented maximum, and all three are positive. Anything else returns `KernelError::InvalidInput`. This matters because `Solid::cube(p, p)` aborts the process (0003 §2.1).
+- [x] 19. `tessellate` validates `tol` (finite, positive, and above a documented floor), because `mesh_shape` is infallible across FFI and can abort (0003 §2.1).
+- [x] 20. Post-check results: a solid with volume ≤ 0 or no faces is an error, never a value (0003 §2.2).
+- [x] 21. Don't call cadrum's `scale`, `mirror`, `rotate`, or `align_*` (0003 §2.3).
+- [x] 22. Write the tests (0003 §2.4):
   - watertight, and volume equal to `dx·dy·dz` within 1e-9 relative
   - NaN, ±∞, 0, −0, negative, subnormal, and huge inputs return `Err` without a panic, with abort-capable cases run in a child process (the `run_case_isolated` pattern)
   - add the `proptest` property test now; it becomes mandatory before the API grows past `make_box`
-- [ ] 23. Carry the measurement-review should-fixes into the real test harness: `brep_volume` preferred for correctness, and an abort after a row is emitted must count as a failure (`measurement-review.md` H1–H3).
-- [ ] 24. Document angle parameters in radians, with conversion done in `cad-doc` (N2). Nothing in the hello cube uses angles yet, so this sets the convention.
+- [x] 23. Carry the measurement-review should-fixes into the real test harness: `brep_volume` preferred for correctness, and an abort after a row is emitted must count as a failure (`measurement-review.md` H1–H3).
+- [x] 24. Document angle parameters in radians, with conversion done in `cad-doc` (N2). Nothing in the hello cube uses angles yet, so this sets the convention.
 
 ### 1.23 `cad-render` mesh viewport (graphics-engineer)
 - [ ] 25. Use one render thread per viewport, owned by `cad-render` (0002, "Threading model"):

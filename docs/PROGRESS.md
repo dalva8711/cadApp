@@ -4,6 +4,14 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 started; 2.1 done (Phase 1 doc hygiene)
+- Fixed the stale CI-in-progress text in `PLAN.md` and `PROGRESS.md`. CI is green on `main` (run 49359100555). `BUILDING.md` has no placeholder left, and its cached times are recorded.
+- Ticked [adr-review.md §6](specs/adr-review.md) items 1–24 after checking each against [reviews/1.21-1.22.md](specs/reviews/1.21-1.22.md), the manifests and the code. Item 10 (fail-closed build) rests on the review's recorded run and was not re-run.
+- Not touched: `docs/decisions/*` and `docs/specs/design-system.md` (other agents editing). Not committed.
+- **Files:** `docs/PLAN.md`, `docs/PROGRESS.md`, `docs/specs/adr-review.md`, `docs/phase-plans/phase-2.md`. `BUILDING.md` checked, unchanged.
+
+---
+
 ## 2026-12-14: Phase 1 complete: summary (Technical spikes and key decisions)
 
 **Status:** ✅ Done. Every exit-check item is met, including CI green on `main` at `04a7936` (run 49359100555, both the `check` and `licenses` jobs). See [phase-plans/phase-1.md](phase-plans/phase-1.md).
@@ -23,19 +31,19 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 | ADRs 0002–0005 Accepted and on `main` | Met | [decisions/](decisions/), [adr-review.md](specs/adr-review.md), [reviews/phase-1.md §5](specs/reviews/phase-1.md) |
 | ADR 0006 Accepted, and `Cargo.toml` license matches | Met (S1 notices gap fixed in 1b5847a) | [ADR 0006](decisions/0006-project-license.md), `Cargo.toml` |
 | Hello cube at ≥ 60 fps at 1440×900, both themes | Met. SELFTEST PASS. Light and dark each 60.0 fps mean, p95 about 17 ms, vsync-locked at 60 Hz | [reviews/phase-1.md §1](specs/reviews/phase-1.md), [screenshots/](specs/screenshots/), [1.24 UI review](specs/reviews/1.24-ui.md) (APPROVE) |
-| CI green on `main` with the real stack | **Pending.** The check and licenses jobs passed on ecffd96 (run 49346705789, attempt 1). Runs for 85aada3 and later were queued at review time | [reviews/phase-1.md §1, §5](specs/reviews/phase-1.md) |
+| CI green on `main` with the real stack | Met. Run 49359100555 on `main` passed the `check` and `licenses` jobs. Earlier: run 49346705789 on ecffd96 | [reviews/phase-1.md §1, §5](specs/reviews/phase-1.md), [BUILDING.md](../BUILDING.md) |
 | `docs/perf-log.md` baseline | Met. Cold start median 115.5 ms, 22.06 MB stripped, idle 0.00%, 60 fps on re-check | [perf-log.md](perf-log.md) |
 
 **Known gaps and deferred items:**
 - **No live VoiceOver pass.** `AXIsProcessTrusted()` was false in this environment. Tab focus traversal is unverified. See [design-scoring.md](specs/ui-spike/design-scoring.md) and [gpui.md](specs/ui-spike/gpui.md).
 - **OCCT mirror deferred** until the user approves publishing a third-party binary. The fetch script fails clearly without `OCCT_MIRROR_URL`. [ADR 0003 §1](decisions/0003-geometry-kernel.md), [adr-review.md](specs/adr-review.md) item 42.
-- **Cached CI time not recorded.** The uncached build took 9 min 3 s. The cached figure is still a `CACHED_TIME` placeholder in the uncommitted `BUILDING.md`. That file is outside this task.
+- **CI times recorded.** Uncached `check` job: 9 min 3 s. Cached: 2 min 9 s and 2 min 32 s (runs 49350933627 and 49351896594). Both are in [BUILDING.md](../BUILDING.md).
 - **Phase 2 UI carry-overs:** the 8 items and the carry list in [reviews/1.24-ui.md](specs/reviews/1.24-ui.md). They include tokens, one icon set, a vibrant sidebar, the accessibility pass, live-resize lag, and empty and error states.
 - **Phase 4 entry criterion:** the sparse `faer` solver port and entry criteria E1–E12. Also the per-constraint residuals in non-converged reports and the `app → sketch` edge decision. [adr-review.md, "Deferred beyond 1.25"](specs/adr-review.md)
 - **Phase 5 entry criterion:** the cadrum provenance fork, with `Generated`, edge and vertex history, and `Result`-returning constructors. [ADR 0003 §4](decisions/0003-geometry-kernel.md)
 - **Other deferred items** from the same list: the Phase 2 accessibility-tree test, the Phase 5 fillet `source` definition and fuzz target, the Phase 7 BLAKE3 cache hash, the Phase 8 process isolation for kernel ops, and the release items (README and notices, LGPL texts, OCCT source attachments, and the `BUILDING.md` relink section).
 - **Open nits from the phase review (N1–N9):** the occluded-window hot poll, the startup and shutdown blocking, the stale `contentsScale`, the `ui::widgets` bypass, the `drag_events` overflow, the threaded viewport not in CI (N6), the viewport colors not from tokens, the `spikes.yml` expression injection, and the index-count clamp. S1–S3 are fixed. N10 is addressed by the 1.26 baseline. [reviews/phase-1.md §3](specs/reviews/phase-1.md)
-- **Doc hygiene:** the item checkboxes 1–24 in [adr-review.md §6](specs/adr-review.md) are still unticked, although [reviews/1.21-1.22.md](specs/reviews/1.21-1.22.md) reports all 24 done.
+- **Doc hygiene:** the item checkboxes 1–24 in [adr-review.md §6](specs/adr-review.md) were ticked in task 2.1, after checking them against [reviews/1.21-1.22.md](specs/reviews/1.21-1.22.md) and the code. Item 10 (the fail-closed build) rests on the 1.21–1.22 review's recorded run and was not re-run in 2.1.
 
 **Next:** Phase 2 (design system and app shell). Planning is required first, per CLAUDE.md: a planner-written `phase-plans/phase-2.md`, verified library docs, user questions, and user approval before any code.
 

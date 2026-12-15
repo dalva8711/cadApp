@@ -64,7 +64,7 @@ The goal is to make the few expensive-to-reverse decisions using evidence rather
 
 **Exit check:** four ADRs are merged, and a "hello cube" prototype runs in which the chosen UI shows a kernel-generated box in a wgpu viewport.
 
-✅ **Done 2026-12-14.** ADRs 0002–0006 are Accepted. The hello cube passes SELFTEST and runs at 60 fps at 1440×900 in both themes. The perf baseline is in [perf-log.md](perf-log.md). The phase review (APPROVE) is in [specs/reviews/phase-1.md](specs/reviews/phase-1.md). The CI-green item is pending confirmation on `main`. The known gaps and next steps are in the summary at the top of [PROGRESS.md](PROGRESS.md). See [phase-plans/phase-1.md](phase-plans/phase-1.md).
+✅ **Done 2026-12-14.** ADRs 0002–0006 are Accepted. The hello cube passes SELFTEST and runs at 60 fps at 1440×900 in both themes. The perf baseline is in [perf-log.md](perf-log.md). The phase review (APPROVE) is in [specs/reviews/phase-1.md](specs/reviews/phase-1.md). CI is green on `main` (run 49359100555, `check` and `licenses` jobs). The known gaps and next steps are in the summary at the top of [PROGRESS.md](PROGRESS.md). See [phase-plans/phase-1.md](phase-plans/phase-1.md).
 
 ---
 
