@@ -356,7 +356,9 @@ Tone: short, plain words, active voice, no jargon (say "shape" or "part" before 
 | No commands match | Palette | "No commands match" |
 | Build failed | Toast and the failed row | "Couldn't build Extrude 1. The sketch isn't closed." (row shows `status.danger` glyph; details in the inspector) |
 | Invalid number | Field | "Enter a number between 0.1 and 500 mm" |
-| Settings file unreadable | Toast | "Your settings file was damaged, so cadApp started with default settings." (If the damaged file could not be set aside as `settings.json.bad`, the toast says: "Your settings file was damaged, so cadApp started with default settings. The damaged file could not be saved.") |
+| Settings file unreadable | Toast | "Your settings file was damaged, so cadApp started with default settings." (If the damaged file could not be set aside as `settings.json.bad`, the toast says: "Your settings file was damaged, so cadApp started with default settings. It will be replaced when you change a setting." This wording is owned by ADR 0009.) |
+| Settings from a newer version | Toast (info) | "Your settings were saved by a newer version of cadApp. Changes you make now won't be saved." |
+| Settings could not be saved | Toast (error, once until a save succeeds) | "cadApp couldn't save your settings. Changes will last until you quit." |
 | Feature not built yet | Palette, menus | Item dimmed; help text "Available in a later version" |
 
 Loading: an inline 16 pt spinner for operations over 300 ms and a skeleton row (`gpui-component` `skeleton`, tinted `control.fill`) for lists; nothing blocks the window.
