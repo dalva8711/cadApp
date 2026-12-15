@@ -27,6 +27,11 @@ pub struct PickHit {
     pub normal: Vec3,
 }
 
+/// Whether an index count fits the `u32` the draw call takes (review N9).
+fn index_count_fits(len: usize) -> bool {
+    u32::try_from(len).is_ok()
+}
+
 impl SceneMeshes {
     /// A scene with a single body.
     #[must_use]
@@ -46,6 +51,9 @@ impl SceneMeshes {
             }
             if !m.indices.len().is_multiple_of(3) {
                 return bad("index count is not a multiple of 3");
+            }
+            if !index_count_fits(m.indices.len()) {
+                return bad("too many indices");
             }
             let n = m.positions.len();
             if m.indices.iter().any(|&ix| ix as usize >= n) {
@@ -154,6 +162,13 @@ mod tests {
         let mut m = quad();
         m.positions[0][0] = f32::NAN;
         assert!(SceneMeshes::single(m).validate().is_err());
+    }
+
+    #[test]
+    fn index_count_above_u32_max_is_rejected() {
+        assert!(index_count_fits(u32::MAX as usize));
+        #[cfg(target_pointer_width = "64")]
+        assert!(!index_count_fits(u32::MAX as usize + 1));
     }
 
     #[test]

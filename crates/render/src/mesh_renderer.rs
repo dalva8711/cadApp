@@ -185,6 +185,7 @@ impl MeshRenderer {
                         contents: bytemuck::cast_slice(&m.indices),
                         usage: wgpu::BufferUsages::INDEX,
                     }),
+                    // `scene.validate()` above guarantees the index count fits in `u32`.
                     index_count: u32::try_from(m.indices.len()).unwrap_or(u32::MAX),
                 }
             })

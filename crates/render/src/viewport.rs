@@ -345,6 +345,7 @@ impl Drop for ViewportHandle {
 }
 
 /// Everything the render thread owns.
+#[allow(clippy::struct_excessive_bools)] // independent state flags
 struct RenderThread {
     gpu: Gpu,
     surface: wgpu::Surface<'static>,
@@ -357,6 +358,8 @@ struct RenderThread {
     configured: (u32, u32),
     auto_rotate: bool,
     dirty: bool,
+    /// The last frame attempt found the surface occluded or timed out (see [`SURFACE_RETRY`]).
+    surface_unavailable: bool,
     last_tick: Option<Instant>,
     started: Instant,
     last_present: Option<Instant>,
@@ -426,6 +429,7 @@ impl RenderThread {
             configured: (0, 0),
             auto_rotate: config.auto_rotate,
             dirty: false,
+            surface_unavailable: false,
             last_tick: None,
             started: Instant::now(),
             last_present: None,
@@ -454,33 +458,7 @@ impl RenderThread {
     }
 
     fn run(mut self, rx: &Receiver<Command>) -> FrameStats {
-        'outer: loop {
-            let first = if self.animating() || self.dirty {
-                match rx.try_recv() {
-                    Ok(c) => Some(c),
-                    Err(mpsc::TryRecvError::Empty) => None,
-                    Err(mpsc::TryRecvError::Disconnected) => break,
-                }
-            } else {
-                // Idle: no animation and nothing changed. Sleep until the shell says something.
-                self.last_tick = None;
-                self.last_present = None;
-                match rx.recv() {
-                    Ok(c) => Some(c),
-                    Err(_) => break,
-                }
-            };
-            let mut next = first;
-            while let Some(command) = next {
-                if !self.apply(command) {
-                    break 'outer;
-                }
-                next = rx.try_recv().ok();
-            }
-            if self.animating() || self.dirty {
-                self.frame();
-            }
-        }
+        run_loop(&mut self, rx);
         self.summary()
     }
 
@@ -586,6 +564,7 @@ impl RenderThread {
         if self.configured != self.size {
             self.configure();
         }
+        self.surface_unavailable = false;
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) => f,
             wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
@@ -598,7 +577,9 @@ impl RenderThread {
                 return;
             }
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                std::thread::sleep(Duration::from_millis(8));
+                // Keep `dirty` so the frame is drawn once visible again, but let the loop back
+                // off to `SURFACE_RETRY` instead of spinning (review N1).
+                self.surface_unavailable = true;
                 return;
             }
             wgpu::CurrentSurfaceTexture::Validation => {
@@ -693,6 +674,84 @@ impl RenderThread {
     }
 }
 
+/// How long the render thread sleeps between retries while the surface is unavailable
+/// (`Occluded` or `Timeout`). About 10 wakeups per second instead of a hot poll (review N1).
+/// Worst case, the first frame after the window is unoccluded waits up to this long (~100 ms)
+/// unless a command arrives sooner.
+const SURFACE_RETRY: Duration = Duration::from_millis(100);
+
+/// The state machine the command loop drives. [`RenderThread`] is the real one; tests use a fake
+/// that simulates an occluded surface.
+trait LoopDriver {
+    /// Apply one command. `false` means shut down.
+    fn apply(&mut self, command: Command) -> bool;
+    fn animating(&self) -> bool;
+    fn dirty(&self) -> bool;
+    /// The last frame found the surface unavailable; retry slowly, never in a hot loop.
+    fn surface_unavailable(&self) -> bool;
+    /// Called before blocking with nothing to do.
+    fn going_idle(&mut self);
+    fn frame(&mut self);
+}
+
+impl LoopDriver for RenderThread {
+    fn apply(&mut self, command: Command) -> bool {
+        RenderThread::apply(self, command)
+    }
+    fn animating(&self) -> bool {
+        RenderThread::animating(self)
+    }
+    fn dirty(&self) -> bool {
+        self.dirty
+    }
+    fn surface_unavailable(&self) -> bool {
+        self.surface_unavailable
+    }
+    fn going_idle(&mut self) {
+        self.last_tick = None;
+        self.last_present = None;
+    }
+    fn frame(&mut self) {
+        RenderThread::frame(self);
+    }
+}
+
+fn run_loop<D: LoopDriver>(d: &mut D, rx: &Receiver<Command>) {
+    'outer: loop {
+        let first = if d.surface_unavailable() && (d.animating() || d.dirty()) {
+            // Occluded or timed out: wait for a command, but wake at most ~10x/s to retry.
+            match rx.recv_timeout(SURFACE_RETRY) {
+                Ok(c) => Some(c),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        } else if d.animating() || d.dirty() {
+            match rx.try_recv() {
+                Ok(c) => Some(c),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => break,
+            }
+        } else {
+            // Idle: no animation and nothing changed. Sleep until the shell says something.
+            d.going_idle();
+            match rx.recv() {
+                Ok(c) => Some(c),
+                Err(_) => break,
+            }
+        };
+        let mut next = first;
+        while let Some(command) = next {
+            if !d.apply(command) {
+                break 'outer;
+            }
+            next = rx.try_recv().ok();
+        }
+        if d.animating() || d.dirty() {
+            d.frame();
+        }
+    }
+}
+
 /// Convenience for callers that want to collect events, mainly tests.
 #[must_use]
 pub fn collecting_sink() -> (EventSink, Arc<Mutex<Vec<RenderEvent>>>) {
@@ -709,6 +768,88 @@ pub fn collecting_sink() -> (EventSink, Arc<Mutex<Vec<RenderEvent>>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Simulates an occluded surface: every frame attempt fails, `dirty` stays set.
+    struct FakeOccluded {
+        dirty: bool,
+        unavailable: bool,
+        frames_attempted: u32,
+        commands: u32,
+        idle_entries: u32,
+    }
+
+    impl LoopDriver for FakeOccluded {
+        fn apply(&mut self, command: Command) -> bool {
+            self.commands += 1;
+            self.dirty = !matches!(command, Command::Shutdown);
+            self.dirty
+        }
+        fn animating(&self) -> bool {
+            false
+        }
+        fn dirty(&self) -> bool {
+            self.dirty
+        }
+        fn surface_unavailable(&self) -> bool {
+            self.unavailable
+        }
+        fn going_idle(&mut self) {
+            self.idle_entries += 1;
+        }
+        fn frame(&mut self) {
+            self.frames_attempted += 1;
+            self.unavailable = true; // still occluded; `dirty` stays set
+        }
+    }
+
+    #[test]
+    fn occluded_theme_change_wakes_at_most_15_times_per_second() {
+        let (tx, rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let mut d = FakeOccluded {
+                dirty: false,
+                unavailable: false,
+                frames_attempted: 0,
+                commands: 0,
+                idle_entries: 0,
+            };
+            run_loop(&mut d, &rx);
+            d
+        });
+        let t0 = Instant::now();
+        tx.send(Command::Theme(crate::Theme::DARK)).expect("send");
+        std::thread::sleep(Duration::from_millis(1000));
+        tx.send(Command::Shutdown).expect("send");
+        let d = handle.join().expect("join");
+        let elapsed = t0.elapsed().as_secs_f64();
+        // One wake for the command, then retries; Shutdown is the final wake.
+        let per_second = f64::from(d.frames_attempted) / elapsed;
+        eprintln!("occluded wakeups/s: {per_second}");
+        assert!(per_second <= 15.0, "{per_second} wakeups/s while occluded");
+        assert!(d.frames_attempted >= 2, "must keep retrying");
+        assert_eq!(d.commands, 2);
+    }
+
+    #[test]
+    fn idle_loop_blocks_without_waking() {
+        let (tx, rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let mut d = FakeOccluded {
+                dirty: false,
+                unavailable: false,
+                frames_attempted: 0,
+                commands: 0,
+                idle_entries: 0,
+            };
+            run_loop(&mut d, &rx);
+            d
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        tx.send(Command::Shutdown).expect("send");
+        let d = handle.join().expect("join");
+        assert_eq!(d.frames_attempted, 0);
+        assert_eq!(d.idle_entries, 1);
+    }
 
     #[test]
     fn stale_only_when_a_different_size_was_requested() {
