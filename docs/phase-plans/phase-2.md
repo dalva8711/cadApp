@@ -325,7 +325,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance:
     - unit tests, including "12.5", "12.5 mm", "12,5", whitespace, empty and out of range
     - a proptest shows that format → parse round-trips within 1e-9 mm and that arbitrary strings never panic
-- [ ] **2.25 `NumberField` view** (owner: ui-designer)
+- [x] **2.25 `NumberField` view** (owner: ui-designer). Wraps gpui-component's single-line `InputState` (not a fork of `NumberInput`). Native a11y and pointer-hiding checks are in the SELFTEST owed list.
   - Review notes (2.16): add an `InspectorEvent::Preview` (non-committing) for scrub-drag if live preview needs it, and map `NumberLimits` to aria min, max and step.
   - Depends on: 2.22, 2.24
   - Our own component over the gpui-component input core: scrub-drag on the label with the cursor hidden, tabular figures, Enter or blur commits, Escape reverts, and an error state. Fork-vs-wrap is decided and noted here.
@@ -342,6 +342,8 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - goldens for the fixture and the empty state in both themes
     - an `InspectorEvent::Commit` test
     - accessibility labels on every row
+    - rows leave `space.1` plus one caption line free below each number field and don't clip it, because the field's transient hint floats there (2.25); a golden covers a row showing a hint
+    - consumers of `InspectorEvent::Preview` clear a row's preview when the row goes away
 - [ ] **2.27 Timeline strip (placeholder)** (owner: ui-designer)
   - Depends on: 2.18
   - Renders `TimelineModel` steps with a cursor. There's no editing yet.
@@ -516,14 +518,21 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **2.22 segmented control:** in the toolbar it is one roving-focus entry. Arrows inside change the selection, and at either end they hand focus to the neighbouring toolbar button (no wrap), so every button stays reachable. Icon segments show the label as a tooltip and accessible name. The dark thumb has no shadow (it looked darker than the track with one). Thumb-vs-track contrast is under 3:1 in both themes, so the selected label's contrast (at least 5.6:1) and the lift carry the selected state, as the spec records. A dimmed control draws its thumb at 60 %. The gap before the View group is `space.8`.
 - **2.36 bundle:** `LSMinimumSystemVersion` is 11.0, read from the binary's own minimum (no doc stated one; tested only on macOS 27). The executable keeps its cargo name `cad-app`, while menus and the Dock show "cadApp". The licence texts are bundled now. Signing is ad hoc (no notarization until the release phase). OCCT is statically linked, so the bundle has no Frameworks folder.
 - **2.23 sidebar tree:** one "Parts" header with Sketches and Bodies as folder rows (the spec said two headers); 24 pt rows with a 16 pt indent per level (the spec's 8 pt didn't read). The sidebar is one Tab stop: the cursor is the primary selected row, as in Finder, with no separate row focus ring. Shift-click selects the range from the anchor. Collapsing a folder that hides selected rows selects the folder and keeps everything else selected. The selection keeps its accent when the sidebar loses focus, because it is shared with the viewport and inspector. Error rows show a red warning triangle and read "failed to build" (never colour alone). AI-made rows show a grey sparkles glyph and read "made by Claude". Suppressed rows show a slashed eye; when selected they use text.secondary, because text.tertiary failed contrast on the selection (3.85:1 dark). Truncated labels get a full-name tooltip. The empty state reads "No parts yet". `SIDEBAR_FIXTURE=typical|error` loads a fixture (SELFTEST and demos) until documents exist.
+- **2.25 number field:**
+  - Built on gpui-component's text engine, with our own frame, label, unit, scrub and a11y (no fork).
+  - Dragging the label scrubs at 2 pt per step, starting after 3 pt so a click stays a click. It hides the pointer, which stops at the screen edge because GPUI has no pointer lock; Option gives 10× steps.
+  - Typing that is still open is committed, or reverted with a message, before a scrub starts.
+  - Return on invalid text keeps it and shows a red error. Blur on invalid text reverts and shows an amber reason for 3 s, so nothing is lost silently.
+  - Out-of-range values clamp with an amber "Maximum is …" hint. Hints float under the field so rows don't jump; the invalid message stays in the layout.
+  - Tab selects the whole value, a click places the caret. Escape passes through when there's nothing to revert, so popovers still close.
+  - Cmd-Option arrows do nothing.
+  - The stepper chevrons are deferred on purpose.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
-Run `cargo build -p cad-app && SELFTEST=1 caffeinate -d -u ./target/debug/cad-app` on an unlocked screen and fix anything it finds before 2.42.
-- 2.18 review fixes (shell_check timeline tolerance, removed DBG block, viewport mouse-down focus).
-- 2.20: idle CPU must still be 0 % ("idle frames N->N").
-- 2.19: the new `live_theme_check` and `reduce_motion_check` steps must pass.
+On 2026-12-15 the screen was unlocked. The full SELFTEST passed from the debug build and from the signed bundle (`scripts/bundle.sh`). That clears the owed runs for 2.18 (review fixes), 2.19 (`live_theme_check`, `reduce_motion_check`), 2.20 (idle frames N->N) and 2.36 (first present 1.35 s in the bundle, including the first-launch scan). Live screenshots with `SIDEBAR_FIXTURE=error` in both themes match the tree goldens.
+The checks below need new SELFTEST steps. They go into the 2.37 suite:
 - 2.22: the appearance switch works with the mouse (the thumb slides, viewport focus is kept) and with arrows (Right from Select lands on the selected segment, arrows change the theme live, Right on Dark moves to Command palette); with Reduce Motion the thumb jumps; the native tree shows AXRadioGroup "Appearance".
-- 2.36: `scripts/bundle.sh`, then `SELFTEST=1 target/release/cadApp.app/Contents/MacOS/cad-app` must pass. Note that the first launch of a newly signed bundle took 1.5 s (security scan), against 131 ms afterwards; 2.41 should measure warm starts.
 - 2.23: with `SIDEBAR_FIXTURE=typical`, test clicks, shift- and command-click, Tab then arrows and Left/Right; the native tree items with level and expanded state; idle CPU of 0 % with the tree showing; scroll-to-cursor; and the error, AI-made, suppressed and truncation tooltips.
 - 2.21: add SELFTEST checks that clicking toolbar buttons (and Return/Space on a focused one) works; that a toolbar click leaves viewport focus, so cmd-0 still works; that the panel toggles collapse and reopen and show their state; that tooltips show shortcuts; that dragging the empty band moves the window but a button press doesn't; and that the Tab order and arrows work through the toolbar.
+- 2.25: native a11y increment and decrement (`accessibilityPerformIncrement`) drive the wired actions; the AXIncrementor value reads "40 millimeters" with min and max; NSCursor is hidden during a live drag and restored on release, Escape and deactivation; VoiceOver announces the messages and the description; a real click places the caret; Option-arrow steps; `tnum` is applied.

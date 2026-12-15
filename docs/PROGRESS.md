@@ -4,6 +4,17 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.25 done (NumberField view); owed SELFTEST runs cleared
+- `cad_ui::number_field::NumberField` wraps `NumberFieldModel` in gpui-component's `InputState` (through the `widgets` seam).
+  - Events: `Preview` while scrubbing and exactly one `Commit` per commit.
+  - The SpinButton a11y node carries a value like "40 millimeters", min, max and step, and the error as its description.
+  - Number style: `TypeStyle::tabular()` (tnum).
+  - `cad-app` installs an NSCursor hide/unhide hook for the scrub.
+- Tests: 33 in `crates/ui/tests/number_field.rs` covering commit, revert, blur, clamping, arrows and modifiers, scrubbing (threshold, cancel, deactivation, inert), a11y, the key context and hints. Mutation-checked.
+- Goldens: `number_field/states-*` (11 states) in both themes.
+- Reviews: code-reviewer approved after two fix rounds; ui-designer approved. The fixes covered the draft before a scrub, the drag threshold, deactivation, inert mid-gesture, non-shifting hints, the error description and the focus selection.
+- The screen was unlocked, so the full SELFTEST ran and passed from the debug build and from the signed bundle. The owed 2.18, 2.19, 2.20 and 2.36 runs are cleared. The remaining owed checks need new steps (2.37).
+
 ## 2026-12-15: Phase 2 task 2.23 done (sidebar history and bodies tree)
 - `cad_ui::tree::Tree` renders `TreeModel`: a header, rows with chevrons, scroll-to-cursor, hover and pressed states, row states (error triangle with "failed to build", AI-made sparkles, suppressed eye-off), tooltips (state and truncation), and the empty state.
 - `TreeModel` keyboard navigation (`nav_event`, `parent_of`) is pure.
