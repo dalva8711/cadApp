@@ -380,7 +380,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance:
     - a unit test: every registry command with a menu category appears exactly once, and there are no duplicate key equivalents
     - SELFTEST walks the `NSMenu` tree and performs a safe subset (theme, palette, settings), asserting that the effects happen
-- [ ] **2.32 Trackpad and mouse gestures in the viewport** (owner: graphics-engineer)
+- [x] **2.32 Trackpad and mouse gestures in the viewport** (owner: graphics-engineer). The SELFTEST gesture and leak steps pass on a live screen.
   - Depends on: 2.18
   - Pinch (`PinchEvent`) zooms, two-finger scroll orbits, shift plus scroll pans, and the mouse wheel zooms. All of it goes through sanitized camera commands. Camera math stays in `cad-render`.
   - Acceptance:
@@ -527,6 +527,16 @@ The user was away, so these were decided with engineering judgment (see memory `
   - Tab selects the whole value, a click places the caret. Escape passes through when there's nothing to revert, so popovers still close.
   - Cmd-Option arrows do nothing.
   - The stepper chevrons are deferred on purpose.
+- **2.32 gestures:**
+  - Routing:
+    - A two-finger trackpad scroll orbits, the same way a mouse drag does; the content follows the fingers under natural scrolling.
+    - A notched mouse wheel zooms, and Shift with either one pans.
+    - Pinch zooms.
+  - **The wheel direction changed:** a positive (content-down) wheel delta now zooms in. The old code zoomed out.
+  - Momentum after a swipe is accepted, because GPUI can't tell it apart from a live swipe, so the camera coasts.
+  - A Magic Mouse or smooth-scrolling mouse reports precise deltas like a trackpad, so it orbits instead of zooming. A follow-up could add a heuristic or a setting.
+  - Shift with a notched wheel pans sideways only.
+  - All drag, scroll and pinch camera maths now lives in `cad_render::camera_command`.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)

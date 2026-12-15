@@ -127,6 +127,8 @@ struct Shared {
     frames: AtomicU64,
     yaw_bits: AtomicU32,
     pitch_bits: AtomicU32,
+    distance_bits: AtomicU32,
+    target_bits: [AtomicU32; 3],
     errors: AtomicU64,
     /// Last presented size: width in the high 32 bits, height in the low 32 bits.
     size: AtomicU64,
@@ -359,6 +361,19 @@ impl ViewportHandle {
             f32::from_bits(self.shared.yaw_bits.load(Ordering::Relaxed)),
             f32::from_bits(self.shared.pitch_bits.load(Ordering::Relaxed)),
         )
+    }
+
+    /// The camera's eye-to-target distance in millimeters, as of the last rendered frame.
+    #[must_use]
+    pub fn camera_distance(&self) -> f32 {
+        f32::from_bits(self.shared.distance_bits.load(Ordering::Relaxed))
+    }
+
+    /// The camera's target point in millimeters, as of the last rendered frame. The three
+    /// components are separate atomics, so a read racing a frame can mix consecutive frames.
+    #[must_use]
+    pub fn camera_target(&self) -> [f32; 3] {
+        [0, 1, 2].map(|i| f32::from_bits(self.shared.target_bits[i].load(Ordering::Relaxed)))
     }
 
     /// The size, in device pixels, of the last presented frame (`(0, 0)` before the first).
@@ -745,6 +760,12 @@ impl RenderThread {
         self.shared
             .pitch_bits
             .store(self.camera.pitch.to_bits(), Ordering::Relaxed);
+        self.shared
+            .distance_bits
+            .store(self.camera.distance.to_bits(), Ordering::Relaxed);
+        for (slot, v) in self.shared.target_bits.iter().zip(self.camera.target) {
+            slot.store(v.to_bits(), Ordering::Relaxed);
+        }
         if !self.first_present {
             self.first_present = true;
             self.emit(RenderEvent::FirstPresent);

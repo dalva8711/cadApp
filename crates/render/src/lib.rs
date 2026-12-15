@@ -12,6 +12,7 @@
 
 mod camera;
 mod error;
+mod gesture;
 mod gpu;
 mod math;
 mod mesh_renderer;
@@ -24,6 +25,7 @@ mod viewport;
 pub use cad_kernel::Mesh;
 pub use camera::{Camera, Ray, ray_triangle};
 pub use error::RenderError;
+pub use gesture::{Gesture, camera_command};
 pub use mesh_renderer::{Frame, MeshRenderer, SAMPLES};
 pub use offscreen::{Image, OffscreenRenderer};
 pub use scene::{PickHit, SceneMeshes};

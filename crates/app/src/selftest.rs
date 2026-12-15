@@ -15,7 +15,10 @@ use cad_render::Command;
 use cad_ui::shell::{Panel, PanelIntent, Region};
 use cad_ui::theme;
 use cad_ui::tokens::{self, Material};
-use gpui::{AsyncWindowContext, Bounds, Context, Focusable as _, Pixels, WeakEntity, Window};
+use gpui::{
+    AsyncWindowContext, Bounds, Context, Focusable as _, Modifiers, PinchEvent, Pixels,
+    PlatformInput, ScrollDelta, ScrollEvent, TouchPhase, WeakEntity, Window, point, px,
+};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{class, msg_send};
@@ -138,6 +141,9 @@ struct Snap {
     frames: u64,
     yaw: f32,
     pitch: f32,
+    distance: f32,
+    target: [f32; 3],
+    gesture_events: u32,
     size_px: (u32, u32),
     drag_events: u32,
     dark: bool,
@@ -155,6 +161,9 @@ fn snap(cx: &mut AsyncWindowContext, ws: &WeakEntity<Workspace>) -> Result<Snap,
             frames: h.frames(),
             yaw,
             pitch,
+            distance: h.camera_distance(),
+            target: h.camera_target(),
+            gesture_events: v.gesture_events(),
             size_px: h.presented_size(),
             drag_events: v.drag_events(),
             dark: v.is_dark(),
@@ -195,6 +204,217 @@ fn drag(ns: &Ns, from: (f32, f32), steps: u16, step: (f32, f32)) {
     }
     let k = f32::from(steps);
     mouse(ns, LEFT_UP, from.0 + k * step.0, from.1 + k * step.1);
+}
+
+/// Dispatch a synthetic gesture through the window's real input path (hit test, occlusion,
+/// the viewport's input layer). `NSEvent` has no public factory for scroll or magnify events,
+/// so this enters at GPUI's `Window::dispatch_event`, where the platform layer's converted
+/// events arrive.
+fn gesture(
+    cx: &mut AsyncWindowContext,
+    at: (f32, f32),
+    input: impl FnOnce(gpui::Point<Pixels>) -> PlatformInput,
+) -> Result<(), String> {
+    let event = input(point(px(at.0), px(at.1)));
+    cx.update(|window, cx| {
+        window.dispatch_event(event, cx);
+    })
+    .map_err(|e| e.to_string())
+}
+
+fn pinch_at(delta: f32) -> impl FnOnce(gpui::Point<Pixels>) -> PlatformInput {
+    move |position| {
+        PlatformInput::Pinch(PinchEvent {
+            position,
+            delta,
+            modifiers: Modifiers::default(),
+            phase: TouchPhase::Moved,
+        })
+    }
+}
+
+fn scroll_at(
+    dx: f32,
+    dy: f32,
+    precise: bool,
+    shift: bool,
+) -> impl FnOnce(gpui::Point<Pixels>) -> PlatformInput {
+    move |position| {
+        PlatformInput::Scroll(ScrollEvent {
+            position,
+            delta: if precise {
+                ScrollDelta::Pixels(point(px(dx), px(dy)))
+            } else {
+                ScrollDelta::Lines(point(dx, dy))
+            },
+            modifiers: Modifiers {
+                shift,
+                ..Modifiers::default()
+            },
+            touch_phase: TouchPhase::Moved,
+            ..ScrollEvent::default()
+        })
+    }
+}
+
+/// Smallest signed difference `a - b` between two angles in radians.
+fn angle_diff(a: f32, b: f32) -> f32 {
+    let tau = std::f32::consts::TAU;
+    let d = (a - b).rem_euclid(tau);
+    if d > tau / 2.0 { d - tau } else { d }
+}
+
+/// Poll the viewport's snapshot every 25 ms for up to 2 s until `pred` holds; returns the last
+/// snapshot, or an error naming `what`.
+async fn wait_until(
+    cx: &mut AsyncWindowContext,
+    ws: &WeakEntity<Workspace>,
+    what: &str,
+    pred: impl Fn(&Snap) -> bool,
+) -> Result<Snap, String> {
+    let mut last = snap(cx, ws)?;
+    for _ in 0..80 {
+        if pred(&last) {
+            return Ok(last);
+        }
+        sleep(cx, 25).await;
+        last = snap(cx, ws)?;
+    }
+    if pred(&last) {
+        Ok(last)
+    } else {
+        Err(format!(
+            "timed out waiting for: {what} (distance {} yaw {} pitch {} target {:?})",
+            last.distance, last.yaw, last.pitch, last.target
+        ))
+    }
+}
+
+fn target_moved(a: &Snap, b: &Snap) -> f32 {
+    (0..3)
+        .map(|i| (a.target[i] - b.target[i]).powi(2))
+        .sum::<f32>()
+        .sqrt()
+}
+
+/// Task 2.32: pinch zooms, a wheel zooms, a two-finger scroll orbits, shift-scroll pans, and
+/// non-finite deltas change nothing. Read back through the render thread's published camera.
+#[allow(clippy::too_many_lines)]
+async fn gesture_check(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+    at: (f32, f32),
+) -> Result<(), String> {
+    let start = snap(cx, ws)?;
+
+    // Pinch out (positive) zooms in, pinch in zooms out.
+    for _ in 0..3 {
+        gesture(cx, at, pinch_at(0.2))?;
+    }
+    let zin = wait_until(cx, ws, "pinch out zooms in", |s| {
+        s.distance < start.distance * 0.8 && s.gesture_events >= start.gesture_events + 3
+    })
+    .await?;
+    for _ in 0..3 {
+        gesture(cx, at, pinch_at(-0.2))?;
+    }
+    let zout = wait_until(cx, ws, "pinch in zooms out", |s| {
+        s.distance > zin.distance * 1.2
+    })
+    .await?;
+
+    // Wheel (lines): up zooms in, down zooms out.
+    gesture(cx, at, scroll_at(0.0, 3.0, false, false))?;
+    let wup = wait_until(cx, ws, "wheel up zooms in", |s| s.distance < zout.distance).await?;
+    gesture(cx, at, scroll_at(0.0, -3.0, false, false))?;
+    let wdown = wait_until(cx, ws, "wheel down zooms out", |s| {
+        s.distance > wup.distance
+    })
+    .await?;
+
+    // Two-finger scroll orbits: fingers right lowers yaw (like a drag right); fingers vertical
+    // moves pitch toward the side with room.
+    gesture(cx, at, scroll_at(40.0, 0.0, true, false))?;
+    let orb = wait_until(cx, ws, "two-finger scroll right lowers yaw", |s| {
+        angle_diff(s.yaw, wdown.yaw) < -0.1 && (s.distance - wdown.distance).abs() < 1e-3
+    })
+    .await?;
+    let up = if orb.pitch > 0.0 { -1.0 } else { 1.0 };
+    gesture(cx, at, scroll_at(0.0, 20.0 * up, true, false))?;
+    let pit = wait_until(cx, ws, "two-finger scroll changes pitch", |s| {
+        (s.pitch - orb.pitch) * up > 0.05
+    })
+    .await?;
+
+    // Shift-scroll pans: the target moves, the angles and distance do not.
+    gesture(cx, at, scroll_at(40.0, 20.0, true, true))?;
+    let pan = wait_until(cx, ws, "shift-scroll pans", |s| {
+        target_moved(s, &pit) > 0.01
+    })
+    .await?;
+    // The three target components are separate atomics (a read can mix two frames), so judge
+    // yaw and distance on a settled snapshot.
+    sleep(cx, 200).await;
+    let pan = snap(cx, ws).unwrap_or(pan);
+    if (pan.distance - pit.distance).abs() > 1e-3 || angle_diff(pan.yaw, pit.yaw).abs() > 1e-4 {
+        return Err(format!(
+            "shift-scroll changed angle or distance: yaw {} -> {}",
+            pit.yaw, pan.yaw
+        ));
+    }
+    println!(
+        "selftest: shift-scroll pan moved {:.2} mm",
+        target_moved(&pan, &pit)
+    );
+
+    // Non-finite deltas change nothing and count nothing. Let the frames settle first.
+    sleep(cx, 400).await;
+    let before = snap(cx, ws)?;
+    gesture(cx, at, pinch_at(f32::NAN))?;
+    gesture(cx, at, scroll_at(f32::NAN, f32::INFINITY, true, false))?;
+    gesture(cx, at, scroll_at(f32::INFINITY, 1.0, false, true))?;
+    sleep(cx, 300).await;
+    let bad = snap(cx, ws)?;
+    if bad.gesture_events != before.gesture_events
+        || bad.frames != before.frames
+        || (bad.distance - before.distance).abs() > 1e-6
+        || (bad.yaw - before.yaw).abs() > 1e-6
+    {
+        return Err("non-finite gesture deltas were not ignored".into());
+    }
+    // And the viewport stays idle.
+    sleep(cx, 400).await;
+    if snap(cx, ws)?.frames != bad.frames {
+        return Err("viewport kept rendering after the gestures ended".into());
+    }
+    println!(
+        "selftest: gestures ok distance {:.1}->{:.1} yaw {:.3}->{:.3}",
+        start.distance, wdown.distance, wdown.yaw, orb.yaw
+    );
+    Ok(())
+}
+
+/// A scroll and a pinch over the side panel must not reach the camera.
+async fn gesture_leak_check(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+    at: (f32, f32),
+) -> Result<(), String> {
+    sleep(cx, 300).await;
+    let before = snap(cx, ws)?;
+    gesture(cx, at, scroll_at(30.0, 30.0, true, false))?;
+    gesture(cx, at, scroll_at(0.0, 3.0, false, false))?;
+    gesture(cx, at, pinch_at(0.3))?;
+    sleep(cx, 300).await;
+    let after = snap(cx, ws)?;
+    if after.gesture_events != before.gesture_events
+        || (after.yaw - before.yaw).abs() > 1e-6
+        || (after.distance - before.distance).abs() > 1e-6
+    {
+        return Err("a scroll or pinch over the side panel leaked into the viewport".into());
+    }
+    println!("selftest: side-panel scroll and pinch did not reach the camera");
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)]
@@ -302,6 +522,10 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         return Err("a drag over the side panel leaked into the viewport".into());
     }
     println!("selftest: side-panel drag did not orbit");
+
+    // 4b. Trackpad and mouse gestures (task 2.32).
+    gesture_check(&ws, cx, (x0, y0)).await?;
+    gesture_leak_check(&ws, cx, center(sidebar)).await?;
 
     // 5. Theme switching re-renders in both directions.
     for (pref, want_dark) in [(ThemePref::Dark, true), (ThemePref::Light, false)] {

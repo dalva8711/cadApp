@@ -10,25 +10,20 @@ use crate::native::{self, MetalLayerView};
 use crate::perf;
 use crate::theme_follow::ViewportLook;
 use cad_render::{
-    CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
+    CameraCommand, Command, FrameStats, Gesture, RenderEvent, ViewportConfig, ViewportHandle,
+    ViewportSender,
 };
 use cad_ui::shell;
 use cad_ui::theme::{self, TypeStyle as _};
 use cad_ui::tokens::{self, Material};
 use gpui::{
     App, Bounds, Context, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, NativeView, ParentElement, Pixels, Point, Render, ScrollEvent,
-    Styled, Window, canvas, div, prelude::*, px,
+    MouseMoveEvent, MouseUpEvent, NativeView, ParentElement, PinchEvent, Pixels, Point, Render,
+    ScrollDelta, ScrollEvent, Styled, Window, canvas, div, prelude::*, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-
-/// Pixels a scroll "line" is worth for the wheel-zoom conversion (not a layout size).
-const SCROLL_LINE_PX: f32 = 16.0;
-
-/// Radians of orbit per pixel dragged.
-const ORBIT_RAD_PER_PX: f32 = 0.008;
 
 pub struct Viewport {
     // Field order is the drop order. `render` must go first: its thread owns a wgpu surface that
@@ -43,6 +38,11 @@ pub struct Viewport {
     last_resize: Rc<Cell<(u32, u32, u32)>>,
     drag_from: Option<Point<Pixels>>,
     drag_events: u32,
+    /// Gesture events (pinch or scroll) that produced a camera command.
+    gesture_events: u32,
+    /// Times `render` ran. Gestures must not change it (they never notify).
+    /// Only read by tests, but cheap and always kept so the test sees the real render path.
+    render_count: Cell<u32>,
     dark: bool,
     reduce_motion: bool,
     /// The background last given to the `NativeView` (SELFTEST compares it with the token).
@@ -77,6 +77,8 @@ impl Viewport {
             last_resize: Rc::new(Cell::new((0, 0, 0))),
             drag_from: None,
             drag_events: 0,
+            gesture_events: 0,
+            render_count: Cell::new(0),
             dark,
             reduce_motion,
             applied_background: None,
@@ -216,6 +218,30 @@ impl Viewport {
         self.drag_events
     }
 
+    /// Gesture events that produced a camera command (SELFTEST and tests).
+    pub fn gesture_events(&self) -> u32 {
+        self.gesture_events
+    }
+
+    /// How many times this view has rendered (tests: gestures must leave it unchanged).
+    #[cfg(test)]
+    pub fn render_count(&self) -> u32 {
+        self.render_count.get()
+    }
+
+    /// Turn a trackpad or wheel gesture into a camera command for the render thread. Never
+    /// notifies GPUI: the camera lives on the render thread, which redraws itself.
+    fn gesture(&mut self, g: Gesture) {
+        let h = f32::from(self.bounds.get().size.height);
+        if let Some(command) = cad_render::camera_command(g, h) {
+            // Drags have their own counter (`drag_events`).
+            if !matches!(g, Gesture::Drag { .. }) {
+                self.gesture_events = self.gesture_events.saturating_add(1);
+            }
+            self.send_camera(command);
+        }
+    }
+
     pub fn handle(&self) -> Option<&ViewportHandle> {
         self.render.as_ref()
     }
@@ -330,6 +356,8 @@ impl Focusable for Viewport {
 impl Render for Viewport {
     #[allow(clippy::too_many_lines)]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.render_count
+            .set(self.render_count.get().wrapping_add(1));
         let tokens = theme::colors(self.dark, Material::Translucent); // only chip/text tokens, same in both materials
         let reporter = Self::resize_reporter(
             self.render.as_ref().map(ViewportHandle::sender),
@@ -397,25 +425,31 @@ impl Render for Viewport {
                         }
                         let Some(from) = this.drag_from else { return };
                         let d = e.position - from;
-                        let (ddx, ddy) = (f32::from(d.x), f32::from(d.y));
-                        if e.modifiers.shift {
-                            let h = f32::from(this.bounds.get().size.height).max(1.0);
-                            this.send_camera(CameraCommand::Pan {
-                                dx: ddx / h,
-                                dy: -ddy / h,
-                            });
-                        } else {
-                            this.send_camera(CameraCommand::Orbit {
-                                dyaw: -ddx * ORBIT_RAD_PER_PX,
-                                dpitch: ddy * ORBIT_RAD_PER_PX,
-                            });
-                        }
+                        this.gesture(Gesture::Drag {
+                            dx: f32::from(d.x),
+                            dy: f32::from(d.y),
+                            shift: e.modifiers.shift,
+                        });
                         this.drag_from = Some(e.position);
                         this.drag_events = this.drag_events.saturating_add(1);
                     }))
+                    // Trackpad: two-finger scroll orbits, shift-scroll pans, pinch zooms. Mouse
+                    // wheel (non-precise lines) zooms. Momentum events are accepted (macOS gives
+                    // them no distinct phase here, so the coast after a swipe orbits on).
                     .on_scroll(cx.listener(|this, e: &ScrollEvent, _, _| {
-                        let delta = e.delta.pixel_delta(px(SCROLL_LINE_PX));
-                        this.send_camera(CameraCommand::Zoom((f32::from(delta.y) * 0.004).exp()));
+                        let (dx, dy, precise) = match e.delta {
+                            ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y), true),
+                            ScrollDelta::Lines(l) => (l.x, l.y, false),
+                        };
+                        this.gesture(Gesture::Scroll {
+                            dx,
+                            dy,
+                            precise,
+                            shift: e.modifiers.shift,
+                        });
+                    }))
+                    .on_pinch(cx.listener(|this, e: &PinchEvent, _, _| {
+                        this.gesture(Gesture::Pinch { delta: e.delta });
                     }))
                     .child(canvas(reporter, |_, (), _, _| {}).size_full()),
             )
@@ -442,7 +476,9 @@ impl Render for Viewport {
 mod tests {
     use super::Viewport;
     use crate::theme_follow::ViewportLook;
-    use gpui::TestAppContext;
+    use gpui::{
+        Modifiers, PinchEvent, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point, px,
+    };
 
     /// A theme switch updates the `NativeView` background to the token (no render thread needed).
     #[gpui::test]
@@ -471,6 +507,57 @@ mod tests {
             assert!(v.reduce_motion());
             v.set_reduce_motion(false);
             assert!(!v.reduce_motion());
+        });
+    }
+
+    /// Pinch, two-finger scroll, shift-scroll and wheel reach the input layer, produce camera
+    /// commands, ignore NaN, and never re-render (so never notify) the view.
+    #[gpui::test]
+    fn gestures_reach_the_camera_without_rendering(cx: &mut TestAppContext) {
+        let (vp, cx) =
+            cx.add_window_view(|window, cx| Viewport::new(false, false, false, 0.0, window, cx));
+        cx.run_until_parked();
+        let at = point(px(200.0), px(200.0));
+        let scroll = |dx: f32, dy: f32, precise: bool, shift: bool| ScrollEvent {
+            position: at,
+            delta: if precise {
+                ScrollDelta::Pixels(point(px(dx), px(dy)))
+            } else {
+                ScrollDelta::Lines(point(dx, dy))
+            },
+            modifiers: Modifiers {
+                shift,
+                ..Modifiers::default()
+            },
+            touch_phase: TouchPhase::Moved,
+            ..ScrollEvent::default()
+        };
+        let pinch = |delta: f32| PinchEvent {
+            position: at,
+            delta,
+            ..PinchEvent::default()
+        };
+        let (renders, events) = vp.read_with(cx, |v, _| (v.render_count(), v.gesture_events()));
+        cx.simulate_event(pinch(0.1));
+        cx.simulate_event(scroll(8.0, 4.0, true, false));
+        cx.simulate_event(scroll(8.0, 4.0, true, true));
+        cx.simulate_event(scroll(0.0, 2.0, false, false));
+        // Ignored: non-finite deltas.
+        cx.simulate_event(pinch(f32::NAN));
+        cx.simulate_event(scroll(f32::NAN, 1.0, true, false));
+        cx.simulate_event(scroll(1.0, f32::INFINITY, false, false));
+        cx.run_until_parked();
+        vp.read_with(cx, |v, _| {
+            assert_eq!(
+                v.gesture_events(),
+                events + 4,
+                "four valid gestures counted"
+            );
+            assert_eq!(
+                v.render_count(),
+                renders,
+                "gestures must not re-render the view"
+            );
         });
     }
 }

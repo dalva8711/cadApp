@@ -4,6 +4,12 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.32 done (trackpad and mouse gestures)
+- `cad_render::gesture::camera_command(Gesture, view_height)` is a pure mapping for drag, precise scroll, wheel and pinch. It ignores non-finite and zero input, clamps huge input, and is safe with a bad view height. The viewport's mouse drag goes through it as well.
+- The viewport input layer handles `on_scroll` and `on_pinch` and sends camera commands without any GPUI notify; a render-count test checks this. The render thread publishes the camera distance and target.
+- SELFTEST: `gesture_check` (pinch, wheel, orbit, shift-pan, NaN ignored) and `gesture_leak_check` (a scroll or pinch over the sidebar doesn't reach the camera), with a polling `wait_until` helper. Both pass on the live screen.
+- Review: code-reviewer approved. Fixes: the drag maths moved to cad-render, a robust wait, the leak check, the docs, and the pinch clamp pinned in tests.
+
 ## 2026-12-15: Phase 2 task 2.25 done (NumberField view); owed SELFTEST runs cleared
 - `cad_ui::number_field::NumberField` wraps `NumberFieldModel` in gpui-component's `InputState` (through the `widgets` seam).
   - Events: `Preview` while scrubbing and exactly one `Commit` per commit.
