@@ -56,7 +56,18 @@ pub fn apply_theme<V: 'static>(
     window: &mut gpui::Window,
     cx: &mut gpui::Context<V>,
 ) {
-    let c = colors(dark, material);
+    apply_theme_colors(dark, material, colors(dark, material), window, cx);
+}
+
+/// [`apply_theme`] with the semantic colors already resolved by the caller, so one resolution
+/// feeds every themed surface (`cad-app`'s `ThemeFollow`).
+pub fn apply_theme_colors<V: 'static>(
+    dark: bool,
+    material: Material,
+    c: Colors,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<V>,
+) {
     Theme::change(
         if dark {
             ThemeMode::Dark
@@ -179,6 +190,13 @@ impl<T: gpui::Styled> TypeStyle for T {}
 #[must_use]
 pub fn window_background(cx: &gpui::App) -> gpui::Hsla {
     cx.theme().colors.background
+}
+
+/// The primary text color the component theme currently applies (SELFTEST reads it to see that
+/// the shell tokens switched).
+#[must_use]
+pub fn applied_text_primary(cx: &gpui::App) -> gpui::Hsla {
+    cx.theme().colors.foreground
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use crate::commands::registry::{
 use crate::native::{self, DisplayOptionsObserver};
 use crate::perf;
 use crate::selftest;
+use crate::theme_follow::{self, ThemeFollow};
 use crate::viewport::Viewport;
 use cad_ui::model::fixtures::Fixture;
 use cad_ui::shell::{
@@ -68,6 +69,9 @@ pub struct Workspace {
     /// Test hook: `Some(true)` behaves as if macOS Reduce Transparency were on, `Some(false)` as
     /// if it were off; `None` follows the OS. `REDUCE_TRANSPARENCY=1` sets `Some(true)` at start.
     forced_reduce_transparency: Option<bool>,
+    /// Test hook, like `forced_reduce_transparency`, for Reduce Motion. `REDUCE_MOTION=1` sets
+    /// `Some(true)` at start.
+    forced_reduce_motion: Option<bool>,
     _display_options: Option<DisplayOptionsObserver>,
     pub viewport: Entity<Viewport>,
     /// Per-window application state: the document name, panel layout and text-input focus flag.
@@ -119,11 +123,22 @@ impl Workspace {
         };
         let dark = Self::resolve_dark(theme_pref, window);
         let selftest = std::env::var("SELFTEST").as_deref() == Ok("1");
+        // SELFTEST depends on the auto-orbit, so it starts with Reduce Motion forced off whatever
+        // the OS says; `reduce_motion_check` hands control back to the OS at its end.
+        let forced_reduce_motion = if selftest {
+            Some(false)
+        } else {
+            (std::env::var("REDUCE_MOTION").as_deref() == Ok("1")).then_some(true)
+        };
+        let reduce_motion =
+            theme_follow::effective_flag(forced_reduce_motion, native::reduce_motion_enabled);
+        cx.set_reduce_motion(reduce_motion);
         // PAUSE=1 stops the rotation (idle-CPU measurement); SELFTEST starts it and stops it
         // itself so it can assert that an idle viewport renders no frames.
         let auto_rotate = std::env::var("PAUSE").as_deref() != Ok("1");
         let start_ms = perf::process_start_unix_ms();
-        let viewport = cx.new(|cx| Viewport::new(dark, auto_rotate, start_ms, window, cx));
+        let viewport =
+            cx.new(|cx| Viewport::new(dark, auto_rotate, reduce_motion, start_ms, window, cx));
         cx.observe_window_appearance(window, |this, window, cx| {
             if this.theme_pref == ThemePref::System {
                 this.apply_theme(window, cx);
@@ -140,7 +155,7 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             use futures::StreamExt as _;
             while rx.next().await.is_some() {
-                let alive = this.update_in(cx, Workspace::refresh_material);
+                let alive = this.update_in(cx, Workspace::refresh_display_options);
                 if alive.is_err() {
                     break;
                 }
@@ -157,6 +172,7 @@ impl Workspace {
             material: Material::Translucent,
             material_refreshes: 0,
             forced_reduce_transparency,
+            forced_reduce_motion,
             _display_options: display_options,
             viewport,
             app,
@@ -176,7 +192,7 @@ impl Workspace {
             handle: window.window_handle(),
             workspace: cx.weak_entity(),
         });
-        this.refresh_material(window, cx);
+        this.refresh_display_options(window, cx);
         this.focus.focus(window, cx);
         if selftest {
             selftest::start(cx.entity().downgrade(), window, cx);
@@ -207,11 +223,7 @@ impl Workspace {
     }
 
     fn resolve_dark(pref: ThemePref, window: &Window) -> bool {
-        match pref {
-            ThemePref::Light => false,
-            ThemePref::Dark => true,
-            ThemePref::System => cad_ui::is_dark(window.appearance()),
-        }
+        theme_follow::resolve_dark(pref, window.appearance())
     }
 
     pub fn set_theme_pref(&mut self, pref: ThemePref, window: &mut Window, cx: &mut Context<Self>) {
@@ -240,6 +252,32 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.forced_reduce_transparency = forced;
+        self.refresh_display_options(window, cx);
+    }
+
+    /// Test hook for SELFTEST: force Reduce Motion on/off, or `None` to follow the OS.
+    pub fn force_reduce_motion(
+        &mut self,
+        forced: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.forced_reduce_motion = forced;
+        self.refresh_display_options(window, cx);
+    }
+
+    /// The OS posts one notification for every accessibility display option, so a change
+    /// re-reads both Reduce Transparency and Reduce Motion.
+    fn refresh_display_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reduce_motion =
+            theme_follow::effective_flag(self.forced_reduce_motion, native::reduce_motion_enabled);
+        if cx.reduce_motion() != reduce_motion {
+            // GPUI's flag is what every `cad-ui` animation reads (`cad_ui::motion`).
+            cx.set_reduce_motion(reduce_motion);
+            cx.notify();
+        }
+        self.viewport
+            .update(cx, |v, _| v.set_reduce_motion(reduce_motion));
         self.refresh_material(window, cx);
     }
 
@@ -247,9 +285,10 @@ impl Workspace {
     /// `Blurred` + translucent sidebar/toolbar and `Opaque` + their `.opaque` twins.
     fn refresh_material(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.material_refreshes += 1;
-        let reduce = self
-            .forced_reduce_transparency
-            .unwrap_or_else(native::reduce_transparency_enabled);
+        let reduce = theme_follow::effective_flag(
+            self.forced_reduce_transparency,
+            native::reduce_transparency_enabled,
+        );
         self.material = if reduce {
             Material::Opaque
         } else {
@@ -264,10 +303,11 @@ impl Workspace {
     }
 
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dark = Self::resolve_dark(self.theme_pref, window);
-        self.dark = dark;
-        theme::apply_theme(dark, self.material, window, cx);
-        self.viewport.update(cx, |v, cx| v.set_dark(dark, cx));
+        let follow = ThemeFollow::resolve(self.theme_pref, window.appearance(), self.material);
+        self.dark = follow.dark;
+        theme::apply_theme_colors(follow.dark, self.material, follow.colors, window, cx);
+        self.viewport
+            .update(cx, |v, cx| v.set_dark(follow.dark, cx));
         cx.notify();
     }
 

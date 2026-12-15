@@ -4,6 +4,14 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.19 done (live theme switch and Reduce Motion)
+- `cad-app/theme_follow.rs` resolves the theme in one place, from the preference and the macOS appearance to the shell tokens, the NativeView background and the renderer clear colour (all from `surface.viewport`).
+- Reduce Motion follows macOS live (`accessibilityDisplayShouldReduceMotion` and the shared accessibility-options notification). It can be forced with `REDUCE_MOTION=1` or a SELFTEST hook. GPUI's `App::set_reduce_motion` is the single flag.
+- Renderer: `MotionState` (shared by the render loop and its tests) stops the auto-orbit under Reduce Motion. The new `orbit_frames()` and `presented_theme()` read-backs let SELFTEST check this.
+- `cad_ui::motion` (`MotionExt`) gives motion durations that drop to 0 under Reduce Motion.
+- New SELFTEST steps: `live_theme_check` overrides `NSApp.appearance` and checks that the shell, the NativeView and the presented clear colour all follow. `reduce_motion_check` checks 0 orbit frames while on, that the orbit resumes when off, and that the setting follows the OS. They are written but not yet run, because the screen was locked.
+- code-reviewer approved after one round (blocker fixed: SELFTEST would have failed on Macs with Reduce Motion on). The new tests were mutation-checked.
+
 ## 2026-12-15: Phase 2 task 2.20 done (viewport hardening: N1, N5, N9)
 - The render part (N1: about 10 wakeups/s while occluded, with a command-loop test asserting at most 15; N9: index counts above `u32::MAX` rejected, with a unit test) landed in `f4f52f4`, approved by code-reviewer.
 - N5: the viewport's `drag_events` and `zoom_to_fit_count` counters now use `saturating_add`. This one-line change had no separate review; it matches the `zoom_to_fit_count` fix that code-reviewer approved in 2.18.

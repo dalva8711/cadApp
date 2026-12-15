@@ -77,6 +77,9 @@ pub enum Command {
     SetScene(Arc<SceneMeshes>),
     /// Change the appearance.
     Theme(Theme),
+    /// Reduce Motion on or off. While on, the auto-orbit does not run (design-system.md
+    /// section 7); the setting is the shell's, the renderer never reads the OS.
+    ReduceMotion(bool),
     /// Pick the nearest surface under the device-pixel position `(x, y)` (origin top-left).
     Pick {
         /// X in device pixels.
@@ -112,6 +115,8 @@ pub struct ViewportConfig {
     pub theme: Theme,
     /// Whether the camera starts auto-rotating.
     pub auto_rotate: bool,
+    /// Whether Reduce Motion is on from the start (the auto-orbit stays off while it is).
+    pub reduce_motion: bool,
     /// Optional event callback.
     pub on_event: Option<EventSink>,
 }
@@ -137,6 +142,69 @@ struct Shared {
     /// Frames presented although their size differed from the newest requested size (the drop
     /// cap was hit). The primary live-resize metric: it must stay 0 in normal use.
     stale_presented: AtomicU64,
+    /// Frames in which the auto-orbit advanced the camera. Stays 0 under Reduce Motion.
+    orbit_frames: AtomicU64,
+    /// The clear color of the last presented frame (`0x00RRGGBB`), and bit 24 set if that
+    /// frame used the dark theme. Written before `frames` is bumped (Release).
+    presented_theme: AtomicU32,
+}
+
+/// The auto-orbit's inputs and rules, shared by the render thread and its tests: which commands
+/// change them, whether the orbit may run, and the per-frame step with its counter.
+#[derive(Clone, Copy, Debug, Default)]
+struct MotionState {
+    auto_rotate: bool,
+    reduce_motion: bool,
+}
+
+impl MotionState {
+    /// Absorb a command (only `AutoRotate` and `ReduceMotion` matter here).
+    fn apply(&mut self, command: &Command) {
+        match command {
+            Command::ReduceMotion(on) => self.reduce_motion = *on,
+            Command::Camera(CameraCommand::AutoRotate(on)) => self.auto_rotate = *on,
+            _ => {}
+        }
+    }
+
+    /// Whether the slow auto-orbit may run: asked for, not suppressed by Reduce Motion, and
+    /// there is a surface to draw into.
+    fn active(self, can_render: bool) -> bool {
+        self.auto_rotate && !self.reduce_motion && can_render
+    }
+
+    /// Per-frame orbit step. Advances the camera (and bumps `orbit_frames`) only when the orbit
+    /// is active and a previous tick exists; keeps `last_tick` only while active.
+    fn step(
+        self,
+        camera: &mut Camera,
+        can_render: bool,
+        last_tick: &mut Option<Instant>,
+        now: Instant,
+        orbit_frames: &AtomicU64,
+    ) {
+        if self.active(can_render) {
+            if let Some(last) = *last_tick {
+                let dt = (now - last).as_secs_f32().min(0.1);
+                camera.orbit(dt * SPIN_RAD_PER_SEC, 0.0);
+                orbit_frames.fetch_add(1, Ordering::Relaxed);
+            }
+            *last_tick = Some(now);
+        } else {
+            *last_tick = None;
+        }
+    }
+}
+
+fn unpack_theme(v: u32) -> ([u8; 3], bool) {
+    let [flags, r, g, b] = v.to_be_bytes();
+    ([r, g, b], flags != 0)
+}
+
+/// Packs a theme into the value [`Shared::presented_theme`] holds.
+fn pack_theme(theme: Theme) -> u32 {
+    let [r, g, b] = theme.clear;
+    (u32::from(theme.dark) << 24) | (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
 }
 
 /// A frame is dropped and redrawn at most this many times in a row; then it is presented anyway
@@ -314,6 +382,25 @@ impl ViewportHandle {
         self.shared.stale_presented.load(Ordering::Relaxed)
     }
 
+    /// Frames in which the auto-orbit moved the camera. 0 while Reduce Motion is on.
+    #[must_use]
+    pub fn orbit_frames(&self) -> u64 {
+        self.shared.orbit_frames.load(Ordering::Relaxed)
+    }
+
+    /// The clear color (sRGB) and dark flag of the last presented frame: what the renderer
+    /// really drew with, as opposed to what the shell last asked for. `None` before the first
+    /// frame.
+    #[must_use]
+    pub fn presented_theme(&self) -> Option<([u8; 3], bool)> {
+        if self.frames() == 0 {
+            return None;
+        }
+        Some(unpack_theme(
+            self.shared.presented_theme.load(Ordering::Relaxed),
+        ))
+    }
+
     /// Wgpu validation errors seen so far.
     #[must_use]
     pub fn validation_errors(&self) -> u64 {
@@ -356,7 +443,7 @@ struct RenderThread {
     scene: Arc<SceneMeshes>,
     size: (u32, u32),
     configured: (u32, u32),
-    auto_rotate: bool,
+    motion: MotionState,
     dirty: bool,
     /// The last frame attempt found the surface occluded or timed out (see [`SURFACE_RETRY`]).
     surface_unavailable: bool,
@@ -427,7 +514,10 @@ impl RenderThread {
             scene: Arc::new(SceneMeshes::default()),
             size: (0, 0),
             configured: (0, 0),
-            auto_rotate: config.auto_rotate,
+            motion: MotionState {
+                auto_rotate: config.auto_rotate,
+                reduce_motion: config.reduce_motion,
+            },
             dirty: false,
             surface_unavailable: false,
             last_tick: None,
@@ -454,7 +544,7 @@ impl RenderThread {
     }
 
     fn animating(&self) -> bool {
-        self.auto_rotate && self.can_render()
+        self.motion.active(self.can_render())
     }
 
     fn run(mut self, rx: &Receiver<Command>) -> FrameStats {
@@ -464,6 +554,7 @@ impl RenderThread {
 
     /// Apply one command. Returns `false` on [`Command::Shutdown`].
     fn apply(&mut self, command: Command) -> bool {
+        self.motion.apply(&command);
         match command {
             Command::Shutdown => return false,
             Command::Resize {
@@ -499,6 +590,12 @@ impl RenderThread {
                 self.theme = theme;
                 self.dirty = true;
             }
+            Command::ReduceMotion(_) => {
+                // Absorbed by `MotionState::apply` above. The next frame redraws; with the orbit
+                // off it also clears `last_tick`, so a later restart does not jump by the time
+                // spent paused.
+                self.dirty = true;
+            }
             Command::Pick { x, y, reply } => {
                 let hit = self
                     .camera
@@ -516,7 +613,8 @@ impl RenderThread {
             CameraCommand::Zoom(f) => self.camera.zoom(f),
             CameraCommand::Pan { dx, dy } => self.camera.pan(dx, dy),
             CameraCommand::Set(cam) => self.camera = cam.sanitized(),
-            CameraCommand::AutoRotate(on) => self.auto_rotate = on,
+            // Absorbed by `MotionState::apply` in `RenderThread::apply`.
+            CameraCommand::AutoRotate(_) => {}
             CameraCommand::Reframe => self.reframe(),
         }
     }
@@ -552,15 +650,13 @@ impl RenderThread {
             return;
         }
         let now = Instant::now();
-        if self.animating() {
-            if let Some(last) = self.last_tick {
-                let dt = (now - last).as_secs_f32().min(0.1);
-                self.camera.orbit(dt * SPIN_RAD_PER_SEC, 0.0);
-            }
-            self.last_tick = Some(now);
-        } else {
-            self.last_tick = None;
-        }
+        self.motion.step(
+            &mut self.camera,
+            true,
+            &mut self.last_tick,
+            now,
+            &self.shared.orbit_frames,
+        );
         if self.configured != self.size {
             self.configure();
         }
@@ -639,6 +735,9 @@ impl RenderThread {
             (u64::from(self.size.0) << 32) | u64::from(self.size.1),
             Ordering::Relaxed,
         );
+        self.shared
+            .presented_theme
+            .store(pack_theme(self.theme), Ordering::Relaxed);
         self.shared.frames.fetch_add(1, Ordering::Release);
         self.shared
             .yaw_bits
@@ -768,6 +867,146 @@ pub fn collecting_sink() -> (EventSink, Arc<Mutex<Vec<RenderEvent>>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reduce_motion_stops_the_auto_orbit() {
+        let m = |auto_rotate, reduce_motion| MotionState {
+            auto_rotate,
+            reduce_motion,
+        };
+        assert!(m(true, false).active(true));
+        assert!(!m(true, true).active(true), "Reduce Motion wins");
+        assert!(!m(false, false).active(true));
+        assert!(!m(true, false).active(false), "no surface, no orbit");
+
+        // Commands drive the state: deleting the `ReduceMotion` arm of `apply` fails here.
+        let mut s = MotionState::default();
+        s.apply(&Command::Camera(CameraCommand::AutoRotate(true)));
+        assert!(s.active(true));
+        s.apply(&Command::ReduceMotion(true));
+        assert!(!s.active(true));
+        s.apply(&Command::ReduceMotion(false));
+        assert!(s.active(true));
+    }
+
+    #[test]
+    fn presented_theme_round_trips() {
+        for t in [Theme::LIGHT, Theme::DARK] {
+            assert_eq!(unpack_theme(pack_theme(t)), (t.clear, t.dark));
+        }
+        assert_ne!(pack_theme(Theme::LIGHT), pack_theme(Theme::DARK));
+    }
+
+    /// Drives the real command loop with the shared `MotionState`: under Reduce Motion
+    /// an auto-rotating viewport goes idle after its one redraw (0 orbit frames); turning it off
+    /// again resumes orbiting.
+    struct OrbitDriver {
+        motion: MotionState,
+        camera: Camera,
+        last_tick: Option<Instant>,
+        orbit_frames: AtomicU64,
+        dirty: bool,
+        redraws: u32,
+    }
+
+    impl OrbitDriver {
+        fn new() -> Self {
+            Self {
+                motion: MotionState::default(),
+                camera: Camera::default(),
+                last_tick: None,
+                orbit_frames: AtomicU64::new(0),
+                dirty: false,
+                redraws: 0,
+            }
+        }
+        fn orbit_frames(&self) -> u64 {
+            self.orbit_frames.load(Ordering::Relaxed)
+        }
+    }
+
+    impl LoopDriver for OrbitDriver {
+        fn apply(&mut self, command: Command) -> bool {
+            // The same absorption the render thread does.
+            self.motion.apply(&command);
+            if matches!(command, Command::Shutdown) {
+                return false;
+            }
+            self.dirty = true;
+            true
+        }
+        fn animating(&self) -> bool {
+            self.motion.active(true)
+        }
+        fn dirty(&self) -> bool {
+            self.dirty
+        }
+        fn surface_unavailable(&self) -> bool {
+            false
+        }
+        fn going_idle(&mut self) {
+            self.last_tick = None;
+        }
+        fn frame(&mut self) {
+            self.dirty = false;
+            self.redraws += 1;
+            // The same step the render thread's `frame` runs.
+            self.motion.step(
+                &mut self.camera,
+                true,
+                &mut self.last_tick,
+                Instant::now(),
+                &self.orbit_frames,
+            );
+            std::thread::sleep(Duration::from_millis(2));
+            // Stop the test after enough orbit frames instead of spinning forever.
+            if self.orbit_frames() >= 5 {
+                self.motion.auto_rotate = false;
+            }
+        }
+    }
+
+    #[test]
+    fn loop_with_reduce_motion_renders_no_orbit_frames() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Command::ReduceMotion(true)).expect("send");
+        tx.send(Command::Camera(CameraCommand::AutoRotate(true)))
+            .expect("send");
+        let sender = tx.clone();
+        let mut d = OrbitDriver::new();
+        // Shutdown arrives after the loop has processed both commands and gone idle.
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            sender.send(Command::Shutdown).expect("send");
+        });
+        run_loop(&mut d, &rx);
+        t.join().expect("join");
+        assert_eq!(d.orbit_frames(), 0);
+        assert!(
+            (d.camera.yaw - Camera::default().yaw).abs() < 1e-6,
+            "camera must not move"
+        );
+        assert!(d.redraws <= 2, "idle after the redraws, got {}", d.redraws);
+
+        // Without Reduce Motion the same commands orbit.
+        let (tx, rx) = mpsc::channel();
+        tx.send(Command::Camera(CameraCommand::AutoRotate(true)))
+            .expect("send");
+        let sender = tx.clone();
+        let mut d = OrbitDriver::new();
+        // Shutdown arrives after the loop has run the orbit frames and gone idle.
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            sender.send(Command::Shutdown).expect("send");
+        });
+        run_loop(&mut d, &rx);
+        t.join().expect("join");
+        assert!(d.orbit_frames() >= 5);
+        assert!(
+            (d.camera.yaw - Camera::default().yaw).abs() > 1e-6,
+            "camera moved"
+        );
+    }
 
     /// Simulates an occluded surface: every frame attempt fails, `dirty` stays set.
     struct FakeOccluded {

@@ -9,6 +9,7 @@
 //! reaches the render thread at the right pixel size; picking hits the box; no wgpu validation
 //! errors occurred.
 
+use crate::theme_follow::ThemeFollow;
 use crate::workspace::{ThemePref, Workspace};
 use cad_render::Command;
 use cad_ui::shell::{Panel, PanelIntent, Region};
@@ -322,6 +323,10 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     // 5b. Window material (task 2.11): blur view when translucent, opaque fallback when Reduce
     // Transparency is forced, and the viewport keeps rendering through both switches.
     material_check(&ns, &ws, cx).await?;
+
+    // 5b2. Live theme switch and Reduce Motion (task 2.19).
+    live_theme_check(&ws, cx).await?;
+    reduce_motion_check(&ws, cx).await?;
 
     // 5c. Window shell (task 2.18): title, panel toggles, F6 and cmd-0 through the real keymap.
     shell_check(&ws, cx).await?;
@@ -790,6 +795,228 @@ async fn material_check(
         return Err("Reduce Transparency notification did not reach the workspace".into());
     }
     println!("selftest: material switch: blur view when translucent, opaque fallback when forced");
+    Ok(())
+}
+
+/// How long the renderer may take to present the new clear color once the shell has switched:
+/// one `Fifo` vsync (about 17 ms at 60 Hz) plus this loop's 5 ms poll and scheduling slack.
+/// The shell tokens and the `NativeView` background are set synchronously inside the appearance
+/// callback, so they carry no time budget of their own (only a 1 s sanity timeout).
+const RENDER_CLEAR_BUDGET_MS: u128 = 100;
+
+/// What the themed surfaces currently show, read back after a theme switch.
+#[allow(clippy::struct_excessive_bools)] // independent readouts
+struct ThemeReadout {
+    shell_dark: bool,
+    shell_tokens_ok: bool,
+    viewport_dark: bool,
+    native_background_ok: bool,
+    /// The renderer's last presented clear color and dark flag matched the token.
+    presented_ok: bool,
+    presented: Option<([u8; 3], bool)>,
+}
+
+impl ThemeReadout {
+    /// Shell tokens and `NativeView` background (main-thread state, no time budget).
+    fn shell_switched(&self, dark: bool) -> bool {
+        self.shell_dark == dark
+            && self.shell_tokens_ok
+            && self.viewport_dark == dark
+            && self.native_background_ok
+    }
+}
+
+/// Whether two GPUI colors are equal within float noise (never `==` on floats).
+fn hsla_close(a: gpui::Hsla, b: gpui::Hsla) -> bool {
+    let close = |x: f32, y: f32| (x - y).abs() < 1e-4;
+    close(a.h, b.h) && close(a.s, b.s) && close(a.l, b.l) && close(a.a, b.a)
+}
+
+fn theme_readout(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+    want_dark: bool,
+) -> Result<ThemeReadout, String> {
+    ws.read_with(cx, |w, cx| {
+        let v = w.viewport.read(cx);
+        let want = ThemeFollow::for_dark(want_dark, w.material());
+        let presented = v
+            .handle()
+            .and_then(cad_render::ViewportHandle::presented_theme);
+        ThemeReadout {
+            shell_dark: w.is_dark(),
+            shell_tokens_ok: hsla_close(theme::applied_text_primary(cx), want.colors.text_primary),
+            viewport_dark: v.is_dark(),
+            native_background_ok: v
+                .applied_background()
+                .is_some_and(|b| hsla_close(b, want.viewport.background)),
+            presented_ok: presented == Some((want.viewport.render.clear, want_dark)),
+            presented,
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Overrides `NSApp.appearance` (as flipping the system appearance would) and asserts that the
+/// shell tokens and the `NativeView` background follow, then that the renderer presents the new
+/// clear color within [`RENDER_CLEAR_BUDGET_MS`], in both directions.
+async fn live_theme_check(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    ws.update_in(cx, |w, window, cx| {
+        w.set_theme_pref(ThemePref::System, window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    sleep(cx, 250).await;
+    for want_dark in [true, false, true, false] {
+        let started = std::time::Instant::now();
+        crate::native::set_app_appearance(Some(want_dark));
+        let mut readout = theme_readout(ws, cx, want_dark)?;
+        while !readout.shell_switched(want_dark) && started.elapsed() < Duration::from_secs(1) {
+            sleep(cx, 5).await;
+            readout = theme_readout(ws, cx, want_dark)?;
+        }
+        let shell_ms = started.elapsed().as_millis();
+        if !readout.shell_switched(want_dark) {
+            crate::native::set_app_appearance(None);
+            return Err(format!(
+                "live theme switch to dark={want_dark}: shell={} tokens={} viewport={} background={} after 1 s",
+                readout.shell_dark,
+                readout.shell_tokens_ok,
+                readout.viewport_dark,
+                readout.native_background_ok
+            ));
+        }
+        // The renderer's budget starts when the shell has switched (when it was told).
+        let render_started = std::time::Instant::now();
+        while !readout.presented_ok && render_started.elapsed() < Duration::from_secs(1) {
+            sleep(cx, 5).await;
+            readout = theme_readout(ws, cx, want_dark)?;
+        }
+        let render_ms = render_started.elapsed().as_millis();
+        println!(
+            "selftest: NSApp.appearance dark={want_dark}: shell+background after {shell_ms} ms, clear={:?} after a further {render_ms} ms",
+            readout.presented
+        );
+        if !readout.presented_ok || render_ms > RENDER_CLEAR_BUDGET_MS {
+            crate::native::set_app_appearance(None);
+            return Err(format!(
+                "live theme switch to dark={want_dark}: renderer clear color {:?} after {render_ms} ms (budget {RENDER_CLEAR_BUDGET_MS} ms)",
+                readout.presented
+            ));
+        }
+    }
+    crate::native::set_app_appearance(None);
+    ws.update_in(cx, |w, window, cx| {
+        w.set_theme_pref(ThemePref::Light, window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    println!(
+        "selftest: live theme switch: shell tokens and NativeView background follow; clear color within {RENDER_CLEAR_BUDGET_MS} ms"
+    );
+    Ok(())
+}
+
+fn orbit_state(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(u64, u64, f32), String> {
+    ws.read_with(cx, |w, cx| {
+        let h = w.viewport.read(cx).handle().ok_or("no render thread")?;
+        Ok((h.frames(), h.orbit_frames(), h.camera_angles().0))
+    })
+    .map_err(|e| e.to_string())?
+}
+
+/// Forces Reduce Motion on: the auto-orbit must render 0 orbit frames and animation durations
+/// are 0; forced off, the orbit runs and durations return.
+async fn reduce_motion_check(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    use cad_ui::motion::MotionExt as _;
+    // Reduce Motion first, then ask for the orbit: with no drain, any orbit frame shows up.
+    ws.update_in(cx, |w, window, cx| {
+        w.force_reduce_motion(Some(true), window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    let (frames_a, orbit_a, yaw_a) = orbit_state(ws, cx)?;
+    ws.read_with(cx, |w, cx| w.viewport.read(cx).set_auto_rotate(true))
+        .map_err(|e| e.to_string())?;
+    sleep(cx, 600).await;
+    let (frames_b, orbit_b, yaw_b) = orbit_state(ws, cx)?;
+    let (on, fast_on) = ws
+        .read_with(cx, |w, cx| {
+            // The viewport (and through it the render thread) was told too.
+            (
+                cx.reduce_motion() && w.viewport.read(cx).reduce_motion(),
+                cx.motion_fast(),
+            )
+        })
+        .map_err(|e| e.to_string())?;
+    println!(
+        "selftest: reduce motion on: orbit frames {orbit_a}->{orbit_b}, frames {frames_a}->{frames_b}, yaw {yaw_a:.3}->{yaw_b:.3}, motion.fast={fast_on:?}"
+    );
+    if !on || !fast_on.is_zero() {
+        return Err("Reduce Motion did not make animations instant".into());
+    }
+    // The redraw for the commands may present a frame or two; the orbit must not advance.
+    if orbit_b != orbit_a || frames_b > frames_a + 3 || (yaw_b - yaw_a).abs() > 1e-6 {
+        return Err(format!(
+            "auto-orbit ran under Reduce Motion: orbit frames {orbit_a}->{orbit_b}, frames {frames_a}->{frames_b}"
+        ));
+    }
+    ws.update_in(cx, |w, window, cx| {
+        w.force_reduce_motion(Some(false), window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    let mut now = orbit_state(ws, cx)?;
+    for _ in 0..40 {
+        sleep(cx, 50).await;
+        now = orbit_state(ws, cx)?;
+        if now.1 >= orbit_b + 5 {
+            break;
+        }
+    }
+    let fast_off = ws
+        .read_with(cx, |_, cx| cx.motion_fast())
+        .map_err(|e| e.to_string())?;
+    if now.1 < orbit_b + 5 || fast_off != Duration::from_millis(u64::from(tokens::MOTION_FAST_MS)) {
+        return Err(format!(
+            "auto-orbit did not resume with Reduce Motion off: orbit frames {}->{}, motion.fast={fast_off:?}",
+            orbit_b, now.1
+        ));
+    }
+    ws.read_with(cx, |w, cx| w.viewport.read(cx).set_auto_rotate(false))
+        .map_err(|e| e.to_string())?;
+    // Back to following the OS, then prove the notification path re-reads the setting.
+    ws.update_in(cx, |w, window, cx| {
+        w.force_reduce_motion(None, window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    let refreshes_before = ws
+        .read_with(cx, |w, _| w.material_refreshes())
+        .map_err(|e| e.to_string())?;
+    crate::native::post_display_options_changed();
+    sleep(cx, 250).await;
+    let refreshes_after = ws
+        .read_with(cx, |w, _| w.material_refreshes())
+        .map_err(|e| e.to_string())?;
+    if refreshes_after <= refreshes_before {
+        return Err("the display-options notification did not re-read Reduce Motion".into());
+    }
+    let (flag, os) = ws
+        .read_with(cx, |_, cx| {
+            (cx.reduce_motion(), crate::native::reduce_motion_enabled())
+        })
+        .map_err(|e| e.to_string())?;
+    if flag != os {
+        return Err(format!(
+            "Reduce Motion flag {flag} does not follow the OS ({os})"
+        ));
+    }
+    println!("selftest: reduce motion: orbit frames 0 while on, resumes when off, follows the OS");
     Ok(())
 }
 

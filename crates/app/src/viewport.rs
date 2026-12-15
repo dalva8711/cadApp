@@ -8,6 +8,7 @@ use crate::commands::registry::ZoomToFit;
 use crate::geometry::{self, BOX_MM};
 use crate::native::{self, MetalLayerView};
 use crate::perf;
+use crate::theme_follow::ViewportLook;
 use cad_render::{
     CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
 };
@@ -22,23 +23,6 @@ use gpui::{
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-
-/// The 3D viewport's appearance for a theme, built from the `surface.viewport` token so the
-/// `NativeView` background and the renderer's clear color can never drift apart (ADR 0007).
-fn viewport_theme(dark: bool) -> cad_render::Theme {
-    let c = tokens::Tokens::raw(dark).surface_viewport;
-    cad_render::Theme {
-        clear: [c.r, c.g, c.b],
-        dark,
-    }
-}
-
-/// The viewport background as a GPUI color (for `NativeView::set_background`), from the same
-/// `surface.viewport` value as the renderer clear color.
-fn viewport_background(dark: bool) -> impl Into<gpui::Hsla> {
-    let [r, g, b] = viewport_theme(dark).clear;
-    theme::rgb8([r, g, b])
-}
 
 /// Pixels a scroll "line" is worth for the wheel-zoom conversion (not a layout size).
 const SCROLL_LINE_PX: f32 = 16.0;
@@ -60,6 +44,9 @@ pub struct Viewport {
     drag_from: Option<Point<Pixels>>,
     drag_events: u32,
     dark: bool,
+    reduce_motion: bool,
+    /// The background last given to the `NativeView` (SELFTEST compares it with the token).
+    applied_background: Option<gpui::Hsla>,
     /// The scale the reporter last applied. A test hook can override it (see
     /// [`Viewport::debug_override_scale`]).
     scale: Rc<Cell<f32>>,
@@ -75,6 +62,7 @@ impl Viewport {
     pub fn new(
         dark: bool,
         auto_rotate: bool,
+        reduce_motion: bool,
         process_start_ms: f64,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -90,13 +78,22 @@ impl Viewport {
             drag_from: None,
             drag_events: 0,
             dark,
+            reduce_motion,
+            applied_background: None,
             scale: Rc::new(Cell::new(scale)),
             scale_override: Rc::new(Cell::new(None)),
             layer: None,
             focus: cx.focus_handle(),
             zoom_to_fit_count: 0,
         };
-        match Self::start(dark, auto_rotate, process_start_ms, window, cx) {
+        match Self::start(
+            dark,
+            auto_rotate,
+            reduce_motion,
+            process_start_ms,
+            window,
+            cx,
+        ) {
             Ok((render, view, native)) => {
                 geometry::spawn_box_worker(render.sender());
                 this.layer = Some(native.layer());
@@ -117,6 +114,7 @@ impl Viewport {
     fn start(
         dark: bool,
         auto_rotate: bool,
+        reduce_motion: bool,
         process_start_ms: f64,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -128,8 +126,9 @@ impl Viewport {
         let view = unsafe { NativeView::new(native.view_ptr(), window, cx) }
             .map_err(|e| format!("NativeView: {e}"))?;
         let config = ViewportConfig {
-            theme: viewport_theme(dark),
+            theme: ViewportLook::new(dark).render,
             auto_rotate,
+            reduce_motion,
             on_event: Some(Arc::new(move |event| match event {
                 RenderEvent::FirstPresent => {
                     println!(
@@ -152,18 +151,42 @@ impl Viewport {
         Ok((render, view, native))
     }
 
-    fn apply_background(&self, cx: &mut App) {
+    fn apply_background(&mut self, cx: &mut App) {
+        let background = ViewportLook::new(self.dark).background;
+        self.applied_background = Some(background);
         if let Some(view) = &self.view {
-            view.set_background(viewport_background(self.dark), cx);
+            view.set_background(background, cx);
         }
     }
 
+    /// Follow a theme switch: the `NativeView` background and the renderer clear color change
+    /// together, from the same token.
     pub fn set_dark(&mut self, dark: bool, cx: &mut App) {
         self.dark = dark;
         self.apply_background(cx);
         if let Some(r) = &self.render {
-            r.send(Command::Theme(viewport_theme(dark)));
+            r.send(Command::Theme(ViewportLook::new(dark).render));
         }
+    }
+
+    /// Follow Reduce Motion: while on, the auto-orbit does not run.
+    pub fn set_reduce_motion(&mut self, on: bool) {
+        if self.reduce_motion == on {
+            return; // nothing changed: no command, no redraw
+        }
+        self.reduce_motion = on;
+        if let Some(r) = &self.render {
+            r.send(Command::ReduceMotion(on));
+        }
+    }
+
+    pub fn reduce_motion(&self) -> bool {
+        self.reduce_motion
+    }
+
+    /// The background last given to the `NativeView`.
+    pub fn applied_background(&self) -> Option<gpui::Hsla> {
+        self.applied_background
     }
 
     /// The host's focus handle (F6 and the shell focus it).
@@ -417,12 +440,37 @@ impl Render for Viewport {
 
 #[cfg(test)]
 mod tests {
-    use super::viewport_theme;
+    use super::Viewport;
+    use crate::theme_follow::ViewportLook;
+    use gpui::TestAppContext;
 
-    /// Design-system.md section 2.4: `surface.viewport` must equal the renderer's clear color.
-    #[test]
-    fn viewport_theme_matches_render_defaults() {
-        assert_eq!(viewport_theme(false), cad_render::Theme::LIGHT);
-        assert_eq!(viewport_theme(true), cad_render::Theme::DARK);
+    /// A theme switch updates the `NativeView` background to the token (no render thread needed).
+    #[gpui::test]
+    fn set_dark_updates_the_background_from_the_viewport_token(cx: &mut TestAppContext) {
+        let (vp, cx) =
+            cx.add_window_view(|window, cx| Viewport::new(false, false, false, 0.0, window, cx));
+        vp.update(cx, |v, cx| {
+            for dark in [true, false, true] {
+                v.set_dark(dark, cx);
+                assert_eq!(v.is_dark(), dark);
+                assert_eq!(
+                    v.applied_background(),
+                    Some(ViewportLook::new(dark).background)
+                );
+            }
+        });
+    }
+
+    #[gpui::test]
+    fn set_reduce_motion_is_recorded(cx: &mut TestAppContext) {
+        let (vp, cx) =
+            cx.add_window_view(|window, cx| Viewport::new(false, true, false, 0.0, window, cx));
+        vp.update(cx, |v, _| {
+            assert!(!v.reduce_motion());
+            v.set_reduce_motion(true);
+            assert!(v.reduce_motion());
+            v.set_reduce_motion(false);
+            assert!(!v.reduce_motion());
+        });
     }
 }

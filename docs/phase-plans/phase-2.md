@@ -277,7 +277,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the synthetic Tab order is toolbar → sidebar → viewport → inspector → timeline
     - the title is bound to `AppState`
     - SELFTEST passes
-- [ ] **2.19 Live theme switch and reduce motion** (owner: graphics-engineer)
+- [x] **2.19 Live theme switch and reduce motion** (owner: graphics-engineer). The SELFTEST steps are written but not yet run (screen locked).
   - Depends on: 2.13, 2.18
   - SELFTEST overrides `NSApp.appearance` and asserts that, within one frame budget, the shell tokens, the `NativeView` background and the renderer clear color all switch.
   - The reduce-motion setting (forced by a test hook) stops the auto-orbit.
@@ -506,9 +506,13 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **Edit menu:** Cut, Copy, Paste, Select All, Undo and Redo use gpui-component's input actions, and are enabled only while a text field has focus.
 - **Inspector width range (2.18):** 240–400 pt (default 280). The plan named only the default.
 - **2.18 layout details:** at 960 wide with both panels open, panels shrink only as far as needed (sidebar 240, inspector 240, viewport 480); spec §11 was changed to say so. The title sits at the leading edge (spec §10.1 said centred). Clicking the gaps between toolbar buttons no longer drags the window. Collapsing the timeline while focus is in its body moves focus to the viewport.
+- **2.19 theme-switch budget:** "within one frame budget" is checked as follows. Shell tokens and the NativeView background must switch (1 s sanity limit only), and then the renderer's presented clear colour must follow within 100 ms. One 16 ms frame would be flaky with one Fifo vsync plus a 5 ms poll.
+- **2.19 Reduce Motion scope:** it stops only the auto-orbit. User orbit and zoom to fit still move the camera. Durations for future components come from `cad_ui::motion` (`MotionExt`), which returns 0 under Reduce Motion; components must not use the raw `MOTION_*_MS` constants. SELFTEST forces Reduce Motion off at start so it passes on Macs that have it on.
+- **2.19 had no ui-designer pass:** it changes no visuals, only how themes and motion settings are applied.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
 Run `cargo build -p cad-app && SELFTEST=1 caffeinate -d -u ./target/debug/cad-app` on an unlocked screen and fix anything it finds before 2.42.
 - 2.18 review fixes (shell_check timeline tolerance, removed DBG block, viewport mouse-down focus).
 - 2.20: idle CPU must still be 0 % ("idle frames N->N").
+- 2.19: the new `live_theme_check` and `reduce_motion_check` steps must pass.

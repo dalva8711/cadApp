@@ -89,7 +89,18 @@ pub fn reduce_transparency_enabled() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
-/// Observes `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` and sends `()` on each
+/// `NSWorkspace.accessibilityDisplayShouldReduceMotion` (System Settings, Accessibility, Display,
+/// "Reduce motion"). Main thread only.
+pub fn reduce_motion_enabled() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// Observes `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` (Reduce Transparency and
+/// Reduce Motion both post it) and sends `()` on each
 /// change. Dropping it removes the observer.
 pub struct DisplayOptionsObserver {
     token: Retained<AnyObject>,
@@ -150,4 +161,25 @@ pub fn post_display_options_changed() {
             postNotificationName: NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
             object: std::ptr::null_mut::<AnyObject>()];
     }
+}
+
+/// Override `NSApp.appearance`: `Some(true)` is Dark Aqua, `Some(false)` Aqua, `None` follows the
+/// system again. Every window inherits it, so this drives the same path as flipping the system
+/// appearance. SELFTEST only: never call from UI or AI tool paths.
+pub fn set_app_appearance(dark: Option<bool>) {
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
+    };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    // SAFETY: the name statics are AppKit's constant NSStrings, valid for the process lifetime.
+    let appearance = dark.and_then(|d| unsafe {
+        NSAppearance::appearanceNamed(if d {
+            NSAppearanceNameDarkAqua
+        } else {
+            NSAppearanceNameAqua
+        })
+    });
+    NSApplication::sharedApplication(mtm).setAppearance(appearance.as_deref());
 }
