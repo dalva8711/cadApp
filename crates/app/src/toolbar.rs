@@ -7,14 +7,12 @@
 
 use std::rc::Rc;
 
+use cad_ui::segmented::{Segment, SegmentedControl};
 use cad_ui::theme::Colors;
 use cad_ui::tokens;
-use cad_ui::toolbar::{self, ButtonStyle, ToolButton, ToolbarNav};
+use cad_ui::toolbar::{self, ToolButton, ToolbarNav};
 use cad_ui::widgets::{self, Glyph};
-use gpui::{
-    App, InteractiveElement as _, IntoElement, ParentElement as _, Role,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
-};
+use gpui::{App, IntoElement, ParentElement as _, Styled as _, Window, div, px};
 
 use crate::app_state::ActiveTool;
 use crate::commands::{self, Availability, CommandSpec, surfaces::ToolbarGroup};
@@ -102,17 +100,11 @@ impl ToolbarContext<'_> {
 
     /// The groups at the trailing edge: appearance, then the command palette and inspector toggle.
     pub fn trailing(&self, cx: &App) -> impl IntoElement {
-        let segments = div()
-            .id("theme")
-            .role(Role::RadioGroup)
-            .aria_label("Appearance")
-            .flex()
-            .items_center()
-            .p(px(tokens::SPACE_0_5))
-            .gap(px(tokens::SPACE_0_5))
-            .rounded(px(tokens::RADIUS_SEGMENT_TRACK))
-            .bg(self.colors.control_fill)
-            .children(commands::surfaces::TOOLBAR_THEME.iter().filter_map(|id| {
+        // The registry supplies each segment's glyph; the appearance it stands for and its label
+        // are fixed here (the label is the segment's tooltip and accessibility name).
+        let choices: Vec<(ThemePref, Segment)> = commands::surfaces::TOOLBAR_THEME
+            .iter()
+            .filter_map(|id| {
                 let spec = commands::get(id)?;
                 let (pref, label) = match spec.id.as_str() {
                     "app.theme_system" => (ThemePref::System, "Match system"),
@@ -120,19 +112,33 @@ impl ToolbarContext<'_> {
                     "app.theme_dark" => (ThemePref::Dark, "Dark"),
                     _ => return None,
                 };
-                let on_theme = Rc::clone(&self.on_theme);
-                Some(
-                    ToolButton::new(format!("theme-{label}"), spec.icon?, label, *self.colors)
-                        .nav(self.nav)
-                        .style(ButtonStyle::Segment)
-                        .selected(self.theme_pref == pref)
-                        .on_click(move |window, cx| on_theme(pref, window, cx)),
-                )
-            }));
+                Some((pref, Segment::icon(spec.icon?, label)))
+            })
+            .collect();
+        let selected = choices
+            .iter()
+            .position(|(p, _)| *p == self.theme_pref)
+            .unwrap_or(usize::MAX);
+        let prefs: Vec<ThemePref> = choices.iter().map(|(p, _)| *p).collect();
+        let on_theme = Rc::clone(&self.on_theme);
+        let segments = SegmentedControl::new(
+            "theme",
+            "Appearance",
+            choices.into_iter().map(|(_, s)| s).collect(),
+            selected,
+            *self.colors,
+        )
+        .nav(self.nav)
+        .on_change(move |i, window, cx| {
+            if let Some(pref) = prefs.get(i) {
+                on_theme(*pref, window, cx);
+            }
+        });
+        // A tinted control needs more air than two plain buttons: space.8 to the View group.
         let mut row = div()
             .flex()
             .items_center()
-            .gap(px(tokens::SPACE_6))
+            .gap(px(tokens::SPACE_8))
             .child(segments);
         for group in commands::surfaces::TOOLBAR_TRAILING {
             row = row.child(self.group(group, cx));
@@ -157,7 +163,7 @@ mod tests {
     struct Bar {
         nav: ToolbarNav,
         app: Entity<AppState>,
-        theme: ThemePref,
+        theme: Rc<std::cell::Cell<ThemePref>>,
         sidebar_open: bool,
     }
 
@@ -170,9 +176,15 @@ mod tests {
                 app: self.app.read(cx),
                 sidebar_open: self.sidebar_open,
                 inspector_open: true,
-                theme_pref: self.theme,
+                theme_pref: self.theme.get(),
                 on_command: Rc::new(|_, _, _| {}),
-                on_theme: Rc::new(|_, _, _| {}),
+                on_theme: {
+                    let theme = Rc::clone(&self.theme);
+                    Rc::new(move |pref, window, _| {
+                        theme.set(pref);
+                        window.refresh();
+                    })
+                },
             };
             div()
                 .flex()
@@ -189,7 +201,7 @@ mod tests {
             let bar = cx.new(|_| Bar {
                 nav: ToolbarNav::new(),
                 app,
-                theme: ThemePref::System,
+                theme: Rc::new(std::cell::Cell::new(ThemePref::System)),
                 sidebar_open: true,
             });
             cad_ui::widgets::Root::new(bar, window, cx)
@@ -231,19 +243,19 @@ mod tests {
     /// visual order, skipping the commands that are not available yet.
     #[gpui::test]
     fn the_real_toolbar_is_one_tab_stop_with_arrow_navigation(cx: &mut TestAppContext) {
-        let (_, vcx) = open(cx);
+        let (bar, vcx) = open(cx);
         assert_eq!(press(vcx, "tab"), "Button:Toggle sidebar");
-        let want = [
-            "Select",
-            "Match system",
-            "Light",
-            "Dark",
-            "Command palette",
-            "Toggle inspector",
-        ];
-        for w in want {
-            assert_eq!(press(vcx, "right"), format!("Button:{w}"));
-        }
+        // The appearance control is one entry (focus enters on the selected segment, "Match
+        // system"); its own arrows change the selection, and Right at the last segment hands focus
+        // on to the Command palette button.
+        assert_eq!(press(vcx, "right"), "Button:Select");
+        assert_eq!(press(vcx, "right"), "RadioButton:Match system");
+        assert_eq!(press(vcx, "right"), "RadioButton:Light");
+        assert_eq!(press(vcx, "right"), "RadioButton:Dark");
+        // The arrows inside the control reached the app's handler: Dark is now chosen.
+        assert_eq!(bar.read_with(vcx, |b, _| b.theme.get()), ThemePref::Dark);
+        assert_eq!(press(vcx, "right"), "Button:Command palette");
+        assert_eq!(press(vcx, "right"), "Button:Toggle inspector");
         assert_eq!(press(vcx, "right"), "Button:Toggle inspector", "no wrap");
         // Tab leaves the toolbar: with nothing else focusable it wraps back to the one stop.
         let mut seen = Vec::new();

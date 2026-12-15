@@ -7,6 +7,7 @@
 pub mod debug_states;
 pub mod model;
 pub mod motion;
+pub mod segmented;
 pub mod shell;
 pub mod theme;
 pub mod tokens;

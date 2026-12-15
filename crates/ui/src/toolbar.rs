@@ -33,7 +33,7 @@ pub const HIT_TARGET: f32 = tokens::SIZE_CONTROL_REGULAR;
 /// [`HitRects::install`] to assert hit targets; when it is not installed (always, in the app) a
 /// button does no extra work.
 #[derive(Clone, Default)]
-pub struct HitRects(Rc<RefCell<HashMap<String, Bounds<Pixels>>>>);
+pub struct HitRects(pub(crate) Rc<RefCell<HashMap<String, Bounds<Pixels>>>>);
 
 impl Global for HitRects {}
 
@@ -130,7 +130,7 @@ impl ToolbarNav {
         self.0.borrow().current.clone()
     }
 
-    fn register(&self, id: &SharedString, handle: &FocusHandle) {
+    pub(crate) fn register(&self, id: &SharedString, handle: &FocusHandle) {
         let mut s = self.0.borrow_mut();
         // A frame can render a button more than once; it keeps its first position.
         if let Some(e) = s.entries.iter_mut().find(|e| &e.id == id) {
@@ -145,7 +145,7 @@ impl ToolbarNav {
 
     /// A dimmed button renders: if it held the stop, drop it (and remember to move focus when the
     /// button also had focus) and draw another frame so the next enabled button takes it.
-    fn release(&self, id: &SharedString, handle: &FocusHandle, window: &mut Window) {
+    pub(crate) fn release(&self, id: &SharedString, handle: &FocusHandle, window: &mut Window) {
         let mut s = self.0.borrow_mut();
         if s.current.as_ref() == Some(id) {
             s.current = None;
@@ -156,7 +156,13 @@ impl ToolbarNav {
 
     /// An enabled button renders while nobody holds the stop: it takes it (and focus, when the
     /// previous holder had it).
-    fn claim(&self, id: &SharedString, handle: &FocusHandle, window: &mut Window, cx: &mut App) {
+    pub(crate) fn claim(
+        &self,
+        id: &SharedString,
+        handle: &FocusHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let mut s = self.0.borrow_mut();
         s.current = Some(id.clone());
         if std::mem::take(&mut s.refocus) {
@@ -165,28 +171,21 @@ impl ToolbarNav {
         }
     }
 
-    fn set_current(&self, id: &SharedString) {
+    pub(crate) fn set_current(&self, id: &SharedString) {
         self.0.borrow_mut().current = Some(id.clone());
     }
 
     /// The enabled button next to `id` in direction `dir` (-1 or 1), if there is one.
-    fn neighbour(&self, id: &SharedString, dir: isize) -> Option<(SharedString, FocusHandle)> {
+    pub(crate) fn neighbour(
+        &self,
+        id: &SharedString,
+        dir: isize,
+    ) -> Option<(SharedString, FocusHandle)> {
         let s = self.0.borrow();
         let at = s.entries.iter().position(|e| &e.id == id)?;
         let to = at.checked_add_signed(dir)?;
         s.entries.get(to).map(|e| (e.id.clone(), e.handle.clone()))
     }
-}
-
-/// What a button looks like when selected.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum ButtonStyle {
-    /// A toolbar tool: the selected tool shows an `accent.text` glyph over `accent.subtle`.
-    #[default]
-    Tool,
-    /// A segment of a segmented control: the selected segment shows a `control.selected` thumb and
-    /// a `text.primary` glyph.
-    Segment,
 }
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -198,7 +197,6 @@ pub struct ToolButton {
     glyph: Glyph,
     label: SharedString,
     colors: Colors,
-    style: ButtonStyle,
     shortcut: Option<SharedString>,
     selected: Option<bool>,
     disabled: Option<SharedString>,
@@ -221,20 +219,12 @@ impl ToolButton {
             glyph,
             label: label.into(),
             colors,
-            style: ButtonStyle::Tool,
             shortcut: None,
             selected: None,
             disabled: None,
             on_click: None,
             nav: None,
         }
-    }
-
-    /// The look of the selected state.
-    #[must_use]
-    pub fn style(mut self, style: ButtonStyle) -> Self {
-        self.style = style;
-        self
     }
 
     /// The shortcut text shown in the tooltip, as the app read it from the live keymap.
@@ -244,7 +234,7 @@ impl ToolButton {
         self
     }
 
-    /// Makes this a selectable button (a tool, a segment or a toggle) and sets whether it is
+    /// Makes this a selectable button (a tool or a toggle) and sets whether it is
     /// selected. Only selectable buttons expose a selected state to assistive technology.
     #[must_use]
     pub fn selected(mut self, selected: bool) -> Self {
@@ -287,16 +277,11 @@ pub struct Look {
 /// The look of a button in `state`. `selected` only matters at rest, on hover and on focus; a
 /// pressed or disabled button looks pressed or disabled either way.
 #[must_use]
-pub fn look(colors: &Colors, style: ButtonStyle, selected: bool, state: VisualState) -> Look {
-    let selected_look = match style {
-        ButtonStyle::Tool => Look {
-            fill: Some(colors.accent_subtle),
-            glyph: colors.accent_text,
-        },
-        ButtonStyle::Segment => Look {
-            fill: Some(colors.control_selected),
-            glyph: colors.text_primary,
-        },
+pub fn look(colors: &Colors, selected: bool, state: VisualState) -> Look {
+    // The selected tool shows an `accent.text` glyph over `accent.subtle`.
+    let selected_look = Look {
+        fill: Some(colors.accent_subtle),
+        glyph: colors.accent_text,
     };
     match state {
         VisualState::Disabled => Look {
@@ -365,13 +350,10 @@ impl RenderOnce for ToolButton {
         let click_id = self.id.clone();
         let arrows = self.nav.clone().filter(|_| !disabled);
         let key_id = self.id.clone();
-        let rest = look(&c, self.style, selected, state);
-        let hover = look(&c, self.style, selected, VisualState::Hover);
-        let pressed = look(&c, self.style, selected, VisualState::Pressed);
-        let radius = match self.style {
-            ButtonStyle::Tool => tokens::RADIUS_CONTROL,
-            ButtonStyle::Segment => tokens::RADIUS_SEGMENT_THUMB,
-        };
+        let rest = look(&c, selected, state);
+        let hover = look(&c, selected, VisualState::Hover);
+        let pressed = look(&c, selected, VisualState::Pressed);
+        let radius = tokens::RADIUS_CONTROL;
 
         let label = self.label.clone();
         let tooltip_label = self.label;

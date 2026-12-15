@@ -2,16 +2,15 @@
 //! tools, a divider and Export; the appearance control, palette and inspector toggle on the
 //! trailing side), shared by the shell and toolbar tests so both show the full toolbar.
 //! `cad-app`'s own test builds the real thing from the command registry.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use cad_ui::segmented::{Segment, SegmentedControl};
 use cad_ui::theme::Colors;
 use cad_ui::tokens;
-use cad_ui::toolbar::{self, ButtonStyle, ToolButton, ToolbarNav};
+use cad_ui::toolbar::{self, ToolButton, ToolbarNav};
 use cad_ui::widgets::Glyph;
-use gpui::{
-    InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, Window, div, px,
-};
+use gpui::{IntoElement, ParentElement as _, Styled as _, Window, div, px};
 
 /// `(id, glyph, label, shortcut, disabled reason)`.
 pub type Item = (
@@ -55,7 +54,7 @@ pub const INSPECTOR: Item = (
 pub type Clicks = Rc<RefCell<Vec<&'static str>>>;
 
 /// The shared state of one fixture toolbar.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ToolbarFx {
     /// Roving focus; `leading` begins each frame on it.
     pub nav: ToolbarNav,
@@ -63,6 +62,19 @@ pub struct ToolbarFx {
     pub clicks: Clicks,
     /// Ids (`"select"`, `"palette"`, ...) a test has dimmed; `"theme"` dims all three segments.
     pub dimmed: Rc<RefCell<Vec<&'static str>>>,
+    /// The selected appearance segment (Light at the start).
+    pub theme: Rc<Cell<usize>>,
+}
+
+impl Default for ToolbarFx {
+    fn default() -> Self {
+        Self {
+            nav: ToolbarNav::default(),
+            clicks: Clicks::default(),
+            dimmed: Rc::default(),
+            theme: Rc::new(Cell::new(1)),
+        }
+    }
 }
 
 impl ToolbarFx {
@@ -110,37 +122,32 @@ impl ToolbarFx {
 
     /// The trailing side.
     pub fn trailing(&self, c: &Colors, inspector_open: bool) -> impl IntoElement {
-        let segments = div()
-            .id("theme")
-            .flex()
-            .items_center()
-            .p(px(tokens::SPACE_0_5))
-            .gap(px(tokens::SPACE_0_5))
-            .rounded(px(tokens::RADIUS_SEGMENT_TRACK))
-            .bg(c.control_fill)
-            .children(
-                [
-                    (Glyph::System, "Match system", false),
-                    (Glyph::Light, "Light", true),
-                    (Glyph::Dark, "Dark", false),
-                ]
-                .map(|(g, l, sel)| {
-                    let b = ToolButton::new(format!("theme-{l}"), g, l, *c)
-                        .nav(&self.nav)
-                        .style(ButtonStyle::Segment)
-                        .selected(sel)
-                        .on_click(|_, _| {});
-                    if self.dimmed.borrow().contains(&"theme") {
-                        b.disabled(Some("Dimmed".into()))
-                    } else {
-                        b
-                    }
-                }),
-            );
+        let segments = SegmentedControl::new(
+            "theme",
+            "Appearance",
+            vec![
+                Segment::icon(Glyph::System, "Match system"),
+                Segment::icon(Glyph::Light, "Light"),
+                Segment::icon(Glyph::Dark, "Dark"),
+            ],
+            self.theme.get(),
+            *c,
+        )
+        .nav(&self.nav)
+        .disabled(self.dimmed.borrow().contains(&"theme"))
+        .on_change({
+            let theme = Rc::clone(&self.theme);
+            let clicks = Rc::clone(&self.clicks);
+            move |i, window, _| {
+                theme.set(i);
+                clicks.borrow_mut().push(["system", "light", "dark"][i % 3]);
+                window.refresh();
+            }
+        });
         div()
             .flex()
             .items_center()
-            .gap(px(tokens::SPACE_6))
+            .gap(px(tokens::SPACE_8))
             .child(segments)
             .child(
                 toolbar::group("group-view", "View")

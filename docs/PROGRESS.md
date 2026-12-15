@@ -4,6 +4,14 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.22 done (segmented control)
+- `cad_ui::segmented::SegmentedControl`, a general widget with icon or text segments, reused by Settings in 2.34. A11y: a RadioGroup with RadioButton children (selected, position in set). Arrows, Home and End select with one `on_change` per change, with no wrap and dimmed segments skipped. One Tab stop.
+- The thumb slides over `motion.base` (instant under Reduce Motion), and an interrupted slide continues from where the thumb is drawn. In the toolbar the control is one `ToolbarNav` entry, with an edge hand-off to the neighbouring buttons.
+- The toolbar's theme switch uses it, and `ButtonStyle` was removed from `ToolButton`.
+- Tests: 25+ in `crates/ui/tests/segmented.rs` (keys, clicks, the owner declining, dimming with focus, an empty control, an out-of-range index, an interrupted slide, Reduce Motion, layout, a11y, contrast pairs) and a real-composition app test. Mutation-checked.
+- Goldens: `segmented/states-{light,dark}`, plus regenerated toolbar and shell goldens.
+- Reviews: ui-designer approved; code-reviewer approved after one round (fixed: focus stranded when dimming, the thumb flying in from off-screen, an interrupted slide jumping).
+
 ## 2026-12-15: Phase 2 task 2.35 done (app icon)
 - `assets/icon/cadApp-icon.svg`: a hand-authored 1024 master (macOS icon grid, 824 pt body, accent-blue isometric cube on a light tile). `assets/icon/cadApp.icns` is generated and committed.
 - `scripts/build-icon.sh` rasterizes every size straight from the vector (`scripts/rasterize-svg.swift`, AppKit, no installs) and runs `iconutil`. `scripts/test-icon.sh` checks 16–1024 at @1x and @2x (PASS).
