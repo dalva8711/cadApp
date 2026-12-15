@@ -4,7 +4,7 @@ Detailed specifications for subsystems. Write the spec **before** building the s
 
 | Spec | Owner agent | Written in |
 |---|---|---|
-| `design-system.md` | ui-designer | Phase 2 |
+| [design-system.md](design-system.md) | ui-designer | Phase 2 (Draft v1, tasks 2.6 and 2.7) |
 | `viewport.md` | graphics-engineer | Phase 3 |
 | `sketching.md` | geometry-engineer | Phase 4 |
 | `features.md` | geometry-engineer | Phase 5 |

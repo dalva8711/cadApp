@@ -72,7 +72,7 @@ Everything else is unchanged.
 - **The AI (Phase 8)** calls the **same `cad_doc::Operation`s** through `cad-ai`'s tool schemas. It does **not** dispatch GPUI actions. That keeps `cad-ai` free of UI and keeps one validation path for user and AI input.
   - A small allowlist of `Ui` commands the agent may trigger (for example `view.set_standard_view` for self-check snapshots) is exposed by `cad-app` through a narrow trait. Phase 8 decides that allowlist.
 - **Invariant tests (pure `cargo test`):**
-  - IDs are unique and match `^[a-z]+(\.[a-z_]+)+$`
+  - IDs are unique and match `^[a-z]+(\.[a-z0-9_]+)+$` (widened in the ADR 0008 review so `export.3mf` is valid)
   - no two commands share a binding in the same context
   - every menu item and palette entry resolves to a registered ID
   - every command has a non-empty title (the accessibility name)

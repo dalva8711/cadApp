@@ -1,0 +1,143 @@
+# 0008: Command system
+
+- **Status:** Accepted (2026-12-14)
+- **Date:** 2026-12-14
+- **Phase:** 2 (task 2.3)
+- **Inputs:** [phase-2-arch-input.md](../phase-plans/phase-2-arch-input.md) §2.1, [phase-2.md](../phase-plans/phase-2.md) tasks 2.17, 2.21, 2.28, 2.30, 2.31; PLAN.md Phase 8 (tool use, single undo step); [ADR 0007](0007-ui-layer-structure.md)
+- **Verified against the pinned sources** (`gpui-pre` 0.3.16, `~/.cargo/registry`): `actions!(namespace, [..])` (`src/action.rs`, names become `namespace::Name`), `#[action(deprecated_aliases = [..])]`, `App::bind_keys`, `KeyBinding` with a key context, `Window::bindings_for_action` / `bindings_for_action_in_context`, `App::set_menus`, `MenuItem::action` and `MenuItem::os_action` with `OsAction::{Cut, Copy, Paste, SelectAll, Undo, Redo}` (`src/platform/app_menu.rs`), menu validation through `App::is_action_available` (installed by `init_app_menus`; true only when a handler is on the focused dispatch path or global), `MenuItem::{checked, disabled}`, and `App::dispatch_action` / `Window::dispatch_action`.
+
+## Context
+Phase 2 adds four ways to run the same thing: the native menu bar, keyboard shortcuts, the ⌘K palette and toolbar buttons (whose tooltips show the shortcut). Later phases add context menus (Phase 2 rows, Phase 4 sketch), and Phase 8 lets Claude drive the app through tools. If each surface keeps its own list, titles, shortcuts and enabled states drift apart, and the AI gets a second, unvalidated way to change the model.
+
+Constraints:
+- **IDs leak out.** Command IDs end up in user keymaps (a future keymap editor), in AI tool mappings, and in tests. Renaming one breaks those.
+- **One validation path.** User edits and AI edits must go through the same validation and undo (CLAUDE.md: nothing reachable from user or AI input may panic). PLAN.md Phase 8 also requires "the whole AI change as a single undo step".
+- **Layering (ADR 0001).** `cad-ai` must not depend on UI crates, so it can't dispatch GPUI actions.
+- **Phase 2 has no document.** Modeling commands must exist (so menus and the palette have their final shape) but can't run yet.
+
+## Options considered
+1. **Ad hoc GPUI actions per surface.** Simplest now. Menus, palette and tooltips each hard-code titles and bindings; nothing guarantees they agree; the AI would have to call UI actions. Rejected.
+2. **One static registry in `cad-app`, each command backed by a GPUI action; modeling commands produce `cad_doc::Operation`s (chosen).** Every surface is generated from one table, GPUI's native menu and keymap machinery is used unchanged, and the AI shares the document's operation path, not the UI's.
+3. **A data-driven registry (JSON or TOML loaded at start).** Flexible, but adds parsing to cold start, loses compile-time checks on handlers, and still needs Rust code per command. Rejected; the keymap editor (later) can override bindings on top of the static table.
+
+## Decision
+**cadApp has one static command registry in `cad-app`. Each command has a stable, namespaced `CommandId` that is public API. Menus, keybindings, the palette, toolbar tooltips and context menus are all generated from the registry and dispatch through GPUI actions. Commands are either `Ui` (run in `cad-app`) or `Doc` (produce a `cad_doc::Operation` applied through one `Document::apply` path). The Phase 8 AI uses `cad_doc::Operation`s through `cad-ai`'s tool schemas, never UI actions.**
+
+### `CommandId`
+- A `&'static str` newtype. Format: **`^[a-z]+(\.[a-z0-9_]+)+$`**, for example `view.zoom_to_fit`, `app.theme_dark`, `feature.extrude`, `export.3mf`. The namespace segment is letters only; later segments may contain digits, because real names do (`export.3mf`, and later things like `view.set_view_2d`). *(Widened in code review from the phase plan's `[a-z_]`, which would have rejected the seed ID `export.3mf`.)*
+- The first segment is the namespace, from a fixed list: `app`, `file`, `edit`, `view`, `window`, `help`, `sketch`, `feature`, `export`, `ai`. Adding a namespace means amending this list.
+- **IDs are public API. Never rename or reuse one.** To change an ID, add the new one and list the old one in the new command's `aliases`. Lookups by an alias resolve to the new command (and log once). A removed command's ID stays reserved in a `RETIRED` list so it can't be reused with a different meaning.
+- The GPUI action type and its `namespace::Name` string are an **internal detail**. They're never persisted or shown, and may change on a GPUI upgrade (GPUI's own `deprecated_aliases` covers that if needed).
+
+### `CommandSpec`
+A static table (`&'static [CommandSpec]`) in `cad-app/src/commands/`:
+
+| Field | Type | Purpose |
+|---|---|---|
+| `id` | `CommandId` | Stable ID |
+| `aliases` | `&'static [&'static str]` | Old IDs that resolve to this command |
+| `title` | `&'static str` | Menu, palette and tooltip text; also the accessibility name. Copy style is set by `design-system.md` |
+| `category` | `Category` | Menu placement (`App`, `File`, `Edit`, `View`, `Window`, `Help`, or `None` for palette-only) and palette grouping |
+| `submenu` | `Option<&'static str>` | Optional submenu inside the category (for example `"Appearance"` under View for the theme commands) |
+| `keywords` | `&'static [&'static str]` | Extra palette search terms |
+| `default_binding` | `Option<Binding { keys: &'static str, context: KeyContext }>` | GPUI keystroke syntax (`"cmd-k"`) plus the key context it applies in: `None` for global bindings (every `app.*` command, so they work in the Settings window too), or `Workspace`, `Viewport`, `Sketch`, or gpui-component's text-input context `Input` (`gpui-base` `input/base/state.rs:169`) |
+| `os_action` | `Option<OsAction>` | Edit-menu items. In gpui-pre-macos 0.3.16 only `Cut`, `Copy`, `Paste` and `SelectAll` map to native selectors (`cut:`, `copy:`, `paste:`, `selectAll:`) so text fields handle them; `Undo` and `Redo` are dispatched and validated like any other GPUI action (`handleGPUIMenuItem:`), so their routing is ours (below) |
+| `icon` | `Option<Glyph>` | `cad_ui` icon for toolbar, palette and menus |
+| `availability` | `fn(&AppState) -> Availability` | `Enabled`, `Disabled(reason: &'static str)`, or `Hidden` |
+| `kind` | `Ui` or `Doc` | How it runs (below) |
+| `action` | `fn() -> Box<dyn gpui::Action>` | Builds the GPUI action that dispatches this command |
+
+### Generation and dispatch
+- **Actions.** Each command is a GPUI unit action declared with `actions!(cad, [...])`, except `edit.undo` and `edit.redo`, which use gpui-component's own `input::Undo` and `input::Redo` action types (re-exported from `gpui-component` `input/mod.rs:46`; `cad-app` reaches them through `cad_ui::widgets`). The registry maps `CommandId ↔ action TypeId` both ways.
+- **Where handlers live.**
+  - **`app.*` commands are global listeners** (`App::on_action`), so they stay available whatever window is key, including the Settings window (⌘, and ⌘K must work there too).
+  - **`view.*`, `edit.*` and modeling commands are window listeners** registered on the main window's workspace root (or the focused panel, for context-specific commands), so they're available only while the main window is key. With the Settings window key they grey out, as in other Mac apps.
+- **Keybindings.** `App::bind_keys` is called once at start with a `KeyBinding` per `default_binding`. Tooltips and the palette read the live binding back with `Window::bindings_for_action`, so a future user override shows correctly.
+- **Menu bar.** `App::set_menus` is built from the registry, grouped by `category` in a fixed order (App, File, Edit, View, Window, Help). Items with an `os_action` use `MenuItem::os_action`. GPUI's menu validation (installed by `init_app_menus`) asks `App::is_action_available`, which is true only when a handler for the action is registered on the focused dispatch path or globally. So **handlers are registered (`on_action` during render) only while the command's availability is `Enabled`**; `Disabled` commands then grey out in the menu with no extra code, and a stray keystroke for a disabled command does nothing. `Hidden` commands are left out of the generated menus (`set_menus` is re-run when a `Hidden` state changes, which is rare). The three theme commands sit in a **View > Appearance** submenu with `MenuItem::checked` on the current choice; they're also in the palette and the Settings window. Standard items GPUI or AppKit provide (Hide, Hide Others, Quit, Services, Minimize, Zoom) stay native.
+- **Palette.** Lists every registered command that isn't `Hidden`, with its title, keywords, icon, live shortcut, and, for `Disabled`, the reason ("Available in a later version"). Running a disabled entry does nothing and says why.
+- **Toolbar and context menus** reference commands by `CommandId` only; their title, icon, tooltip shortcut and enabled state come from the registry.
+
+### Two kinds of command
+- **`Ui`**: changes app or view state only (theme, panels, palette, settings window, camera, zoom to fit). Runs in `cad-app`. Never an undo step.
+- **`Doc`**: changes the document. The handler builds a typed, serializable `cad_doc::Operation` and calls the **single** `Document::apply(op) -> Result<Change, DocError>` path, which owns validation, undo, and selection-to-restore. That path is Phase 5's. **In Phase 2, every `Doc` command is registered with availability `Disabled("Available in a later version")`**, so menus and the palette already have their final shape.
+- Undo grouping is Phase 5's design; the fixed requirements are in "Phase 5 and Phase 8 requirements" below.
+- **Edit menu routing.**
+  - `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` are `Ui` commands with the matching `os_action`. AppKit sends the native selector to the first responder, so text fields work with no extra code. Model-level cut, copy and paste (bodies, sketch entities) are a later phase's decision and will reuse these IDs.
+  - `edit.undo` and `edit.redo` are `Doc` commands with `os_action` `Undo`/`Redo`. GPUI doesn't route those natively, so cadApp routes them through the dispatch path, using **gpui-component's `input::Undo` and `input::Redo` action types** (re-exported from `cad_ui::widgets`):
+    - **When a text input has focus**, the input's own handler (on its dispatch path, inside the workspace) takes the action, so the menu item is enabled and undoes the text edit.
+    - **Otherwise** the document's handler on the workspace root takes it. That handler **isn't registered in Phase 2**, so the item is greyed out with no extra code. Phase 5 registers it (`Document::undo`/`redo`).
+    - The `CommandId ↔ action` bijection still holds: `input::Undo` ↔ `edit.undo` and `input::Redo` ↔ `edit.redo`, and no other command uses those types.
+
+### The AI (Phase 8)
+- `cad-ai`'s tool schemas map to **`cad_doc::Operation`s**, applied through the same `Document` path, with the same validation as user edits. Read-only tools (`get_model_specs`, `check_printability`) are query APIs on `&Document`, not operations or commands. `cad-ai` does **not** dispatch GPUI actions or `CommandId`s, and stays free of UI crates (ADR 0001).
+- **A `CommandId` is not an AI tool name.** AI tool names are their own public API, defined in `docs/specs/ai-tools.md` (Phase 8).
+- The few UI capabilities the agent may use (for example a viewport snapshot from a standard view for self-checking) go through a narrow trait **defined in `cad-ai`** and implemented by `cad-app` (so no edge points upward). It has **typed methods returning plain values**, for example `fn capture_snapshot(&self, view: StandardView) -> Result<PngBytes, SnapshotError>`, not `CommandId` strings and never GPUI types. Phase 8 decides the method list; it starts empty.
+- Where a `Doc` command and an AI tool do the same thing, both build the same `Operation`. That's tested in Phase 8 (same operation in, same `Change` out).
+
+### Phase 2 seed IDs (fixed by this ADR)
+Bindings are in GPUI keystroke syntax. "none (global)" means a `KeyBinding` with context `None`. This table and the shortcut table in `design-system.md` §13 have the same rows and values.
+
+| ID | Kind | Default binding | Key context | Where it appears |
+|---|---|---|---|---|
+| `app.command_palette` | Ui, global listener | `cmd-k` | none (global) | App menu, palette |
+| `app.settings` | Ui, global listener | `cmd-,` (native) | none (global) | App menu |
+| `app.theme_system`, `app.theme_light`, `app.theme_dark` | Ui, global listener | none | none (global) | View > Appearance (checked), palette, Settings window |
+| `app.about` | Ui, global listener | none | none (global) | App menu |
+| `view.toggle_sidebar` | Ui, main window | `ctrl-cmd-s` (HIG "Show/Hide Sidebar") | Workspace | View menu, palette |
+| `view.toggle_inspector` | Ui, main window | `cmd-alt-i` | Workspace | View menu, palette |
+| `view.toggle_timeline` | Ui, main window | none for now | Workspace | View menu, palette |
+| `view.zoom_to_fit` | Ui, main window | `cmd-0` | Viewport | View menu, palette |
+| `window.focus_next_region` | Ui, main window | `f6` | Workspace | Window menu, palette |
+| `window.focus_prev_region` | Ui, main window | `shift-f6` | Workspace | Window menu, palette |
+| `edit.undo` | Doc, `os_action` Undo; action `input::Undo` | `cmd-z` (native) | Workspace | Edit menu |
+| `edit.redo` | Doc, `os_action` Redo; action `input::Redo` | `cmd-shift-z` (native) | Workspace | Edit menu |
+| `edit.cut`, `edit.copy`, `edit.paste`, `edit.select_all` | Ui, `os_action` (native selectors) | `cmd-x`, `cmd-c`, `cmd-v`, `cmd-a` (native) | Input | Edit menu |
+| `sketch.new`, `feature.extrude`, `feature.revolve`, `feature.fillet` | Doc, disabled ("Available in a later version") | none yet | Workspace | palette |
+| `export.stl`, `export.3mf` | Doc, disabled ("Available in a later version") | none yet | Workspace | palette |
+
+`file.new`, `file.open` and `file.save` are **not registered in Phase 2** (they arrive with the file format work in Phase 7) and aren't seed IDs.
+
+The viewport's `NativeView` host has a focus handle and `.key_context("Viewport")`, so `Viewport` bindings work when it has focus (tasks 2.18 and 2.31). `gpui-base` also binds `cmd-z` / `cmd-shift-z` to `input::Undo` / `input::Redo` in the `Input` context on its own; those bindings aren't ours and don't count against invariant 4.
+
+Task 2.17 may add more `Ui` commands under these rules; it may not change these IDs. `design-system.md` §13 holds the full shortcut table; where it and this table overlap, they must agree (the invariants below check the code).
+
+### Invariant tests (pure `cargo test` in `cad-app`, no GPUI window unless noted)
+1. Every `id` is unique and matches `^[a-z]+(\.[a-z0-9_]+)+$`, and its namespace is in the fixed list.
+2. Every alias matches the same pattern, is unique, and collides with no live ID; no live ID or alias is in `RETIRED`.
+3. **ID snapshot:** the sorted list of live IDs, aliases and retired IDs equals a committed file (`crates/app/tests/command_ids.txt`). Removing an ID without moving it to `aliases` or `RETIRED` fails. Changing the file needs code-review sign-off.
+4. No two commands share a binding in the same key context, and no binding takes a reserved macOS shortcut (⌘Q, ⌘H, ⌥⌘H, ⌘M, ⌘Tab, ⌘Space, ⌃⌘F, ⌘`) except the command that owns it natively.
+5. Every command has a non-empty title (the accessibility name) without a trailing period or a leading or trailing space.
+6. Every `CommandId` referenced by a menu, toolbar, context menu or palette section resolves to a registered command (through an alias only with a warning).
+7. Every registry command with a menu `category` appears exactly once in the generated menu tree, and no two menu items share a key equivalent (task 2.31).
+8. In Phase 2, every `Doc` command's availability is `Disabled` for every fixture `AppState`, except `edit.undo`/`edit.redo` while a text input has focus.
+9. The `CommandId ↔ action` mapping is a bijection: each action type maps to one command and back.
+10. With a GPUI test context (task 2.17): for every command with a `default_binding`, `bindings_for_action` returns that binding in its context (for `edit.undo`/`edit.redo`, gpui-base's own `Input`-context bindings also appear and are ignored).
+11. Every `app.*` command is registered as a global listener, and dispatching it with only the Settings window open still runs it (GPUI test context, task 2.17).
+
+## Phase 5 and Phase 8 requirements (from ai-integration-engineer)
+These are requirements on Phase 5's `cad-doc` design, not Phase 2 work. Phase 5's plan must show how each is met.
+1. **Transactions.** `Document::begin_transaction() -> Txn` with `apply(op)`, `commit()` and `rollback()`. A committed transaction is **one undo step**. `rollback()` restores the exact pre-transaction state, including the selection. A failed `apply` returns `Err` and leaves the transaction open, so the agent can retry. Cancelling an AI turn mid-stream must deliberately roll back or commit what's done so far; a transaction is never left dangling.
+2. **Ownership and preview.** A `Txn` can be held across async awaits, or it has a single owner driven by message passing; Phase 5 picks one and says so. Phase 5 also states its preview model; the recommendation is a live, uncommitted transaction shown in the viewport with Accept and Reject. While an AI transaction is open, user edits are blocked or queued, never interleaved with it.
+3. **Operation and results.**
+   - `Operation` is serde-serializable, and a JSON Schema can be derived from it (`schemars`, which would need an ADR 0001 row and an ADR 0006 entry, or a hand-written mapping).
+   - Entity references are stable IDs that survive undo; IDs from a rolled-back transaction are never reused.
+   - `DocError` is typed, serializable and human-readable (the agent reads it).
+   - `Change` carries the new entity IDs and a short summary.
+   - Every change records its `origin: User | Ai { turn_id }`, so the timeline can tag AI-made steps.
+4. **Queries and long work.** Read-only queries (`get_model_specs`, `check_printability`) are `&Document` query APIs, not operations or commands. Long operations and queries can run off the UI thread or can be cancelled.
+
+## Consequences
+**Easier:**
+- Menus, shortcuts, palette, tooltips and context menus can't disagree; adding a command is one table row plus a handler.
+- Phase 5 and Phase 8 share one validated, undoable operation path, and the AI never gets a back door through the UI.
+- Keymap overrides (later) and AI tool names have a stable key to hang off.
+
+**Harder:**
+- IDs are forever: naming takes care, and the snapshot test adds friction to every ID change (intended).
+- Two names per command (the `CommandId` and the internal GPUI action), kept in sync by the bijection test.
+- `cad_doc::Operation` must be designed in Phase 5 with serialization, validation and transactions in mind, because both the UI and the AI depend on it.
+
+## Revisit if
+- A keymap editor or user keymap file is planned (decide the override format and conflict rules; IDs stay as they are).
+- GPUI changes how menus or action names work in an upgrade such that the `actions!` mapping no longer holds.
+- Phase 8 finds an AI capability that can't be expressed as an `Operation` or a read-only query (prefer extending `Operation` over adding a trait method).

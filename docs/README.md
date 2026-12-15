@@ -10,12 +10,16 @@ This folder is the project's memory. Any markdown file that helps track **what h
 | [DESIGN_BRIEF.md](DESIGN_BRIEF.md) | Product and design decisions from the planning session |
 | [PROGRESS.md](PROGRESS.md) | Running log of completed work, one entry per finished task. The Phase 1 summary is at the top. |
 | [decisions/](decisions/) | Architecture Decision Records (ADRs), one per major technical choice. Start from `TEMPLATE.md`. |
-| [decisions/0001-workspace-layout.md](decisions/0001-workspace-layout.md) | ADR 0001: Cargo workspace layout and crate layering (Accepted, amended 2026-12-14) |
-| [decisions/0002-ui-framework.md](decisions/0002-ui-framework.md) | ADR 0002: UI framework is GPUI with gpui-component, and the viewport is a `CAMetalLayer` (Accepted 2026-12-14) |
+| [decisions/0001-workspace-layout.md](decisions/0001-workspace-layout.md) | ADR 0001: Cargo workspace layout and crate layering (Accepted, amended 2026-12-14 in tasks 1.21 and 2.2: `cad-ui` crate and placement rows) |
+| [decisions/0002-ui-framework.md](decisions/0002-ui-framework.md) | ADR 0002: UI framework is GPUI with gpui-component, and the viewport is a `CAMetalLayer` (Accepted 2026-12-14; amended in task 2.2: wrapper is `cad_ui::widgets`) |
 | [decisions/0003-geometry-kernel.md](decisions/0003-geometry-kernel.md) | ADR 0003: geometry kernel is OCCT via cadrum 0.9.3 (Accepted 2026-12-14) |
 | [decisions/0004-sketch-solver.md](decisions/0004-sketch-solver.md) | ADR 0004: sketch solver is a custom Levenberg–Marquardt solver, with ezpz as the oracle (Accepted 2026-12-14) |
 | [decisions/0005-project-file-format.md](decisions/0005-project-file-format.md) | ADR 0005: project file is a zip with JSON, persistent IDs, and migrations (Accepted 2026-12-14) |
-| [decisions/0006-project-license.md](decisions/0006-project-license.md) | ADR 0006: project license is MIT OR Apache-2.0 (Accepted 2026-12-14) |
+| [decisions/0006-project-license.md](decisions/0006-project-license.md) | ADR 0006: project license is MIT OR Apache-2.0 (Accepted 2026-12-14; amended in task 2.5: icon licenses and new placement rows, `deny.toml` unchanged) |
+| [decisions/0007-ui-layer-structure.md](decisions/0007-ui-layer-structure.md) | ADR 0007: the `cad-ui` crate (tokens, theme, `widgets` seam, components, view models), depending on no `cad-*` crate (Accepted 2026-12-14) |
+| [decisions/0008-command-system.md](decisions/0008-command-system.md) | ADR 0008: one command registry with stable `CommandId`s driving menus, shortcuts, palette and tooltips; the AI uses `cad_doc::Operation`, not UI actions (Accepted 2026-12-14) |
+| [decisions/0009-app-identity-and-settings.md](decisions/0009-app-identity-and-settings.md) | ADR 0009: bundle ID `io.github.dalva8711.cad`, `settings.json` in Application Support, reserved Keychain service (Accepted 2026-12-14) |
+| [decisions/0010-ui-verification.md](decisions/0010-ui-verification.md) | ADR 0010: UI verification: `render_to_image` goldens, accessibility-tree tests, pinned `macos-26` CI, `REQUIRE_GPU`, SELFTEST and cold-start gates (Accepted 2026-12-14) |
 | [specs/](specs/README.md) | Detailed specs for subsystems, written before they're built. The index of specs and evidence is in `specs/README.md`. |
 | [specs/file-format.md](specs/file-format.md) | Spec for the `.cad` project file: layout, encoding, versioning, and migrations (Draft, Phase 1 task 1.18) |
 | [specs/ui-spike-results.md](specs/ui-spike-results.md) | Evidence for ADR 0002: the GPUI viewport check, measurements, and scoring |

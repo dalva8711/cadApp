@@ -1,6 +1,6 @@
 # 0002: UI framework
 
-- **Status:** Accepted (2026-12-14, after the task 1.20 review: [`docs/specs/adr-review.md`](../specs/adr-review.md))
+- **Status:** Accepted (2026-12-14, after the task 1.20 review: [`docs/specs/adr-review.md`](../specs/adr-review.md)). Amended 2026-12-14 (task 2.2, [ADR 0007](0007-ui-layer-structure.md)): GPUI types now live in `cad-ui` and `cad-app`; gpui-component, gpui-base and gpui-kit-assets are `cad-ui` only; the wrapper module is `cad_ui::widgets`.
 - **Date:** 2026-12-14
 - **Phase:** 1 (task 1.14). Wired into `cad-app` and `cad-render` in tasks 1.21–1.25. The weaknesses below are fixed in Phase 2.
 - **Evidence:** [`docs/specs/ui-spike-results.md`](../specs/ui-spike-results.md). Its sections are 1.3 (GPUI viewport), 1.12 (quiet-machine measurements), and **1.14 (weighted scores, gates, and sensitivity)**. Supporting evidence is in [`ui-spike/iced.md`](../specs/ui-spike/iced.md), [`ui-spike/slint.md`](../specs/ui-spike/slint.md), [`ui-spike/gpui.md`](../specs/ui-spike/gpui.md), and [`ui-spike/design-scoring.md`](../specs/ui-spike/design-scoring.md). The spike code is in `spikes/gpui-viewport/` and `spikes/ui/{iced,slint,gpui}/`.
@@ -54,13 +54,14 @@ Totals are out of 100. They come from `ui-spike-results.md` § 1.14.
 **Sensitivity.** GPUI stays the winner when the look weight or the accessibility weight moves by ±5, and even when both move against it at once (look 30, accessibility 5: 72.34 against iced's 71.75). It also survives any single one-point adverse change to the four scores rust-architect assigned. It takes two such changes at once to flip it.
 
 ## Decision
-**cadApp's UI is built on GPUI, through the `gpui-pre` 0.3.16 + `gpui-component` 0.13.0 stack, pinned exactly.** The viewport is a wgpu **31** `CAMetalLayer` hosted in a GPUI `NativeView`, rendered from a dedicated render thread. GPUI types stay in `cad-app`. `cad-render` never depends on GPUI (ADR 0001).
+**cadApp's UI is built on GPUI, through the `gpui-pre` 0.3.16 + `gpui-component` 0.13.0 stack, pinned exactly.** The viewport is a wgpu **31** `CAMetalLayer` hosted in a GPUI `NativeView`, rendered from a dedicated render thread. GPUI types stay in `cad-ui` and `cad-app` (ADR 0007; originally `cad-app` only). `cad-render` never depends on GPUI (ADR 0001).
 
 ### Crates and versions to pin
 These were verified on 2026-12-14 with `cargo info` and the crates.io API. They are declared once in `[workspace.dependencies]` and used only by the crates named below.
 
 ```toml
-# cad-app only (UI shell). gpui-component 0.13.0 requires exactly this gpui-pre snapshot (zed@344bcda).
+# gpui: cad-ui and cad-app; gpui_platform: cad-app; gpui-component, gpui-base, gpui-kit-assets: cad-ui only
+# (ADR 0007, amended in task 2.2). gpui-component 0.13.0 requires exactly this gpui-pre snapshot (zed@344bcda).
 gpui            = { package = "gpui-pre",          version = "=0.3.16", default-features = false, features = ["font-kit"] }
 gpui_platform   = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders"] }
 gpui-component  = { version = "=0.13.0" }
@@ -133,7 +134,7 @@ These items go into the Phase 2 plan (`docs/phase-plans/phase-2.md`) as tasks wi
   - the toolbar has the toolbar role
   - Tab traversal, driven by synthetic `NSEvent`s through `-[NSApplication sendEvent:]`, visits the controls in the expected order
 
-  A human live VoiceOver pass is still required before 1.0, and it's a release-phase checklist item.
+  A human live VoiceOver pass is still required before 1.0, and it's a release-phase checklist item. *(How this is run, the logical `debug_a11y_tree_json()` layer plus this `NSAccessibility` walk in SELFTEST, is fixed in [ADR 0010](0010-ui-verification.md).)*
 
 **Text.** The score is 5.0, and the job is to keep it.
 - Keep `font-kit` on and use `.SystemUIFont`.
@@ -142,7 +143,7 @@ These items go into the Phase 2 plan (`docs/phase-plans/phase-2.md`) as tasks wi
 
 **The look.** The score is 3.0. These items come from `design-scoring.md` § 6, "GPUI".
 - Group the toolbar with separators, and tint the selected tool with the accent color.
-- Use proper CAD glyphs. The spike used generic Lucide icons, for example an upload arrow for Extrude. Commission or choose a permissively licensed set and record its license in `THIRD_PARTY_NOTICES.md`.
+- Use proper CAD glyphs. The spike used generic Lucide icons, for example an upload arrow for Extrude. Commission or choose a permissively licensed set and record its license in `THIRD_PARTY_NOTICES.md`. *(Decided in task 2.5: Lucide (ISC, via gpui-kit-assets) for general icons, plus our own SVG CAD glyphs under the project license; see the ADR 0006 amendment.)*
 - Add the ground grid, a contact shadow, and viewport chips (tool, projection, hints).
 - Put every inspector row on one 4 pt rhythm. Use monochrome tree icons, with the accent only on selection.
 - Make the panels translucent, so that the already-enabled `WindowBackgroundAppearance::Blurred` shows through as sidebar vibrancy.
@@ -157,7 +158,7 @@ These items go into the Phase 2 plan (`docs/phase-plans/phase-2.md`) as tasks wi
 
 **Churn and size, which aren't rubric fixes but are tracked risks:**
 - **Upgrade policy.** Move the five GPUI-stack crates together, at most once per phase unless a fix is needed. Each upgrade PR must pass `SELFTEST`, the accessibility-tree test, and the golden text crops.
-- Keep **our own thin wrapper module** in `cad-app` (`ui::widgets`) between screens and gpui-component. That way an upstream API break touches one module, not every screen.
+- Keep **our own thin wrapper module**, `cad_ui::widgets` in the `cad-ui` crate (ADR 0007; originally `ui::widgets` in `cad-app`), between screens and gpui-component. It is the only module that imports `gpui_component`, and CI checks that `cad-ui` is gpui-component's only dependent. That way an upstream API break touches one module, not every screen.
 - **Binary size.** Track the size in `docs/perf-log.md` from task 1.26. GPUI's 21.75 MB plus OCCT's +22.3 MB is about 44 MB uncompressed, against a ~50 MB *download* budget. Check which gpui-component dependencies are actually linked (for example `lsp-types`, `ropey`, `jiff`, `markdown`, `rust-i18n`) and disable any feature we don't need.
 
 ## Licenses and obligations of the dependencies this ADR adds
@@ -165,9 +166,9 @@ These were verified on 2026-12-14 with `cargo info` and the license files in the
 
 | Component | Version | License | Where | Obligation |
 |---|---|---|---|---|
-| `gpui-pre`, `gpui-pre-platform`, `gpui-pre-macos`, `gpui-pre-apple` and the other `gpui-pre-*` crates | 0.3.16 | Apache-2.0 | `cad-app`, runtime | Ship the Apache-2.0 license text and keep the copyright notices. The crates ship `LICENSE-APACHE` and no `NOTICE` file. Mark any files we modify, if we ever fork. |
-| `gpui-component`, `gpui-base`, `gpui-component-macros` | 0.13.0 | Apache-2.0 | `cad-app`, runtime | Same as above. |
-| `gpui-kit-assets` | 0.13.0 | Apache-2.0 (crate). The bundled **Lucide** icons are **ISC**, and the Feather-derived ones are **MIT** (`LICENSE-LUCIDE`). | `cad-app`, runtime | Keep the ISC and MIT copyright and permission notices in `THIRD_PARTY_NOTICES.md`. |
+| `gpui-pre`, `gpui-pre-platform`, `gpui-pre-macos`, `gpui-pre-apple` and the other `gpui-pre-*` crates | 0.3.16 | Apache-2.0 | `cad-app` and `cad-ui` (ADR 0007), runtime | Ship the Apache-2.0 license text and keep the copyright notices. The crates ship `LICENSE-APACHE` and no `NOTICE` file. Mark any files we modify, if we ever fork. |
+| `gpui-component`, `gpui-base`, `gpui-component-macros` | 0.13.0 | Apache-2.0 | `cad-ui` (ADR 0007), runtime | Same as above. |
+| `gpui-kit-assets` | 0.13.0 | Apache-2.0 (crate). The bundled **Lucide** icons are **ISC**, and the Feather-derived ones are **MIT** (`LICENSE-LUCIDE`). | `cad-ui` (ADR 0007), runtime | Keep the ISC and MIT copyright and permission notices in `THIRD_PARTY_NOTICES.md`. |
 | `accesskit`, `accesskit_macos` | 0.25.2, 0.27.3 | MIT OR Apache-2.0 | `cad-app`, runtime | Keep the notices. |
 | `wgpu` (and `wgpu-core`, `wgpu-hal`, `wgpu-types`, `naga`) | 31.0.1 | MIT OR Apache-2.0 | `cad-render`, runtime | Keep the notices. |
 | `objc2`; `objc2-app-kit`, `objc2-quartz-core` | 0.6.5; 0.3.2 | MIT; Zlib OR Apache-2.0 OR MIT | `cad-app` macOS glue | Keep the notices. |

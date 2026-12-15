@@ -132,7 +132,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance: `grep -n "pending\|CACHED_TIME" docs/PLAN.md docs/PROGRESS.md BUILDING.md` finds no stale Phase 1 CI text, and items 1–24 are ticked or annotated.
 
 ### B. Decisions and spec (before any component code)
-- [ ] **2.2 ADR 0007: UI layer structure, plus amendments to ADR 0001 and 0002** (owner: rust-architect)
+- [x] **2.2 ADR 0007: UI layer structure, plus amendments to ADR 0001 and 0002** (owner: rust-architect)
   - Covers:
     - the `cad-ui` crate and the `app → ui` edge
     - "`cad-ui` depends on no `cad-*` crate"
@@ -140,16 +140,16 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - placement rows: the gpui-component, gpui-base and gpui-kit-assets crates go in `cad-ui` only; `cad-app` keeps `gpui` and `gpui_platform`; `serde` and `serde_json` are added to `cad-app` for settings; a PNG crate goes in as a dev-dependency if 2.8 needs one
     - ADR 0002 updated to say `cad_ui::widgets`
   - Acceptance: the ADR is Accepted after code-reviewer review, and the ADR 0001 tables and diagram match it.
-- [ ] **2.3 ADR 0008: command system** (owner: rust-architect; consult ai-integration-engineer)
+- [x] **2.3 ADR 0008: command system** (owner: rust-architect; consult ai-integration-engineer)
   - Covers:
-    - `CommandId` format `^[a-z]+(\.[a-z_]+)+$`, with IDs treated as public API (deprecate by alias, never rename)
+    - `CommandId` format `^[a-z]+(\.[a-z0-9_]+)+$` (digits allowed after the namespace, so `export.3mf` is valid; widened in the ADR 0008 review), with IDs treated as public API (deprecate by alias, never rename)
     - `CommandSpec` fields
     - registry → GPUI actions, menus, keybindings, palette and tooltips
     - the `Ui` and `Doc` kinds, with availability predicates
     - "the AI uses `cad_doc::Operation`, not UI actions"
     - the narrow allowlist trait for `Ui` commands, decided in Phase 8
   - Acceptance: Accepted, with the invariant-test list written into the ADR.
-- [ ] **2.4 ADR 0009: app identity and settings storage** (owner: rust-architect)
+- [x] **2.4 ADR 0009: app identity and settings storage** (owner: rust-architect)
   - Covers:
     - a neutral bundle ID that is independent of the product name
     - `~/Library/Application Support/<bundle-id>/settings.json` (path resolved through `objc2-foundation`, with no new crate)
@@ -159,7 +159,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the reserved Keychain service `<bundle-id>.claude-api`
     - "no secrets in settings"
   - Acceptance: Accepted, and the bundle ID is written down.
-- [ ] **2.5 ADR 0010: UI verification, plus an amendment to ADR 0006** (owner: rust-architect, with test-engineer)
+- [x] **2.5 ADR 0010: UI verification, plus an amendment to ADR 0006** (owner: rust-architect, with test-engineer)
   - Covers:
     - goldens via `render_to_image`, with `test-support` as a dev-dependency only
     - the pinned CI runner image, CI goldens canonical, `UPDATE_GOLDENS=1`, the tolerances, and diff artifacts
@@ -169,7 +169,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the SELFTEST CI contract
   - ADR 0006 gets the license of the CAD icon set (Lucide is ISC/MIT, plus our own SVGs) and the rows for any new crates.
   - Acceptance: Accepted, and the `cargo deny` license list is unchanged or updated.
-- [ ] **2.6 design-system.md, part 1: foundations** (owner: ui-designer)
+- [x] **2.6 design-system.md, part 1: foundations** (owner: ui-designer)
   - Sections 1–9 of the ui-designer memo:
     - principles
     - two-layer tokens (private primitives; semantic `group.role[.state]`), each with a light and a dark value, in a machine-readable table
@@ -178,9 +178,9 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - radii and shadows
     - materials, with the opaque fallback and the "Reduce transparency" rule
     - motion (120/180/250 ms) and the reduce-motion rule
-    - Lucide at 16 pt with a 1.5 stroke, plus custom CAD glyphs
+    - Lucide at 16 pt with its native 2-unit stroke on the 24 grid, plus custom CAD glyphs on the same grid and stroke (changed in the design-system review from a tuned 1.5 stroke: tuning would mean rewriting every SVG, and the native stroke matches the rest of the set)
   - Acceptance: the token table parses (2.14 will test it); rust-architect confirms every item can be built at the pins.
-- [ ] **2.7 design-system.md, part 2: components, layout, accessibility, review checklist** (owner: ui-designer)
+- [x] **2.7 design-system.md, part 2: components, layout, accessibility, review checklist** (owner: ui-designer)
   - Sections 10–15:
     - a state matrix per component (a missing state is a review blocker)
     - the component catalog (anatomy, tokens, keyboard behavior, accessibility role and label rule)
@@ -194,7 +194,8 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 - [ ] **2.8 Spike: golden capture** (owner: test-engineer; time-box 4 h)
   - Depends on: 2.5
   - Render a small GPUI view with `VisualTestAppContext` at 2× in both themes, capture it with `capture_screenshot`, compare it with the tolerance, and run it twice for determinism.
-  - Acceptance: the capture is byte-stable across two runs on the M4 and on CI, or the measured noise is recorded and the ADR 0010 tolerance adjusted. Findings are added to ADR 0010.
+  - Confirm the main-thread harness: `MacPlatform::new` requires the main thread, so the golden tests run in a `[[test]] harness = false` target whose `main` creates one platform on the main thread and runs the cases serially. Also check whether `HeadlessAppContext` + `current_headless_renderer` works off the main thread under the normal harness; if it does and is stable, it may become the default (ADR 0010 §2).
+  - Acceptance: the capture is byte-stable across two runs on the M4 and on CI, or the measured noise is recorded and the ADR 0010 tolerance adjusted. The chosen capture context and harness shape are recorded. Findings are added to ADR 0010.
 - [ ] **2.9 Spike: accessibility-tree gallery** (owner: ui-designer, with test-engineer; time-box 4 h)
   - Depends on: 2.5
   - Build a gallery with one of each planned primitive: button, radio group, tree, `NumberInput`, command list, notification, switch. Dump `debug_a11y_tree_json()`, walk `accessibilityChildren` in SELFTEST, and list the gaps (numeric value and range, segmented selected state, expanded state, live region).
@@ -237,7 +238,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - spacing is on the 4 pt grid
     - the luminance difference between the sidebar and the viewport in dark is at least a set threshold
     - spec sync: the tokens in the code equal the table in `design-system.md`
-    - token lint: no `rgb(`, `rgba(`, `hsla(` or `text_size(`, and no font-size `px(` literal, outside `tokens.rs` and `style.rs`
+    - token lint: no `rgb(`, `rgba(`, `hsla(` or `text_size(`, and no font-size `px(` literal, outside the `cad_ui` `tokens` and `theme` modules (ADR 0007)
   - Acceptance: all of these run in `cargo test --workspace`, and each fails when a mutation is injected (proved once, then reverted).
 - [ ] **2.15 Golden and accessibility test harness** (owner: test-engineer)
   - Depends on: 2.8, 2.9, 2.12
@@ -266,6 +267,8 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Depends on: 2.10, 2.13, 2.15, 2.16
   - Title bar integration with the real document name ("Untitled"), a 16 pt gap after the traffic lights, and a semibold title step (items 5 and 7).
   - Resizable left sidebar (default 240, range 200–360), center viewport, right inspector (280), and bottom timeline region. Collapse rules. Minimum window 960×600.
+  - The viewport's `NativeView` host gets a focus handle and `.key_context("Viewport")`, so it is a Tab stop and `Viewport`-context bindings (`view.zoom_to_fit`, cmd-0) work when it has focus (ADR 0008).
+  - F6 / shift-F6 move focus between regions (`window.focus_next_region`, `window.focus_prev_region`).
   - Acceptance:
     - goldens at 960×600 and 1440×900 in both themes
     - a layout test asserts that no element bounds overlap at the minimum size
@@ -362,7 +365,8 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the list has accessibility roles
 - [ ] **2.31 Native menu bar and shortcuts** (owner: rust-architect; ui-designer reviews)
   - Depends on: 2.17
-  - `set_menus` generated from the registry: App (About, Settings ⌘,, Hide, Quit), File, Edit (`OsAction` Undo, Redo, Cut, Copy, Paste, Select All), View, Window, Help. Menu validation greys out unavailable commands.
+  - `set_menus` generated from the registry: App (About, Settings ⌘,, Hide, Quit), File, Edit (`OsAction` Undo, Redo, Cut, Copy, Paste, Select All), View (including an Appearance submenu with the three theme commands, `MenuItem::checked` on the current one), Window, Help. Menu validation greys out unavailable commands.
+  - `view.zoom_to_fit` (cmd-0) is bound in the `Viewport` key context, so it depends on the viewport host's focus handle and `.key_context("Viewport")` from 2.18. `app.*` bindings have no key context (global), so they work in the Settings window.
   - Acceptance:
     - a unit test: every registry command with a menu category appears exactly once, and there are no duplicate key equivalents
     - SELFTEST walks the `NSMenu` tree and performs a safe subset (theme, palette, settings), asserting that the effects happen

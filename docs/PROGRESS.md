@@ -4,6 +4,30 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 tasks 2.2–2.7 done (ADRs 0007–0010, design-system spec)
+- ADRs, all Accepted:
+  - [0007](decisions/0007-ui-layer-structure.md): new `cad-ui` crate and view-model boundary
+  - [0008](decisions/0008-command-system.md): one command registry for menus, shortcuts, ⌘K and tooltips, plus Phase 5 and 8 requirements for transactions, Operation serde/schema and the AI trait
+  - [0009](decisions/0009-app-identity-and-settings.md): bundle ID `io.github.dalva8711.cad` and the settings file
+  - [0010](decisions/0010-ui-verification.md): goldens, accessibility-tree tests, `REQUIRE_GPU` and the cold-start gate
+- Amended ADRs 0001, 0002 and 0006.
+- [design-system.md](specs/design-system.md):
+  - 41 colour tokens, light and dark, with one fixed accent: `#0A62D6` light, `#2670E0` dark
+  - every contrast pair is computed and passes
+  - one shortcut table that matches ADR 0008
+- Reviews:
+  - rust-architect checked buildability at the pins
+  - ai-integration-engineer reviewed ADR 0008
+  - code-reviewer approved after 3 rounds
+- Judgment calls while the user was away:
+  - command IDs may contain digits, so `export.3mf` is valid
+  - ctrl-cmd-S toggles the sidebar and cmd-alt-I the inspector
+  - selected-row labels use `text.primary`, and the accent is for glyphs only
+  - corners are plain rounded, with no squircle
+  - Reduce Motion makes fades instant too
+  - Lucide keeps its native stroke
+  - `file.*` commands are not registered in Phase 2
+
 ## 2026-12-14: Phase 2 started; 2.1 done (Phase 1 doc hygiene)
 - Fixed the stale CI-in-progress text in `PLAN.md` and `PROGRESS.md`. CI is green on `main` (run 49359100555). `BUILDING.md` has no placeholder left, and its cached times are recorded.
 - Ticked [adr-review.md §6](specs/adr-review.md) items 1–24 after checking each against [reviews/1.21-1.22.md](specs/reviews/1.21-1.22.md), the manifests and the code. Item 10 (fail-closed build) rests on the review's recorded run and was not re-run.
