@@ -53,6 +53,9 @@ fn main() {
     let app = gpui_platform::application().with_assets(widgets::AppAssets);
     app.run(|cx: &mut App| {
         widgets::init(cx);
+        // A numeric field hides the pointer while its label is scrubbed (cad-ui makes no AppKit
+        // calls, so the host supplies this).
+        cad_ui::number_field::install_pointer_visibility(cx, native::set_pointer_hidden);
         settings::app::init(cx);
         commands::install(cx, &workspace::app_command_sink());
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);

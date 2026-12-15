@@ -22,6 +22,18 @@ pub use gpui_component::Root;
 /// handler (Phase 5) takes undo and redo otherwise.
 pub use gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 
+/// The single-line text input's state and events (the engine under `NumberField`, task 2.25).
+/// Only the state type and its events cross the seam; the element is built by [`text_core`].
+pub use gpui_component::input::{InputEvent, InputState};
+
+/// The input engine's key actions that a field with its own meaning for those keys takes first
+/// (the numeric field steps on Up and Down, and reverts on Escape).
+pub mod actions {
+    pub use gpui_base::actions::{SelectDown, SelectUp};
+    pub use gpui_base::input::{AddCursorAbove, AddCursorBelow};
+    pub use gpui_component::input::{Escape, MoveDown, MoveUp};
+}
+
 /// Component-library items the rest of `cad-ui` maps onto (for example `theme`), kept behind this
 /// module so `gpui_component` is named in one place.
 pub(crate) mod component {
@@ -231,6 +243,47 @@ pub fn tooltip(
             })
     })
     .build(window, cx)
+}
+
+/// A new single-line input state (text engine, caret, selection, undo) for a field of our own.
+pub fn new_input_state(window: &mut Window, cx: &mut gpui::Context<InputState>) -> InputState {
+    InputState::new(window, cx)
+}
+
+/// The bare text element of an input: no frame, border, fill, padding or focus ring (the owner
+/// draws those from tokens). `label` is its accessibility name; `read_only` keeps the caret and
+/// copying but refuses edits. Style it like any element (color, type step, alignment).
+#[must_use]
+pub fn text_core(
+    state: &gpui::Entity<InputState>,
+    label: SharedString,
+    read_only: bool,
+    disabled: bool,
+) -> impl gpui::Styled + IntoElement {
+    gpui_component::input::Input::new(state)
+        .appearance(false)
+        .bordered(false)
+        .focus_bordered(false)
+        .aria_label(label)
+        .readonly(read_only)
+        .disabled(disabled)
+        .p_0()
+}
+
+/// Text that is shown and announced by assistive technology whenever it changes (polite, or
+/// assertive for an error that blocks the task). Give it a stable `id`.
+#[must_use]
+pub fn live_region(
+    id: impl Into<gpui::ElementId>,
+    text: impl Into<SharedString>,
+    assertive: bool,
+) -> impl gpui::Styled + IntoElement {
+    let region = gpui_component::live_region::LiveRegion::new(id, text);
+    if assertive {
+        region.assertive()
+    } else {
+        region
+    }
 }
 
 /// An icon element for tree rows and the like.

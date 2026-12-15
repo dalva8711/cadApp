@@ -274,4 +274,16 @@ pub enum InspectorEvent {
         /// The new value. `cad-app` validates it before applying.
         value: PropValue,
     },
+    /// The user is still dragging a scrub: show `value` live (a viewport preview), but do not
+    /// change the document or add an undo step. One [`InspectorEvent::Commit`] follows on
+    /// release; if the drag is cancelled or returns to the start, a `Preview` with the stored
+    /// value follows instead. Consumers that do not preview can ignore it. A consumer that does preview must also
+    /// clear a row's preview when the row goes away mid-drag (selection change, rebuild): the
+    /// field restores its own value but cannot tell a vanished row's consumer.
+    Preview {
+        /// The row.
+        key: RowKey,
+        /// The value to show now. Not validated and not stored.
+        value: PropValue,
+    },
 }

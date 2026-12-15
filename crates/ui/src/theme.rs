@@ -3,6 +3,8 @@
 //! The component library is reached through [`crate::widgets`], which stays the only module that
 //! names `gpui_component`.
 
+use std::sync::{Arc, LazyLock};
+
 use gpui::{Hsla, Rgba as GpuiRgba, WindowAppearance, px};
 
 use crate::tokens::{self, Material, Rgba};
@@ -172,10 +174,23 @@ pub fn shadows(c: &Colors, e: tokens::Elevation) -> Vec<gpui::BoxShadow> {
     ]
 }
 
+/// The `tnum` OpenType feature, shared so every numeric element uses one allocation (the
+/// gpui-pre 0.3.16 type holds an `Arc<Vec<..>>`, so it cannot be a `const`).
+pub static TNUM: LazyLock<gpui::FontFeatures> =
+    LazyLock::new(|| gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)])));
+
 /// Applies a named step of the type scale to a styled element. This is the only way screens set
 /// a font size (the token lint of task 2.14 forbids `text_size(` outside `cad_ui::{tokens, theme}`).
 /// Sets size and weight; line height and tracking are left to the caller's layout.
 pub trait TypeStyle: gpui::Styled + Sized {
+    /// Tabular figures (`tnum`): every digit has the same width, so columns of numbers line up
+    /// and a live value does not jitter while it changes (spec section 3). Use on every numeric
+    /// readout and field.
+    #[must_use]
+    fn tabular(self) -> Self {
+        self.font_features(TNUM.clone())
+    }
+
     /// Set the font size and weight of `step`.
     #[must_use]
     fn type_step(self, step: tokens::TypeStep) -> Self {

@@ -99,6 +99,23 @@ pub fn reduce_motion_enabled() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
+/// Hides or shows the mouse pointer for a numeric field's scrub drag (design-system.md section
+/// 10.7). `NSCursor` hide and unhide are counted, so this keeps its own flag and never nests: a
+/// repeated hide or unhide is ignored. Main thread only.
+pub fn set_pointer_hidden(hidden: bool) {
+    use objc2_app_kit::NSCursor;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static HIDDEN: AtomicBool = AtomicBool::new(false);
+    if MainThreadMarker::new().is_none() || HIDDEN.swap(hidden, Ordering::Relaxed) == hidden {
+        return;
+    }
+    if hidden {
+        NSCursor::hide();
+    } else {
+        NSCursor::unhide();
+    }
+}
+
 /// Observes `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` (Reduce Transparency and
 /// Reduce Motion both post it) and sends `()` on each
 /// change. Dropping it removes the observer.
