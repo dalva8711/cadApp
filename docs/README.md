@@ -28,6 +28,10 @@ This folder is the project's memory. Any markdown file that helps track **what h
 | [specs/screenshots/](specs/screenshots/) | Hello cube screenshots, light and dark (`hello-cube-light.png`, `hello-cube-dark.png`) |
 | [perf-log.md](perf-log.md) | Performance measurements over time, kept by `performance-auditor`. **Created 2026-12-14** (Phase 1 task 1.26, baseline at commit `1b5847a`). |
 | [phase-plans/](phase-plans/) | Detailed plan for each phase, **required and approved by the user before the phase starts**. Start from `TEMPLATE.md`. Phase 1 is in [phase-1.md](phase-plans/phase-1.md). |
+| [phase-plans/phase-2.md](phase-plans/phase-2.md) | Phase 2 plan (design system and app shell). **Draft, awaiting user approval.** |
+| [phase-plans/phase-2-ui-input.md](phase-plans/phase-2-ui-input.md) | Phase 2 planning input from the ui-designer: spec outline, component build order, verification, risks |
+| [phase-plans/phase-2-arch-input.md](phase-plans/phase-2-arch-input.md) | Phase 2 planning input from the rust-architect: `cad-ui` crate, command registry, settings, testing, ADRs 0007–0010 |
+| [phase-plans/phase-2-lib-facts.md](phase-plans/phase-2-lib-facts.md) | Library facts for gpui-pre 0.3.16 and gpui-component 0.13.0, checked against the pinned sources |
 | [../spikes/README.md](../spikes/README.md) | Throwaway Phase 1 prototypes (`spikes/`), their purpose, the run commands, and the version census. Deleted after Phase 2. |
 | [../scripts/](../scripts/) | Helper scripts: `fetch-occt.sh` (sha256-verified OCCT fetch), `test-fetch-occt.sh` (its offline self-test), and `perf-baseline.sh` (the performance baseline) |
 | [../BUILDING.md](../BUILDING.md) | How to build the app from a clean checkout, including the OCCT fetch step |

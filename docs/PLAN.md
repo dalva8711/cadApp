@@ -10,7 +10,7 @@ Working name: **cadApp** (to be renamed later). The product decisions behind thi
 |---|---|
 | 0: Setup | ✅ Done (2026-12-13) |
 | 1: Spikes and decisions | ✅ Done (2026-12-14). Plan: [phase-1.md](phase-plans/phase-1.md) |
-| 2: Design system and app shell | ⏭ Next. Planning required first |
+| 2: Design system and app shell | 🚧 In progress (plan approved 2026-12-14). Plan: [phase-2.md](phase-plans/phase-2.md) |
 | 3–10 | Not started |
 
 ---

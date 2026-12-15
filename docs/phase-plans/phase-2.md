@@ -1,0 +1,482 @@
+# Phase 2: Design system and app shell (detailed plan)
+
+- **Status:** Approved by user (2026-12-14). In progress.
+- **Date:** 2026-12-14
+- **Source:** `docs/PLAN.md` § Phase 2
+- **Inputs:** [phase-2-ui-input.md](phase-2-ui-input.md) (ui-designer), [phase-2-arch-input.md](phase-2-arch-input.md) (rust-architect), [phase-2-lib-facts.md](phase-2-lib-facts.md) (library facts checked against the pinned sources), [ADR 0001](../decisions/0001-workspace-layout.md), [ADR 0002](../decisions/0002-ui-framework.md), [reviews/1.24-ui.md](../specs/reviews/1.24-ui.md), [reviews/phase-1.md](../specs/reviews/phase-1.md)
+
+## Questions for the user (answer before starting)
+Each question has a recommended default. "Use the defaults" is a fine answer.
+
+1. **Sidebar look.** Should the left sidebar be see-through and "frosted" like Finder and Notes? On some Macs, or with "Reduce transparency" turned on, it would fall back to a plain soft-gray panel automatically.
+   *Default: yes, frosted, with the automatic plain fallback.*
+2. **Highlight color.** Should selected buttons and highlights use the accent color chosen in your Mac's System Settings, or one fixed cadApp color?
+   *Default: follow your Mac's accent color, as Apple's own apps do.*
+3. **Units.** Should cadApp show millimeters only for now, with inches possibly added later as a setting?
+   *Default: millimeters only. Slicers and 3D printing work in mm.*
+4. **Name and icon.** OK to keep the working name "cadApp" and a simple placeholder icon (a rounded square with a clean cube) until closer to release?
+   *Default: yes. The name is decided before packaging (Phase 10). The internal app ID chosen now won't need to change.*
+
+### Answers (user, 2026-12-14)
+1. Sidebar: **frosted**, with the automatic plain-gray fallback (default).
+2. Highlight color: **one fixed cadApp accent color** (not the default). The accent is a design-system token with a light value and a dark value. There is no Accent setting, and the contrast test checks only the fixed accent. Tasks 2.13, 2.14 and 2.34 follow this.
+3. Units: **millimeters only** (default).
+4. Name and icon: **keep "cadApp" and a placeholder cube icon** until near release (default).
+
+Already decided in `PLAN.md`, so not asked again: the theme follows the Mac's light/dark setting, with an override in Settings.
+
+## Goal and exit check
+Make the app feel like a polished Mac app before it can model anything. Every check is automated. No step depends on someone looking at the screen by hand.
+
+**Exit check (measurable):**
+- [ ] **ui-designer sign-off against the spec.** `docs/specs/reviews/phase-2-ui.md` says APPROVE, with every item in the review checklist of `docs/specs/design-system.md` passing and no blockers.
+- [ ] **Blind look re-score of at least 4.0**, using the 1.13 rubric, done by a ui-designer in a clean context working only from the images. A score below 3.5 reopens ADR 0002, as its "Revisit if" section says.
+- [ ] **Both themes correct:**
+  - shell and component-gallery goldens pass in light and dark
+  - the WCAG contrast test passes for every text/surface pair in both themes
+  - SELFTEST shows that a live system theme switch changes the shell, the `NativeView` background and the renderer clear color
+  - zero unlabeled nodes in the accessibility tree
+- [ ] **Cold start under 1 s.** Measured on the bundled `.app` from launch to the first frame that shows both the shell and the first viewport frame. The CI median of 3 runs must be under 1000 ms (hard fail). The local median is logged in `perf-log.md` and must stay under 2× the Phase 1 baseline (about 230 ms).
+- [ ] **PLAN.md scope delivered:**
+  - `specs/design-system.md`
+  - toolbar, sidebar, inspector, segmented control, numeric field with units and scrubbing, popover, toasts, ⌘K palette
+  - the four-region layout
+  - theme follows the system, with an override in a Settings window
+  - native menus and shortcuts, trackpad gestures, and an app icon in a `.app` bundle
+- [ ] **CI green on `main`:** fmt, clippy, tests, licenses, goldens, SELFTEST (on the bundled app, with `REQUIRE_GPU=1`) and the cold-start gate.
+
+## Approach
+
+**Decisions first, then risky spikes, then build.**
+1. Four ADRs and the design-system spec come first, because every later task builds against them.
+2. Four time-boxed spikes then retire the unknowns before any component work:
+   - golden-image capture
+   - the accessibility tree
+   - live-resize lag
+   - window blur
+3. Components then land in the ui-designer's build order. Each one ships with its tokens, all states, accessibility labels and goldens before the next one starts.
+
+**Key design choices** (details in the input memos):
+- **A new `cad-ui` crate** (ADR 0007).
+  - It holds the tokens, the theme mapping, the `widgets` seam (the only importer of `gpui-component`) and the components.
+  - It depends on no `cad-*` crate. Components render plain view models (`TreeModel`, `InspectorModel`, `TimelineModel`) and emit plain events.
+  - `cad-app` keeps the window, menus, `AppState`, settings, viewport glue and fixtures, and converts tokens into `cad_render::Theme` (this fixes N7).
+  - Why a crate rather than a folder: component tests then build without OCCT, the seam is enforced by CI (this fixes N4), and the Phase 8 chat panel has a home.
+- **One command registry** (ADR 0008).
+  - Stable, namespaced `CommandId`s, each turned into a GPUI action. The menu bar, keybindings, tooltips and the ⌘K palette are all generated from this one table.
+  - `Doc` commands are registered but disabled until Phase 5.
+  - The Phase 8 AI calls `cad_doc::Operation`s, not UI actions.
+- **App identity and settings** (ADR 0009).
+  - A neutral bundle ID, so it survives a rename.
+  - `settings.json` lives in Application Support, with a schema version, preserved unknown keys, atomic writes, and a corrupt-file fallback.
+  - The Keychain service name for Phase 8 is reserved now.
+- **UI verification** (ADR 0010).
+  - Goldens use `VisualTestAppContext::capture_screenshot` (`render_to_image`), which needs no Screen Recording permission. The `test-support` feature is a dev-dependency only.
+  - Accessibility tests use `Window::debug_a11y_tree_json()`, plus a real `NSAccessibility` walk in SELFTEST.
+  - The CI runner image is pinned, and CI-generated goldens are canonical. Tolerance: per-channel delta ≤ 2, and ≤ 0.1 % of pixels differ.
+  - `REQUIRE_GPU=1` and the cold-start gate are CI requirements.
+- **Vibrancy (reconciling the two memos).**
+  - Task 2.11 is a cheap 2-hour upfront check: whole-window `WindowBackgroundAppearance::Blurred`, translucent `surface.sidebar` and `surface.toolbar` tokens, opaque panes elsewhere, and an opaque fallback step (also used when macOS "Reduce transparency" is on, and for goldens).
+  - The 1-day spike that hosts an `NSVisualEffectView` in a `NativeView` behind the sidebar (2.40) runs **only if** the blind re-score is below 4.0 and the sidebar material is named as a cause.
+  - This matches the architect's cost concern and still gives the ui-designer early evidence.
+- **No GPUI-stack upgrade in Phase 2.** gpui-pre 0.3.16 is still the latest, and gpui-component 1.0 is still on `gpui =0.3.0` without AccessKit. Upstream is re-checked once, at the phase review.
+- **Reuse before building.** Toolbar, tree, popover, menu, notification, command, setting and tooltip are wrapped from gpui-component. Only two components are custom:
+  - the segmented control (the macOS thumb doesn't match gpui-component's tabs)
+  - `NumberField` (it needs units, scrubbing and an accessible value)
+  - Each component task records whether it wraps or forks.
+
+**Specs and ADRs that must exist before component code (tasks 2.2–2.7):** ADR 0007 plus the amendments to ADR 0001 and 0002; ADR 0008; ADR 0009; ADR 0010 plus the amendment to ADR 0006; `docs/specs/design-system.md`.
+
+**Phase-wide rules:**
+- **Commits.** One commit per task, prefixed with the task number (`2.13: tokens`), pushed after each task.
+- **Startup budget.** No task may add more than 30 ms to cold start. `scripts/perf-baseline.sh` runs in each UI task's test step.
+- **Look-ahead.** View models include `AiMade` and `Error` row states and `PropValue::Length` in mm now, because Phases 5, 6 and 8 need them and adding a variant later would churn the goldens.
+
+## Risks
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Window blur doesn't read as a sidebar material, or behaves differently across machines | Medium | Medium | 2.11 upfront check; opaque fallback that already looks right; conditional 2.40 spike; goldens always use the opaque step |
+| The accessibility tree in GPUI 0.3.16 lacks control semantics (slider value, selected, expanded) | Medium | High (ADR 0002 revisit trigger) | 2.9 gallery spike lists the gaps before component work; prefer gpui-component's accessible primitives; fall back to labels that carry state ("Light, selected"); a local `[patch]`, not a framework change, if a fork is ever unavoidable |
+| `CAMetalLayer` lags or shows gaps during live resize; `contentsScale` goes stale (N3) | Medium | Medium | 2.10 synthetic resize spike before the shell layout is final; ADR 0002 mitigations (matching background, main-thread resize, `presentsWithTransaction`) |
+| Golden images are flaky (fonts, AA, OS version, GPU) | Medium | Medium | Pinned runner image, CI goldens canonical, perceptual tolerance, fixed 2× scale and clock, viewport masked, few goldens; local OS mismatch only warns |
+| `render_to_image` captures only GPUI's scene, not the `NativeView` viewport | Certain | Low | The viewport keeps its own offscreen goldens; the blind-score images composite the offscreen viewport render into the viewport rectangle (2.39) |
+| Restyling gpui-component to look like macOS costs more than expected | Medium | Medium | Tokens are mapped onto its `Theme` in one place; a fork-vs-wrap decision per component; only the segmented control and `NumberField` are custom by plan |
+| Scope creep in `NumberField` (expressions) and the palette (fuzzy search, recents) | Medium | Medium | Expressions are out of scope (Phase 4/5); the palette has simple fuzzy ranking only; Settings is limited to Appearance |
+| CI time and macOS runner capacity grow with goldens, SELFTEST and the bundle | Medium | Low | `cad-ui` tests don't link OCCT; cached builds; one SELFTEST run; record the CI time in 2.41 |
+| Cold start regresses (fonts, icons, second window, settings I/O) | Low | High (exit check) | Per-task 30 ms budget; settings read is small, synchronous and bounded; the settings window is created lazily; async viewport readiness (N2) is held in reserve |
+| `test-support` leaks into the release binary | Low | Medium | Dev-dependency feature only; CI checks `cargo tree -e features -p cad-app` in release (2.38) |
+| A corrupt `settings.json` crashes the app | Low | High | Typed load with a fallback to defaults, rename to `.bad`, a toast, and a fuzz-style test (2.33) |
+| GPUI-stack churn mid-phase | Low | High | Exact pins; no upgrade in Phase 2; any bump is its own PR, gated by SELFTEST, the accessibility test and the goldens |
+
+## Out of scope
+- **Modeling:** sketching, features, picking, and real document binding. Panels are fed by fixtures only, and `Doc` commands are disabled with "Available in a later version".
+- **Viewport rendering work** (Phase 3): edge lines and silhouettes (1.24-ui item 4, rendering part), view cube, standard views, grid, build plate. Phase 2 adds viewport color tokens and trackpad orbit/zoom only.
+- **Inches or other units** (unless the user answers question 3 otherwise), and expressions in numeric fields.
+- **Settings beyond Appearance:** theme and a read-only "Units: Millimeters" placeholder. Printer profiles are Phase 6, and the API key is Phase 8.
+- **Real timeline content:** a placeholder strip only.
+- **An increased-contrast theme:** noted as future work in the spec.
+- **A keymap editor:** shortcuts come from the registry only.
+- **Distribution:** signing, notarization, DMG and auto-update (Phase 10). Windows and Linux.
+- **Onboarding and localization.**
+- **Upgrading gpui-pre or gpui-component.**
+- **Deleting `spikes/`.** That happens after Phase 2 is done, per `spikes/README.md`.
+
+## Tasks
+Ordered by dependency, with risky work first. Each task takes about half a day or less, except where a time-box says otherwise. Every implementation task follows the CLAUDE.md workflow: implementer → test-engineer → code-reviewer (plus ui-designer for UI) → docs-keeper. UI acceptance always includes goldens in both themes and an accessibility-tree assertion.
+
+### A. Housekeeping
+- [ ] **2.1 Phase 1 doc hygiene** (owner: docs-keeper)
+  - Fix the stale "CI-green pending" text at `PLAN.md:67`, `PROGRESS.md:26` (exit-check row) and `PROGRESS.md:32` ("Cached CI time not recorded"). CI went green at run 49359100555, and `BUILDING.md` already records the cached times (2 min 9 s and 2 min 32 s).
+  - Confirm that no `CACHED_TIME` placeholder remains in `BUILDING.md`.
+  - Tick the checkboxes for items 1–24 in [adr-review.md §6](../specs/adr-review.md) after checking each one against [reviews/1.21-1.22.md](../specs/reviews/1.21-1.22.md) and the code. Leave any item that can't be verified unticked, with a note.
+  - Acceptance: `grep -n "pending\|CACHED_TIME" docs/PLAN.md docs/PROGRESS.md BUILDING.md` finds no stale Phase 1 CI text, and items 1–24 are ticked or annotated.
+
+### B. Decisions and spec (before any component code)
+- [ ] **2.2 ADR 0007: UI layer structure, plus amendments to ADR 0001 and 0002** (owner: rust-architect)
+  - Covers:
+    - the `cad-ui` crate and the `app → ui` edge
+    - "`cad-ui` depends on no `cad-*` crate"
+    - the view-model and event boundary
+    - placement rows: the gpui-component, gpui-base and gpui-kit-assets crates go in `cad-ui` only; `cad-app` keeps `gpui` and `gpui_platform`; `serde` and `serde_json` are added to `cad-app` for settings; a PNG crate goes in as a dev-dependency if 2.8 needs one
+    - ADR 0002 updated to say `cad_ui::widgets`
+  - Acceptance: the ADR is Accepted after code-reviewer review, and the ADR 0001 tables and diagram match it.
+- [ ] **2.3 ADR 0008: command system** (owner: rust-architect; consult ai-integration-engineer)
+  - Covers:
+    - `CommandId` format `^[a-z]+(\.[a-z_]+)+$`, with IDs treated as public API (deprecate by alias, never rename)
+    - `CommandSpec` fields
+    - registry → GPUI actions, menus, keybindings, palette and tooltips
+    - the `Ui` and `Doc` kinds, with availability predicates
+    - "the AI uses `cad_doc::Operation`, not UI actions"
+    - the narrow allowlist trait for `Ui` commands, decided in Phase 8
+  - Acceptance: Accepted, with the invariant-test list written into the ADR.
+- [ ] **2.4 ADR 0009: app identity and settings storage** (owner: rust-architect)
+  - Covers:
+    - a neutral bundle ID that is independent of the product name
+    - `~/Library/Application Support/<bundle-id>/settings.json` (path resolved through `objc2-foundation`, with no new crate)
+    - `schema_version`, preserved unknown keys, atomic write plus `fsync` plus rename, and a ~500 ms debounce
+    - the corrupt-file policy (defaults, `.bad` rename, toast)
+    - the `CADAPP_CONFIG_DIR` test override
+    - the reserved Keychain service `<bundle-id>.claude-api`
+    - "no secrets in settings"
+  - Acceptance: Accepted, and the bundle ID is written down.
+- [ ] **2.5 ADR 0010: UI verification, plus an amendment to ADR 0006** (owner: rust-architect, with test-engineer)
+  - Covers:
+    - goldens via `render_to_image`, with `test-support` as a dev-dependency only
+    - the pinned CI runner image, CI goldens canonical, `UPDATE_GOLDENS=1`, the tolerances, and diff artifacts
+    - accessibility-tree tests (logical and `NSAccessibility`)
+    - `REQUIRE_GPU=1`
+    - the cold-start CI gate (median of 3, under 1000 ms) and the redefined `FIRST_PRESENT_MS`
+    - the SELFTEST CI contract
+  - ADR 0006 gets the license of the CAD icon set (Lucide is ISC/MIT, plus our own SVGs) and the rows for any new crates.
+  - Acceptance: Accepted, and the `cargo deny` license list is unchanged or updated.
+- [ ] **2.6 design-system.md, part 1: foundations** (owner: ui-designer)
+  - Sections 1–9 of the ui-designer memo:
+    - principles
+    - two-layer tokens (private primitives; semantic `group.role[.state]`), each with a light and a dark value, in a machine-readable table
+    - type scale (named steps only, tabular figures)
+    - 4 pt spacing grid, control heights, hit targets of at least 28 pt, panel sizes
+    - radii and shadows
+    - materials, with the opaque fallback and the "Reduce transparency" rule
+    - motion (120/180/250 ms) and the reduce-motion rule
+    - Lucide at 16 pt with a 1.5 stroke, plus custom CAD glyphs
+  - Acceptance: the token table parses (2.14 will test it); rust-architect confirms every item can be built at the pins.
+- [ ] **2.7 design-system.md, part 2: components, layout, accessibility, review checklist** (owner: ui-designer)
+  - Sections 10–15:
+    - a state matrix per component (a missing state is a review blocker)
+    - the component catalog (anatomy, tokens, keyboard behavior, accessibility role and label rule)
+    - layout: four regions, a minimum window of 960×600, collapse rules, and focus order toolbar → sidebar → viewport → inspector → timeline
+    - accessibility rules
+    - empty, error and loading patterns, with plain-language copy for beginners
+    - the review checklist and a changelog
+  - Acceptance: every PLAN.md Phase 2 component has a catalog entry, and the checklist is what 2.42 signs against.
+
+### C. De-risk spikes (time-boxed; each ends in a written finding in the phase plan or ADR)
+- [ ] **2.8 Spike: golden capture** (owner: test-engineer; time-box 4 h)
+  - Depends on: 2.5
+  - Render a small GPUI view with `VisualTestAppContext` at 2× in both themes, capture it with `capture_screenshot`, compare it with the tolerance, and run it twice for determinism.
+  - Acceptance: the capture is byte-stable across two runs on the M4 and on CI, or the measured noise is recorded and the ADR 0010 tolerance adjusted. Findings are added to ADR 0010.
+- [ ] **2.9 Spike: accessibility-tree gallery** (owner: ui-designer, with test-engineer; time-box 4 h)
+  - Depends on: 2.5
+  - Build a gallery with one of each planned primitive: button, radio group, tree, `NumberInput`, command list, notification, switch. Dump `debug_a11y_tree_json()`, walk `accessibilityChildren` in SELFTEST, and list the gaps (numeric value and range, segmented selected state, expanded state, live region).
+  - Acceptance: a gap table with a chosen fallback for each gap, in `docs/specs/ui-spike/a11y-gaps.md`. Any gap with no fallback is escalated as the ADR 0002 revisit trigger before 2.12 starts.
+- [ ] **2.10 Spike: live-resize lag and stale `contentsScale` (N3)** (owner: graphics-engineer; time-box 4 h)
+  - A SELFTEST step resizes the window through `setFrame` over 30 steps. At each step, the renderer reports its drawable size.
+  - A test hook simulates a change of backing scale.
+  - Acceptance:
+    - the drawable size matches view bounds × scale within 2 frames at every step
+    - no frame is presented at a stale size
+    - `contentsScale` updates on a scale change
+    - the chosen mitigation is recorded in ADR 0002's verification section
+- [ ] **2.11 Check: window blur plus translucent tokens** (owner: ui-designer; time-box 2 h)
+  - Enable `WindowBackgroundAppearance::Blurred` and apply translucent `surface.sidebar` and `surface.toolbar` over it, with opaque panes elsewhere.
+  - Acceptance:
+    - SELFTEST asserts that the window has an `NSVisualEffectView` in its view hierarchy
+    - SELFTEST asserts that the opaque fallback is used when `accessibilityDisplayShouldReduceTransparency` is true (forced by a test hook)
+    - a written go/no-go for real blur (skipped if the user answers "plain" to question 1)
+    - the conditional 2.40 stays parked unless 2.39 triggers it
+
+### D. Foundations
+- [ ] **2.12 `cad-ui` crate and the widgets seam (N4)** (owner: rust-architect)
+  - Depends on: 2.2, 2.9
+  - Create `crates/ui`. Move `ui/theme.rs` and `ui/widgets.rs` into it. Re-export `Root` and add `is_dark(appearance)`.
+  - Acceptance:
+    - no `gpui_component` import outside `cad-ui`
+    - `cargo tree -i gpui-component` lists only `cad-ui` (and the CI step is added in 2.38)
+    - SELFTEST still passes
+    - the three cargo gates are green
+- [ ] **2.13 Tokens and theme mapping (N7)** (owner: ui-designer)
+  - Depends on: 2.6, 2.12
+  - `cad_ui::tokens` is pure data for both appearances. `theme` maps the tokens onto gpui-component's `Theme` in one place. `cad-app` builds `cad_render::Theme` from `viewport.*` tokens. The accent is one fixed cadApp color token, with light and dark values (question 2).
+  - Fixes the carry-over items for tokens, `surface.sidebar` versus `surface.viewport` (item 2), `surface.overlay` for the chip (item 8), and the WCAG AA check for 11 pt secondary and tertiary text.
+  - Acceptance: no raw color in `cad-app`, and `cad_render::Theme::{LIGHT, DARK}` are no longer used by the shell.
+- [ ] **2.14 Token test suite** (owner: test-engineer)
+  - Depends on: 2.13
+  - Tests:
+    - WCAG contrast for every declared text/surface pair in both themes (≥ 4.5:1 body and 11 pt; ≥ 3:1 for large text, glyphs and the focus ring)
+    - every token is defined in both themes
+    - spacing is on the 4 pt grid
+    - the luminance difference between the sidebar and the viewport in dark is at least a set threshold
+    - spec sync: the tokens in the code equal the table in `design-system.md`
+    - token lint: no `rgb(`, `rgba(`, `hsla(` or `text_size(`, and no font-size `px(` literal, outside `tokens.rs` and `style.rs`
+  - Acceptance: all of these run in `cargo test --workspace`, and each fails when a mutation is injected (proved once, then reverted).
+- [ ] **2.15 Golden and accessibility test harness** (owner: test-engineer)
+  - Depends on: 2.8, 2.9, 2.12
+  - In `cad-ui` tests:
+    - `assert_golden(name)`: both themes, fixed size, scale and clock, viewport masked, `UPDATE_GOLDENS=1`, a diff PNG on failure, and a warning when the OS differs locally
+    - `assert_a11y(...)`: role, name, state
+    - `assert_no_unlabeled()`
+    - `tab_order()` through `simulate_keystrokes`
+    - forced visual states (hover, pressed, focus, disabled), set by a debug override rather than a real pointer
+  - Goldens live under `docs/specs/screenshots/golden/`.
+  - Acceptance: the harness self-tests pass, and an injected 1 px color change fails the golden.
+- [ ] **2.16 `AppState`, `Selection` and view models with fixtures** (owner: rust-architect)
+  - Depends on: 2.12
+  - `Entity<AppState>`: settings handle, active tool, panel layout, `Selection` entity, a `doc` placeholder, and a toast queue.
+  - `Selection`: `set`, `toggle` and `clear` emit a single `SelectionChanged`; hover is separate.
+  - `TreeModel` and `TreeRow` (states `Ok`, `Suppressed`, `Error(msg)`, `AiMade`), `InspectorModel` and `PropRow` (`PropValue::Length` in mm, `Angle`, `Bool`, `Choice`, `Text`), `TimelineModel`, and their events.
+  - Fixture builders: empty, typical (about 10 rows) and an error case.
+  - Acceptance: pure unit tests of selection semantics and the fixture shapes; no GPUI needed for the models.
+- [ ] **2.17 Command registry core** (owner: rust-architect)
+  - Depends on: 2.3, 2.16
+  - A static `CommandSpec` table in `cad-app`, with GPUI actions generated from it, `KeyBinding`s from `default_binding`, and availability over `&AppState`. Seed it with the Phase 2 `Ui` commands (theme, panels, palette, settings, zoom to fit, and so on) and the disabled `Doc` commands.
+  - Acceptance: the ADR 0008 invariant tests pass (unique IDs matching the pattern, no duplicate binding per context, every command titled, every menu and palette reference resolves), and `bindings_for_action` returns each default binding.
+
+### E. Shell
+- [ ] **2.18 Window shell layout** (owner: ui-designer)
+  - Depends on: 2.10, 2.13, 2.15, 2.16
+  - Title bar integration with the real document name ("Untitled"), a 16 pt gap after the traffic lights, and a semibold title step (items 5 and 7).
+  - Resizable left sidebar (default 240, range 200–360), center viewport, right inspector (280), and bottom timeline region. Collapse rules. Minimum window 960×600.
+  - Acceptance:
+    - goldens at 960×600 and 1440×900 in both themes
+    - a layout test asserts that no element bounds overlap at the minimum size
+    - the synthetic Tab order is toolbar → sidebar → viewport → inspector → timeline
+    - the title is bound to `AppState`
+    - SELFTEST passes
+- [ ] **2.19 Live theme switch and reduce motion** (owner: graphics-engineer)
+  - Depends on: 2.13, 2.18
+  - SELFTEST overrides `NSApp.appearance` and asserts that, within one frame budget, the shell tokens, the `NativeView` background and the renderer clear color all switch.
+  - The reduce-motion setting (forced by a test hook) stops the auto-orbit.
+  - Acceptance: both SELFTEST assertions pass, and with reduce motion on, the orbit frame count is 0.
+- [ ] **2.20 Viewport hardening (N1, N5, N9)** (owner: graphics-engineer)
+  - N1: no hot poll while the window is occluded (clear `dirty` and re-arm on the next command, or back off).
+  - N5: `saturating_add`.
+  - N9: `SceneMeshes::validate` rejects index counts above `u32::MAX`.
+  - Acceptance:
+    - a unit test for the N9 rejection
+    - a command-loop test (or a SELFTEST step) shows at most 15 wakeups per second while occluded during a theme change
+    - idle CPU is still 0 % in SELFTEST
+  - N2 (async readiness) is held in reserve and is done only if 2.41 shows startup at risk.
+
+### F. Components (ui-designer build order; each lands with its tokens, states, accessibility and goldens)
+- [ ] **2.21 Toolbar, button, icon wrapper and tooltip** (owner: ui-designer)
+  - Depends on: 2.17, 2.18
+  - Lucide at 16 pt for all icons, hit targets of at least 28 pt, grouping and a divider before Export, and tooltips that show the shortcut taken from the registry.
+  - `control.selected` uses the accent tint, with hover, pressed, focus-ring and disabled states (carry-over items 1, 3 and 6).
+  - Acceptance:
+    - state-gallery goldens in both themes
+    - a layout assertion that every hit rectangle is at least 28 pt
+    - every icon button has a non-empty accessibility name
+    - the selected glyph has at least 3:1 contrast
+- [ ] **2.22 Segmented control (custom)** (owner: ui-designer)
+  - Depends on: 2.21
+  - Radio-group semantics, a sliding thumb (instant under reduce motion), and arrow keys. Used for the System / Light / Dark switch, labelled "Match system", "Light" and "Dark" (item 1).
+  - Acceptance:
+    - goldens for every state
+    - the accessibility tree shows the selected state, or the label fallback from 2.9
+    - synthetic arrow keys change the selection and emit an event
+- [ ] **2.23 Sidebar: history and bodies tree** (owner: ui-designer)
+  - Depends on: 2.16, 2.21
+  - Wrap the tree and list components. Section headers aligned to the row icons, the sidebar material or fallback, row states (Ok, Suppressed, Error, AI-made), keyboard navigation (arrows, expand and collapse), and an empty state ("No parts yet") (items 2 and 7, plus the empty-state carry-over).
+  - Acceptance:
+    - goldens for the typical, empty and error fixtures in both themes
+    - the accessibility tree shows tree items with level and expanded state
+    - synthetic arrows move the selection through the `Selection` entity
+- [ ] **2.24 `NumberField` model (pure Rust)** (owner: rust-architect)
+  - Depends on: 2.16
+  - Parse and format lengths (mm) and angles (deg) with an optional unit suffix, clamp to a range, report an invalid state, scrub math (shift is fine, option is coarse), and a commit or revert API. No expressions.
+  - Acceptance:
+    - unit tests, including "12.5", "12.5 mm", "12,5", whitespace, empty and out of range
+    - a proptest shows that format → parse round-trips within 1e-9 mm and that arbitrary strings never panic
+- [ ] **2.25 `NumberField` view** (owner: ui-designer)
+  - Depends on: 2.22, 2.24
+  - Our own component over the gpui-component input core: scrub-drag on the label with the cursor hidden, tabular figures, Enter or blur commits, Escape reverts, and an error state. Fork-vs-wrap is decided and noted here.
+  - Acceptance:
+    - goldens for the idle, focused, scrubbing and error states in both themes
+    - the accessibility value reads as, for example, "40 millimeters"
+    - a synthetic drag changes the value by the expected amount
+    - typing "12.5" then Enter commits a single event
+
+- [ ] **2.26 Inspector panel** (owner: ui-designer)
+  - Depends on: 2.25
+  - Renders `InspectorModel` sections using `NumberField`, a switch and a choice control, with an empty state that says "Select something to see its properties". The Phase 6 specs panel will reuse these rows.
+  - Acceptance:
+    - goldens for the fixture and the empty state in both themes
+    - an `InspectorEvent::Commit` test
+    - accessibility labels on every row
+- [ ] **2.27 Timeline strip (placeholder)** (owner: ui-designer)
+  - Depends on: 2.18
+  - Renders `TimelineModel` steps with a cursor. There's no editing yet.
+  - Acceptance: goldens in both themes, and an accessibility label and role on the strip.
+- [ ] **2.28 Popover, menu and context menu** (owner: ui-designer)
+  - Depends on: 2.21
+  - Restyle `popover` and `menu`, and add a context menu on sidebar rows driven by registry commands.
+  - Acceptance:
+    - goldens (open state, both themes)
+    - Escape closes the popover and focus returns to its trigger (synthetic test)
+    - menu items resolve to registered IDs
+- [ ] **2.29 Toasts** (owner: ui-designer)
+  - Depends on: 2.16, 2.21
+  - Restyle `notification` and feed it from `AppState::notify`, with info, success, warning and error kinds, an auto-dismiss timer, and a live-region announcement. A geometry-worker failure posts the "model build failed" error toast (error-state carry-over).
+  - Acceptance:
+    - goldens for each kind in both themes
+    - an `advance_clock` test for auto-dismiss
+    - the live region is present in the accessibility tree
+    - an injected geometry error produces exactly one error toast, with no panic
+- [ ] **2.30 Command palette (⌘K)** (owner: ui-designer)
+  - Depends on: 2.17, 2.21
+  - Wrap `command`. Simple fuzzy ranking over titles and keywords, shortcuts shown with `kbd`, and disabled commands shown with their reason.
+  - Acceptance:
+    - synthetic ⌘K opens the palette; typing "dark" then Enter runs `app.theme_dark` (or whatever ID ADR 0008 fixes) and the theme changes
+    - Escape closes it
+    - goldens in both themes
+    - the list has accessibility roles
+- [ ] **2.31 Native menu bar and shortcuts** (owner: rust-architect; ui-designer reviews)
+  - Depends on: 2.17
+  - `set_menus` generated from the registry: App (About, Settings ⌘,, Hide, Quit), File, Edit (`OsAction` Undo, Redo, Cut, Copy, Paste, Select All), View, Window, Help. Menu validation greys out unavailable commands.
+  - Acceptance:
+    - a unit test: every registry command with a menu category appears exactly once, and there are no duplicate key equivalents
+    - SELFTEST walks the `NSMenu` tree and performs a safe subset (theme, palette, settings), asserting that the effects happen
+- [ ] **2.32 Trackpad and mouse gestures in the viewport** (owner: graphics-engineer)
+  - Depends on: 2.18
+  - Pinch (`PinchEvent`) zooms, two-finger scroll orbits, shift plus scroll pans, and the mouse wheel zooms. All of it goes through sanitized camera commands. Camera math stays in `cad-render`.
+  - Acceptance:
+    - SELFTEST sends synthetic magnify and scroll events and the camera distance, yaw and pan change in the expected direction
+    - NaN or infinite deltas are ignored (unit test)
+    - no GPUI `notify` is triggered by gestures
+
+### G. Settings
+- [ ] **2.33 Settings model and persistence** (owner: rust-architect)
+  - Depends on: 2.4, 2.16
+  - `Settings` holds `schema_version`, `theme`, `units` (mm only), panel layout, window frame and an `extra` map. Atomic, debounced writes.
+  - Acceptance: unit tests in a temporary `CADAPP_CONFIG_DIR` cover:
+    - a round trip
+    - unknown keys preserved
+    - corrupt, truncated or empty files fall back to defaults, rename the file to `.bad` and queue a toast
+    - an unwritable directory gives a typed error and no panic
+    - writes are atomic (no partial file after an interrupted write simulated through the temp-file path)
+- [ ] **2.34 Settings window** (owner: ui-designer)
+  - Depends on: 2.22, 2.31, 2.33
+  - A second window opened with ⌘, (created lazily) using gpui-component `setting` pages. Appearance has Theme (System, Light, Dark) as a segmented control, and a read-only "Units: Millimeters".
+  - Acceptance:
+    - goldens in both themes
+    - a synthetic test: choosing Dark applies at once and persists
+    - SELFTEST relaunch with the same `CADAPP_CONFIG_DIR` comes back in Dark
+    - with System chosen, it follows an appearance change
+
+### H. Packaging
+- [ ] **2.35 App icon** (owner: ui-designer)
+  - Depends on: question 4
+  - A 1024 master SVG or PNG (squircle with a cube in the accent color) and an `.iconset` with every size, built with `iconutil`. Its license is recorded under ADR 0006.
+  - Acceptance: a script test checks that the `.icns` contains 16 through 1024 at @1x and @2x.
+- [ ] **2.36 Bundle script** (owner: rust-architect)
+  - Depends on: 2.4, 2.35
+  - `scripts/bundle.sh` (plain shell, no new crate) produces `target/release/cadApp.app` with the `Info.plist` keys: bundle ID from ADR 0009, name, version, `CFBundleIconFile`, `LSMinimumSystemVersion`, `NSHighResolutionCapable`.
+  - Acceptance:
+    - `scripts/test-bundle.sh` asserts the plist keys and the icon are present
+    - SELFTEST passes when launched from the bundle
+
+### I. Verification and CI
+- [ ] **2.37 SELFTEST shell suite and the real `NSAccessibility` walk (N6)** (owner: test-engineer)
+  - Depends on: 2.19, 2.29–2.34
+  - Consolidate the SELFTEST steps:
+    - the existing viewport checks
+    - palette, menus, settings persistence, theme switch, gestures and resize
+    - a whole-window `accessibilityChildren` walk with zero unlabeled controls
+    - `finish()` called before `exit(0)`, with non-empty stats (N6)
+  - Acceptance: `SELFTEST=1` on the bundled app prints PASS and exits 0, and any failed step exits non-zero with its name.
+- [ ] **2.38 CI contract** (owner: rust-architect)
+  - Depends on: 2.5, 2.12, 2.36, 2.37
+  - Pin the runner image named in ADR 0010.
+  - Steps:
+    - goldens job with diff artifacts uploaded on failure
+    - `REQUIRE_GPU=1` (no adapter fails the job)
+    - bundle, then SELFTEST, with a timeout
+    - cold-start gate (median of 3 under 1000 ms)
+    - `cargo tree -i gpui-component` lists only `cad-ui`
+    - `test-support` is absent from the release feature tree
+  - Also fix N8: pass the `spikes.yml` inputs through `env:` and quote them.
+  - Acceptance: CI green on `main`, and a deliberately broken golden turns it red (shown once on a branch).
+
+### J. Close-out
+- [ ] **2.39 Blind look re-score** (owner: ui-designer, in a fresh context)
+  - Depends on: 2.37
+  - Score the 1.13 rubric from images only: the shell goldens, with the offscreen `cad-render` viewport composited into the viewport rectangle, at 1440×900 in both themes, plus the component gallery.
+  - Acceptance: a score of at least 4.0 is recorded in `docs/specs/ui-spike/design-scoring.md`.
+    - Between 3.5 and 4.0: run 2.40 (if the material is named as a cause) and one styling pass, then re-score once.
+    - Still below 4.0: report to the user.
+    - Below 3.5: reopen ADR 0002.
+- [ ] **2.40 (Conditional) Per-region sidebar vibrancy and one styling pass** (owner: graphics-engineer for the `NSVisualEffectView` in a `NativeView`, ui-designer for styling; time-box 1 day)
+  - Runs only if 2.39 triggers it.
+  - Acceptance: no hit-testing or z-order regressions in SELFTEST, and the 2.39 re-score is rerun.
+- [ ] **2.41 Performance audit** (owner: performance-auditor)
+  - Depends on: 2.38
+  - Measure cold start (median of 10, bundled), binary size, idle CPU, fps at 1440×900 in both themes, peak RSS, clean and incremental build times (with `cad-ui`), and the CI time.
+  - Acceptance: a `perf-log.md` entry that meets the targets (cold start under 1 s and under 2× baseline, idle 0 %, 60 fps), or that blocks with a named regression.
+- [ ] **2.42 Phase review and ui-designer sign-off** (owner: code-reviewer, plus ui-designer)
+  - Depends on: 2.39, 2.41
+  - code-reviewer reviews the phase diff, checks the ADRs (including 0007–0010) and the CI result, and re-checks upstream gpui-pre and gpui-component versions (no upgrade, only noted). ui-designer signs `docs/specs/reviews/phase-2-ui.md` against the design-system checklist.
+  - Acceptance: both APPROVE, and every exit-check item has evidence.
+- [ ] **2.43 Phase summary** (owner: docs-keeper)
+  - Depends on: 2.42
+  - The `PROGRESS.md` summary (including known gaps and Phase 3 carry-overs such as edge lines), Phase 2 marked done in `PLAN.md`, this plan's status set to Done, the `docs/README.md` index updated (ADRs 0007–0010, `design-system.md`, goldens, reviews), and the timing for retiring `spikes/` noted.
+  - Acceptance: every exit-check box is ticked with links.
+
+## Carry-over and nit mapping
+| Item | Task |
+|---|---|
+| 1.24-ui #1: icon set and size, 28 pt targets, tooltips and labels | 2.21, 2.22 |
+| #2: sidebar material, distinct viewport token | 2.11, 2.13, 2.14, 2.23 |
+| #3: selected-tool accent and every state | 2.21 |
+| #4: viewport tokens (edge lines go to Phase 3) | 2.13 |
+| #5, #7: title spacing, real document name, type scale | 2.18, 2.23 |
+| #6: toolbar grouping and tooltips with shortcuts | 2.21 |
+| #8: chip as `surface.overlay` with a shadow | 2.13, 2.18 |
+| Tokens instead of hard-coded values | 2.13, 2.14 |
+| WCAG AA for 11 pt secondary text | 2.14 |
+| Focus order | 2.18 |
+| VoiceOver pass (in-process tree; no AX permission needed) | 2.9, 2.15, 2.37 |
+| Live-resize lag; viewport background follows a theme switch | 2.10, 2.19 |
+| Empty and error states | 2.23, 2.26, 2.29 |
+| Reduce motion for the auto-orbit | 2.19 |
+| Minimum window width | 2.18 |
+| N1, N5, N9 | 2.20 |
+| N2 (async readiness) | held in reserve (2.20, if 2.41 needs it) |
+| N3 | 2.10 |
+| N4 | 2.12 |
+| N6 | 2.37, 2.38 |
+| N7 | 2.13 |
+| N8 | 2.38 |
+| Deferred accessibility-tree test (adr-review) | 2.9, 2.15 |
+| PLAN and PROGRESS stale lines, adr-review §6 items 1–24, BUILDING cached time | 2.1 |
+
+**Estimated duration:** about 15–18 working days. After 2.12, tracks D–G can run partly in parallel: the pure-Rust tasks (2.16, 2.17, 2.24, 2.33) alongside the UI tasks.
