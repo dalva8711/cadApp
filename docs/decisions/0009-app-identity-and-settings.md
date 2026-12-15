@@ -1,6 +1,6 @@
 # 0009: App identity and settings storage
 
-- **Status:** Accepted (2026-12-14)
+- **Status:** Accepted (2026-12-14). Amended 2026-12-15 (task 2.33): see "Amendment (task 2.33)" at the end.
 - **Date:** 2026-12-14
 - **Phase:** 2 (task 2.4)
 - **Inputs:** [phase-2-arch-input.md](../phase-plans/phase-2-arch-input.md) §2.3, [phase-2.md](../phase-plans/phase-2.md) tasks 2.33, 2.34, 2.36; user answers to questions 2–4 (one fixed accent, millimeters only, keep "cadApp" and a placeholder icon); [ADR 0005](0005-project-file-format.md) (versioning and unknown-key rules); PLAN.md Phase 8 (API key in the Keychain)
@@ -96,3 +96,24 @@ Settings must also follow the engineering rules: nothing reachable from input ma
 - The project is distributed through the Mac App Store (sandboxing moves Application Support into the container; settings would need a one-time migration). See ADR 0006 for the LGPL question that comes first.
 - Settings grow large or change often enough that whole-file rewrites cost noticeable time (split into several files).
 - Windows and Linux ports start (map the folder to `%APPDATA%` and `$XDG_CONFIG_HOME` under the same ID-derived name).
+
+## Amendment (task 2.33, 2026-12-15)
+Implementation details settled while building `cad-app/src/settings/` (model `mod.rs`, persistence `store.rs`, GPUI glue `app.rs`) and `cad-app/src/identity.rs` (`BUNDLE_ID`). None changes a commitment above; they fill gaps.
+
+- **Panels are stored as intents, not booleans.** Task 2.18 made each panel three-state (`PanelIntent`: `auto` follows the collapse rules, `open`, `closed`), and a `*_visible` boolean can't say "auto". The `panels` object is `{ sidebar, sidebar_width, inspector, inspector_width, timeline }` with `"auto" | "open" | "closed"` values; widths are clamped to the 2.18 ranges on load (a non-finite or out-of-range number falls back as usual). Unknown keys **inside `panels`** are preserved like top-level ones, so a newer version's panel field survives a write by this one.
+- **JSON spellings:** `theme` is `"system" | "light" | "dark"`, `units` is `"mm"`, `window_frame` is `null` or `{ x, y, width, height }` (finite, positive size, every value within ±100,000 pt, otherwise forgotten).
+- **Bit-exact numbers:** `cad-app` enables `serde_json`'s `float_roundtrip` feature. Without it, a float in an unknown key (or the window frame) could drift by one ULP on each load/save, which breaks "written back unchanged". No new crate; the feature is a few hundred lines of parsing code.
+- **Errors:** `SettingsError` has `Io { op, path, source }`, `Parse { line, column }`, `NotAnObject` and `TooLarge { len }`. Messages never contain file contents (a parse error carries only its position).
+- **What counts as damaged:** any read error other than "not found" (for example `settings.json` being a folder), and every decode error above. A path whose folder is a regular file is treated as "no file" at load; the first write then fails and reports it.
+- **Notices, not direct toasts.** Loading happens before any window exists, so the store returns `SettingsNotice` values (damaged, newer version, write failed). The settings model keeps them until a window's `AppState` drains them into its toast queue (at creation, and whenever the model notifies). Wording besides the canonical damaged-file texts above:
+  - newer version (info): "Your settings were saved by a newer version of cadApp. Changes you make now won't be saved."
+  - write failed (error, once until a write works again): "cadApp couldn't save your settings. Changes will last until you quit."
+- **Debounce and ordering.** The model restarts a 500 ms timer on every change (dropping the old timer cancels it); when it fires, a snapshot is encoded on the main thread and written on a background thread. Every change bumps a generation number, and writes take one lock and skip a snapshot older than what's on disk, so a late background write can never replace a newer file. The quit flush (`on_app_quit`) takes the same lock, so it waits for a write in flight. Times come from the GPUI executor clock, so tests drive the debounce with `advance_clock` instead of sleeping.
+- **Temporary file.** Writes go through `settings.json.tmp.<pid>` (not one shared `settings.json.tmp`), so two processes never share a temp file. Before each write any leftover at that path (file or symlink) is removed, and the new one is created exclusively (`O_CREAT | O_EXCL`, which never follows a symlink) with mode 0600. At load, `settings.json.tmp*` files older than 60 s are removed (best effort; younger ones may belong to another running cadApp).
+- **`schema_version` edge cases.** Any non-negative integer counts, including values past `u32`; anything above this build's version makes the session read-only. A value that isn't a non-negative integer (string, fraction, negative, null) is a bad field value under the per-field rule: it falls back to this build's version and the rest of the file loads (the file is not treated as damaged).
+- **Lock-free dirty check.** The generation on disk is mirrored in an atomic, set under the write lock after a successful rename, so the main thread never waits for a background `fsync` just to ask whether anything is unsaved.
+- **SELFTEST exit.** SELFTEST ends with `std::process::exit`, which skips `on_app_quit`, so it flushes settings explicitly first.
+- **`serde_json` features:** `cad-app` enables `preserve_order` itself, so the stable key order doesn't depend on another crate turning it on.
+- **SELFTEST isolation.** With `SELFTEST=1` and no `CADAPP_CONFIG_DIR`, the config folder is a per-process folder under the system temp folder, so a self-test run never touches real settings. An absolute `CADAPP_CONFIG_DIR` still wins (task 2.34's relaunch check uses it).
+- **Not wired yet:** restoring the window frame (with the clamp to a visible screen) and saving it on move. The field, its validation and its tests exist; the window code is left for the task that restores it.
+

@@ -26,12 +26,7 @@ use gpui::{
 };
 use std::rc::Rc;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ThemePref {
-    System,
-    Light,
-    Dark,
-}
+pub use crate::settings::ThemePref;
 
 pub struct Workspace {
     /// Roving focus of the toolbar buttons (one Tab stop, arrow keys between buttons).
@@ -94,7 +89,8 @@ impl Workspace {
         let theme_pref = match std::env::var("THEME").as_deref() {
             Ok("light") => ThemePref::Light,
             Ok("dark") => ThemePref::Dark,
-            _ => ThemePref::System,
+            _ => crate::settings::app::global(cx)
+                .map_or(ThemePref::System, |m| m.read(cx).settings().theme),
         };
         let dark = Self::resolve_dark(theme_pref, window);
         let selftest = std::env::var("SELFTEST").as_deref() == Ok("1");
@@ -137,7 +133,7 @@ impl Workspace {
             }
         })
         .detach();
-        let app = cx.new(|cx| AppState::new(SettingsHandle::default(), cx));
+        let app = cx.new(|cx| AppState::new(SettingsHandle::global(cx), cx));
         let app_subscription = cx.observe(&app, |_, _, cx| cx.notify());
         let mut this = Self {
             toolbar_nav: ToolbarNav::new(),
@@ -203,6 +199,9 @@ impl Workspace {
 
     pub fn set_theme_pref(&mut self, pref: ThemePref, window: &mut Window, cx: &mut Context<Self>) {
         self.theme_pref = pref;
+        if let Some(settings) = crate::settings::app::global(cx) {
+            settings.update(cx, |m, cx| m.change(cx, |s| s.theme = pref));
+        }
         self.apply_theme(window, cx);
     }
 

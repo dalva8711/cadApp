@@ -4,22 +4,26 @@
 //! `cad-kernel` and drawn by `cad-render` on its own render thread.
 //!
 //! Environment contract (shared with the UI spikes):
-//! - `THEME=light|dark`: force the theme (otherwise follow the system; the toolbar overrides it)
+//! - `THEME=light|dark`: overrides the saved theme for this run; choosing a theme still saves
 //! - `RUN_SECS=N`: quit after N seconds and print a frame-rate summary
 //! - `REDUCE_MOTION=1`: behave as if macOS Reduce Motion were on (the auto-orbit stops, animations are instant)
 //! - `REDUCE_TRANSPARENCY=1`: behave as if macOS Reduce Transparency were on (opaque window and surfaces)
 //! - `PAUSE=1`: start with the camera still (idle measurements)
 //! - `SELFTEST=1`: drive the app with synthetic `NSEvent`s and exit 0 on `SELFTEST PASS`
+//! - `CADAPP_CONFIG_DIR=/abs/path`: keep `settings.json` there instead of Application Support
+//!   (under `SELFTEST=1` without it, a per-process temporary folder is used)
 //!
 //! It prints `FIRST_PRESENT_MS=<ms since process start>` once and frame-rate lines every 2 s.
 
 mod app_state;
 mod commands;
 mod geometry;
+mod identity;
 mod native;
 mod perf;
 mod selection;
 mod selftest;
+mod settings;
 mod theme_follow;
 mod toolbar;
 mod viewport;
@@ -47,6 +51,7 @@ fn main() {
     let app = gpui_platform::application().with_assets(widgets::AppAssets);
     app.run(|cx: &mut App| {
         widgets::init(cx);
+        settings::app::init(cx);
         commands::install(cx, &workspace::app_command_sink());
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         cx.open_window(

@@ -13,23 +13,40 @@
 #![cfg_attr(test, allow(dead_code, reason = "GPUI wrappers are wired in 2.18"))]
 
 use std::collections::VecDeque;
-use std::rc::Rc;
 
 use cad_ui::model::Toast;
 use cad_ui::shell::{Panel, PanelIntent};
 use cad_ui::tokens;
-use gpui::{AppContext, Context, Entity};
+use gpui::{AppContext, Context, Entity, Subscription};
 
 use crate::selection::Selection;
+use crate::settings::{self, app::SettingsModel};
 
-/// Placeholder for the loaded settings. Task 2.33 replaces the contents with ADR 0009's
-/// `Settings` (and persistence); the handle stays an `Rc` so readers share one copy.
+/// The app-wide settings model (ADR 0009, task 2.33), or none: tests and tools that build an
+/// `AppState` without persistence use [`SettingsHandle::default`], which starts from default
+/// settings and saves nothing.
 #[derive(Clone, Debug, Default)]
-pub struct SettingsHandle(Rc<SettingsPlaceholder>);
+pub struct SettingsHandle(Option<Entity<SettingsModel>>);
 
-/// Empty until task 2.33.
-#[derive(Debug, Default)]
-pub struct SettingsPlaceholder;
+impl SettingsHandle {
+    /// A handle on `model`.
+    #[must_use]
+    pub fn new(model: Entity<SettingsModel>) -> Self {
+        Self(Some(model))
+    }
+
+    /// The global model registered by `settings::app::init`, if any.
+    #[must_use]
+    pub fn global(cx: &gpui::App) -> Self {
+        Self(settings::app::global(cx))
+    }
+
+    /// The model, if persistence is on.
+    #[must_use]
+    pub fn model(&self) -> Option<&Entity<SettingsModel>> {
+        self.0.as_ref()
+    }
+}
 
 /// The modeling tool in use. Phase 2 has only selection; sketch and feature tools arrive in
 /// Phases 4 and 5.
@@ -188,7 +205,8 @@ pub struct DocPlaceholder {
 
 /// Per-window application state. Create with [`AppState::new`] inside `cx.new`.
 pub struct AppState {
-    /// Loaded settings (placeholder until task 2.33).
+    /// The app-wide settings. Panel layout changes are saved through it, and its notices
+    /// (damaged file, failed write) become toasts here.
     pub settings: SettingsHandle,
     /// The active modeling tool.
     pub active_tool: ActiveTool,
@@ -204,22 +222,52 @@ pub struct AppState {
     /// handler takes those actions (ADR 0008).
     pub text_input_focused: bool,
     toasts: ToastQueue,
+    _settings_subscriptions: Vec<Subscription>,
 }
 
 impl AppState {
     /// Title shown for a document that has never been saved.
     pub const UNTITLED: &'static str = "Untitled";
 
-    /// Creates the state and its [`Selection`] entity.
+    /// Creates the state and its [`Selection`] entity. The panel layout starts from the saved
+    /// settings; later layout changes are saved back, and settings notices are queued as toasts.
     pub fn new(settings: SettingsHandle, cx: &mut Context<Self>) -> Self {
+        let mut subscriptions = Vec::new();
+        let mut panels = PanelLayout::default();
+        let mut toasts = ToastQueue::default();
+        if let Some(model) = settings.model() {
+            panels = model.read(cx).settings().panels;
+            for notice in model.update(cx, |m, _| m.take_notices()) {
+                toasts.push(notice.toast());
+            }
+            subscriptions.push(cx.observe(model, |state, model, cx| {
+                let notices = model.update(cx, |m, _| m.take_notices());
+                for notice in notices {
+                    state.notify(notice.toast(), cx);
+                }
+            }));
+            subscriptions.push(cx.observe_self(AppState::save_panels));
+        }
         Self {
             settings,
             active_tool: ActiveTool::default(),
-            panels: PanelLayout::default(),
+            panels,
             selection: cx.new(|_| Selection::default()),
             doc: None,
             text_input_focused: false,
-            toasts: ToastQueue::default(),
+            toasts,
+            _settings_subscriptions: subscriptions,
+        }
+    }
+
+    /// Saves the panel layout if it differs from the stored one (the store debounces).
+    fn save_panels(&mut self, cx: &mut Context<Self>) {
+        let Some(model) = self.settings.model() else {
+            return;
+        };
+        let panels = self.panels;
+        if model.read(cx).settings().panels != panels {
+            model.update(cx, |m, cx| m.change(cx, |s| s.panels = panels));
         }
     }
 

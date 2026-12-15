@@ -167,14 +167,20 @@ fn snap(cx: &mut AsyncWindowContext, ws: &WeakEntity<Workspace>) -> Result<Snap,
 }
 
 pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Workspace>) {
-    cx.spawn_in(window, async move |_, cx| match run(ws, cx).await {
-        Ok(()) => {
-            println!("SELFTEST PASS");
-            std::process::exit(0);
-        }
-        Err(e) => {
-            println!("SELFTEST FAIL: {e}");
-            std::process::exit(1);
+    cx.spawn_in(window, async move |_, cx| {
+        let result = run(ws, cx).await;
+        // `process::exit` skips `on_app_quit`, so save pending settings first (a relaunch with
+        // the same CADAPP_CONFIG_DIR must see them).
+        let _ = cx.update(|_, cx| crate::settings::app::flush_global(cx));
+        match result {
+            Ok(()) => {
+                println!("SELFTEST PASS");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                println!("SELFTEST FAIL: {e}");
+                std::process::exit(1);
+            }
         }
     })
     .detach();

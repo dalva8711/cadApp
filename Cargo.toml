@@ -41,6 +41,9 @@ gpui-kit-assets = { version = "=0.13.0" }
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
 objc2-quartz-core = "0.3.2"
+# cad-app only (ADR 0009, task 2.33): the Application Support folder for settings. Already linked
+# with all features through gpui-base and objc2-app-kit, so no new crate enters the build.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSFileManager", "NSPathUtilities", "NSString", "NSURL"] }
 # Reduce Transparency observer (task 2.11): the NSNotificationCenter block and its wake-up channel.
 block2 = "0.6.2"
 futures = { version = "0.3.34", default-features = false, features = ["std"] }
@@ -59,6 +62,8 @@ thiserror = "2.0.21"
 # Dev-only, cad-ui test harness (ADR 0010, task 2.15): headless text system, golden PNGs, a11y-tree JSON.
 gpui_apple = { package = "gpui-pre-apple", version = "=0.3.16", default-features = false, features = ["font-kit"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# Also a normal dependency of cad-app: settings.json (ADR 0009, task 2.33). Already in Cargo.lock
+# through GPUI, so not a new crate.
 serde_json = "1"
 
 # Dev-only: property tests (ADR 0003, condition 2).

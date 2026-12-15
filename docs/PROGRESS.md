@@ -4,6 +4,14 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.33 done (settings model and persistence)
+- `cad-app/settings/`: `Settings` (schema version, theme, units, panel layout, window frame, unknown keys kept), lenient per-field decoding, secret-key denial at any depth, and typed `SettingsError`.
+- `SettingsStore`: atomic writes (per-process temp file at 0600, fsync, rename, folder fsync), a generation guard so an older snapshot never overwrites newer data, a lock-free dirty check, a 500 ms debounce on the GPUI clock, and flushes on quit and before the SELFTEST exit.
+- A damaged file falls back to defaults, is set aside as `.bad`, and queues a toast. A newer schema loads read-only.
+- Wired in: the theme preference and panel layout load at start and save on change. Notices become toasts through `AppState`. ADR 0009 is amended (task 2.33).
+- 44 settings tests: round trip, unknown keys, 9 damaged-file cases, unwritable folder, interrupted write, debounce, versioning, secrets, and fuzzing with proptest. Mutation-checked.
+- Built in an isolated worktree. code-reviewer approved, and the follow-ups were re-reviewed.
+
 ## 2026-12-15: Phase 2 task 2.21 done (toolbar, button, icon wrapper, tooltip)
 - `cad_ui::toolbar::ToolButton`, our own element replacing gpui-component's `Button`: rest, hover, pressed, selected, keyboard focus and disabled states from tokens; forced debug states; 28 pt hit targets; 16 pt Lucide glyphs. Disabled buttons are not Tab stops and never fire, and show their reason in the tooltip.
 - `ToolbarNav` roving focus (spec §10.2): one Tab stop, and Left/Right skip dimmed buttons. When the focused button is dimmed, the stop and focus pass to the next enabled one. A click moves the stop without taking keyboard focus.

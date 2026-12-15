@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc bdc7433bac41b5c0e812c5e32c45380aaecf723ed734a13f896a0f67d46f344e # shrinks to v = Object {"_": Array [Number(3.5443254613391117e-271)]}
+cc 6fde51580b38a7029f3391694ca1bc41a7b3aea1a08b152294ae5618b34318ec # shrinks to theme = System, intents = [Auto, Auto, Auto], widths = (0.0, 0.0), frame = Some((0.0, -30094.362469131098, 22282.14733558, 13536.822881070402))
