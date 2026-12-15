@@ -720,20 +720,6 @@ fn spec_sync_space_size_and_layout() {
                 );
             }
         }
-        if let Some(i) = usage.find(" in the toolbar") {
-            let digits: String = usage[..i]
-                .chars()
-                .rev()
-                .take_while(char::is_ascii_digit)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            expected.insert(
-                format!("{k}.toolbar"),
-                digits.parse().expect("toolbar icon size"),
-            );
-        }
     }
     assert_eq!(expected, code(LAYOUT), "layout metrics spec vs code");
 

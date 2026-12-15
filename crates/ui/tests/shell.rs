@@ -18,17 +18,19 @@ use cad_ui::shell::{
 };
 use cad_ui::theme;
 use cad_ui::tokens::{self, Material};
-use cad_ui::widgets::{self, Glyph};
+use cad_ui::toolbar::HitRects;
+use cad_ui::widgets;
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, Modifiers,
-    MouseButton, ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _,
-    TestAppContext, Window, div, point, px, size,
+    MouseButton, Render, Role, StatefulInteractiveElement as _, Styled as _, TestAppContext,
+    Window, div, point, px, size,
 };
 use support::{
     Scheme,
     a11y::{self, State},
     golden::{self, GoldenSpec},
     states::{VisualState, force},
+    toolbar_fx::ToolbarFx,
 };
 
 /// The fixture window: the real `Shell` with fixture view models in every region and a plain
@@ -42,6 +44,7 @@ struct ShellFx {
     focus: ShellFocus,
     viewport_focus: FocusHandle,
     bounds: RegionBounds,
+    fx: ToolbarFx,
     events: Rc<RefCell<Vec<ShellEvent>>>,
 }
 
@@ -93,6 +96,7 @@ impl ShellFx {
             },
             viewport_focus: cx.focus_handle(),
             bounds,
+            fx: ToolbarFx::default(),
             events: Rc::default(),
         }
     }
@@ -115,30 +119,10 @@ impl Render for ShellFx {
         let colors = theme::colors(self.dark, Material::Opaque);
         let layout = self.layout(window);
         let events = Rc::clone(&self.events);
-        let tools = div()
-            .id("tools")
-            .role(Role::Group)
-            .aria_label("Modeling tools")
-            .flex()
-            .gap(px(tokens::SPACE_0_5))
-            .child(widgets::tool_button(
-                "tool-select",
-                Glyph::Select,
-                "Select",
-                true,
-            ))
-            .child(widgets::tool_button(
-                "tool-sketch",
-                Glyph::Sketch,
-                "Sketch",
-                false,
-            ))
-            .child(widgets::tool_button(
-                "tool-extrude",
-                Glyph::Extrude,
-                "Extrude",
-                false,
-            ));
+        let leading = self
+            .fx
+            .leading(&colors, window, layout.is_open(Panel::Sidebar));
+        let trailing = self.fx.trailing(&colors, layout.is_open(Panel::Inspector));
         let viewport = div()
             .id("fx-viewport")
             .role(Role::Region)
@@ -153,7 +137,8 @@ impl Render for ShellFx {
             self.bounds.clone(),
             Rc::new(move |e, _, _| events.borrow_mut().push(e)),
         )
-        .toolbar(tools)
+        .toolbar(leading)
+        .toolbar_trailing(trailing)
         .viewport(viewport)
         .sidebar(shell::sidebar_content(&colors, &self.fixture.tree()))
         .inspector(shell::inspector_content(&colors, &self.fixture.inspector()))
@@ -424,9 +409,7 @@ fn tab_order_is_toolbar_sidebar_viewport_inspector_timeline(cx: &mut TestAppCont
     let (_, vcx) = window(cx, Setup::OPEN, (1440.0, 900.0));
     let order = a11y::tab_order(vcx, 20);
     let want = [
-        "Button:Select",
-        "Button:Sketch",
-        "Button:Extrude",
+        "Button:Toggle sidebar",
         "Region:Sidebar",
         "Region:Viewport",
         "Region:Inspector",
@@ -436,15 +419,35 @@ fn tab_order_is_toolbar_sidebar_viewport_inspector_timeline(cx: &mut TestAppCont
     assert_eq!(order, want.map(str::to_owned));
 }
 
+/// Clicking a toolbar button must not pull keyboard focus out of the viewport (so its shortcuts,
+/// such as cmd-0, keep working), while Tab still reaches the toolbar.
+#[gpui::test]
+fn a_toolbar_click_leaves_focus_in_the_viewport(cx: &mut TestAppContext) {
+    let rects = cx.update(HitRects::install);
+    let (view, vcx) = window(cx, Setup::OPEN, (1440.0, 900.0));
+    let handle = view.read_with(vcx, |v, _| v.viewport_focus.clone());
+    vcx.update(|w, cx| w.focus(&handle, cx));
+    vcx.run_until_parked();
+    assert_eq!(a11y::tree(vcx).focus().as_deref(), Some("Region:Viewport"));
+    let at = rects
+        .all()
+        .iter()
+        .find(|(k, _)| k == "tool-select")
+        .expect("select")
+        .1
+        .center();
+    vcx.simulate_click(at, Modifiers::none());
+    vcx.run_until_parked();
+    assert_eq!(a11y::tree(vcx).focus().as_deref(), Some("Region:Viewport"));
+}
+
 /// The collapsed shell keeps a sensible order: hidden panels are not tab stops.
 #[gpui::test]
 fn tab_order_skips_collapsed_panels(cx: &mut TestAppContext) {
     let (_, vcx) = window(cx, Setup::AUTO, (960.0, 600.0));
     let order = a11y::tab_order(vcx, 20);
     let want = [
-        "Button:Select",
-        "Button:Sketch",
-        "Button:Extrude",
+        "Button:Toggle sidebar",
         "Region:Viewport",
         "Region:Timeline",
         "Button:Show timeline",

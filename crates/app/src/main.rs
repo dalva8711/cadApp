@@ -21,6 +21,7 @@ mod perf;
 mod selection;
 mod selftest;
 mod theme_follow;
+mod toolbar;
 mod viewport;
 mod workspace;
 

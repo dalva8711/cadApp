@@ -130,7 +130,7 @@ color_tokens! {
     text_primary = "text.primary", 0x1D1D1FFF, 0xF5F5F7FF;
     text_secondary = "text.secondary", 0x44444BFF, 0xB4B4BBFF;
     text_tertiary = "text.tertiary", 0x5F5F66FF, 0x9C9CA4FF;
-    text_disabled = "text.disabled", 0x9A9AA1FF, 0x6A6A72FF;
+    text_disabled = "text.disabled", 0x8A8A92FF, 0x7A7A84FF;
     text_on_accent = "text.on-accent", 0xFFFFFFFF, 0xFFFFFFFF;
     accent_default = "accent.default", 0x0A62D6FF, 0x2670E0FF;
     accent_hover = "accent.hover", 0x0958BFFF, 0x2068D2FF;
@@ -280,8 +280,6 @@ pub const TIMELINE_HEIGHT_COLLAPSED: f32 = 28.0;
 pub const ICON_SIZE: f32 = 16.0;
 /// Glyph size in an empty-state panel (design-system.md section 10.14).
 pub const ICON_SIZE_EMPTY_STATE: f32 = 32.0;
-/// Glyph size in the toolbar.
-pub const ICON_SIZE_TOOLBAR: f32 = 20.0;
 /// `focus.ring`: ring width.
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 /// `focus.ring`: gap between the control and the ring.
@@ -315,7 +313,6 @@ pub const LAYOUT: &[(&str, f32)] = &[
     ("timeline.height.collapsed", TIMELINE_HEIGHT_COLLAPSED),
     ("title.width.max", TITLE_MAX_WIDTH),
     ("icon.size", ICON_SIZE),
-    ("icon.size.toolbar", ICON_SIZE_TOOLBAR),
 ];
 
 // ---------------------------------------------------------------------------------------------

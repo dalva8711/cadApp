@@ -8,6 +8,7 @@ use crate::native::{self, DisplayOptionsObserver};
 use crate::perf;
 use crate::selftest;
 use crate::theme_follow::{self, ThemeFollow};
+use crate::toolbar;
 use crate::viewport::Viewport;
 use cad_ui::model::fixtures::Fixture;
 use cad_ui::shell::{
@@ -17,11 +18,11 @@ use cad_ui::shell::{
 use cad_ui::theme;
 use cad_ui::theme::TypeStyle as _;
 use cad_ui::tokens::{self, Material};
-use cad_ui::widgets::{self, Glyph};
+use cad_ui::toolbar::ToolbarNav;
+use cad_ui::widgets;
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render,
-    Role, Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, div, prelude::*,
-    px,
+    Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, div, prelude::*,
 };
 use std::rc::Rc;
 
@@ -32,36 +33,10 @@ pub enum ThemePref {
     Dark,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tool {
-    Select,
-    Sketch,
-    Extrude,
-}
-
-impl Tool {
-    const ALL: [Self; 3] = [Self::Select, Self::Sketch, Self::Extrude];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::Select => "Select",
-            Self::Sketch => "Sketch",
-            Self::Extrude => "Extrude",
-        }
-    }
-
-    fn glyph(self) -> Glyph {
-        match self {
-            Self::Select => Glyph::Select,
-            Self::Sketch => Glyph::Sketch,
-            Self::Extrude => Glyph::Extrude,
-        }
-    }
-}
-
 pub struct Workspace {
+    /// Roving focus of the toolbar buttons (one Tab stop, arrow keys between buttons).
+    toolbar_nav: ToolbarNav,
     focus: FocusHandle,
-    tool: Tool,
     theme_pref: ThemePref,
     dark: bool,
     material: Material,
@@ -165,8 +140,8 @@ impl Workspace {
         let app = cx.new(|cx| AppState::new(SettingsHandle::default(), cx));
         let app_subscription = cx.observe(&app, |_, _, cx| cx.notify());
         let mut this = Self {
+            toolbar_nav: ToolbarNav::new(),
             focus: cx.focus_handle(),
-            tool: Tool::Select,
             theme_pref,
             dark,
             material: Material::Translucent,
@@ -311,62 +286,34 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The tool controls shown after the title (task 2.21 replaces them).
-    fn tools(&self, tokens: &theme::Colors, cx: &mut Context<Self>) -> impl IntoElement {
-        let tools = div()
-            .id("tools")
-            .role(Role::Group)
-            .aria_label("Modeling tools")
-            .flex()
-            .items_center()
-            .gap(px(tokens::SPACE_0_5))
-            .children(Tool::ALL.iter().map(|&tool| {
-                widgets::tool_button(
-                    &format!("tool-{}", tool.label()),
-                    tool.glyph(),
-                    tool.label(),
-                    self.tool == tool,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.tool = tool;
-                    cx.notify();
-                }))
-            }));
-        let theme_segment = div()
-            .id("theme")
-            .role(Role::RadioGroup)
-            .aria_label("Appearance")
-            .flex()
-            .p(px(tokens::SPACE_0_5))
-            .gap(px(tokens::SPACE_0_5))
-            .rounded(px(tokens::RADIUS_SEGMENT_TRACK))
-            .bg(tokens.control_fill)
-            .children(
-                [
-                    (ThemePref::System, Glyph::System, "Match system"),
-                    (ThemePref::Light, Glyph::Light, "Light"),
-                    (ThemePref::Dark, Glyph::Dark, "Dark"),
-                ]
-                .into_iter()
-                .map(|(pref, glyph, label)| {
-                    widgets::segment_button(
-                        &format!("theme-{label}"),
-                        glyph,
-                        label,
-                        self.theme_pref == pref,
-                    )
-                    .when(self.theme_pref == pref, |b| b.bg(tokens.control_selected))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.set_theme_pref(pref, window, cx);
-                    }))
-                }),
-            );
-        div()
-            .flex()
-            .items_center()
-            .gap(px(tokens::SPACE_6))
-            .child(tools)
-            .child(theme_segment)
+    /// What the toolbar needs from this window; its clicks reach the workspace through `cx`.
+    fn toolbar_context<'a>(
+        &'a self,
+        colors: &'a theme::Colors,
+        window: &Window,
+        cx: &'a Context<Self>,
+    ) -> toolbar::ToolbarContext<'a> {
+        let layout = self.layout(window, cx);
+        let weak = cx.weak_entity();
+        let command_weak = weak.clone();
+        toolbar::ToolbarContext {
+            colors,
+            nav: &self.toolbar_nav,
+            app: self.app.read(cx),
+            sidebar_open: layout.is_open(Panel::Sidebar),
+            inspector_open: layout.is_open(Panel::Inspector),
+            theme_pref: self.theme_pref,
+            on_command: Rc::new(move |spec, window, cx| {
+                let _ = command_weak.update(cx, |this, cx| match spec.id.as_str() {
+                    "view.toggle_sidebar" => this.toggle_panel(Panel::Sidebar, window, cx),
+                    "view.toggle_inspector" => this.toggle_panel(Panel::Inspector, window, cx),
+                    _ => window.dispatch_action((spec.action)(), cx),
+                });
+            }),
+            on_theme: Rc::new(move |pref, window, cx| {
+                let _ = weak.update(cx, |this, cx| this.set_theme_pref(pref, window, cx));
+            }),
+        }
     }
 
     /// The shell geometry for the current window size and panel intents.
@@ -508,6 +455,13 @@ impl Render for Workspace {
         let on_event: shell::ShellHandler = Rc::new(move |event, window, cx| {
             let _ = weak.update(cx, |this, cx| this.handle_shell_event(event, window, cx));
         });
+        let (leading, trailing) = {
+            let ctx = self.toolbar_context(&tokens, window, cx);
+            (
+                ctx.leading(window, cx).into_any_element(),
+                ctx.trailing(cx).into_any_element(),
+            )
+        };
         let sidebar = shell::sidebar_content(&tokens, &Fixture::Empty.tree());
         let inspector = shell::inspector_content(&tokens, &Fixture::Empty.inspector());
         let timeline = shell::timeline_content(&tokens, &Fixture::Empty.timeline());
@@ -551,7 +505,8 @@ impl Render for Workspace {
                     self.region_bounds.clone(),
                     on_event,
                 )
-                .toolbar(self.tools(&tokens, cx))
+                .toolbar(leading)
+                .toolbar_trailing(trailing)
                 .viewport(self.viewport.clone())
                 .sidebar(sidebar)
                 .inspector(inspector)

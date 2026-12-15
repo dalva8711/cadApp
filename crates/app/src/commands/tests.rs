@@ -688,3 +688,63 @@ fn cmd_alt_i_resolves_only_to_view_toggle_inspector(cx: &mut TestAppContext) {
         );
     });
 }
+
+/// Task 2.21: toolbar tooltips read the live binding from the keymap, not from a hard-coded
+/// string, and a command with no binding shows none.
+#[gpui::test]
+fn toolbar_shortcut_text_comes_from_the_live_keymap(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let sink: global::CommandSink = Rc::new(|_, _| {});
+        install(cx, &sink);
+        for id in surfaces::TOOLBAR_LEADING
+            .iter()
+            .chain(surfaces::TOOLBAR_TRAILING)
+            .flat_map(|g| g.ids.iter())
+        {
+            let spec = get(id).expect("toolbar command");
+            let shown = cad_ui::widgets::shortcut_for_action((spec.action)().as_ref(), cx);
+            assert_eq!(
+                shown.is_some(),
+                spec.default_binding.is_some(),
+                "`{id}`: tooltip shortcut {shown:?} vs binding {:?}",
+                spec.default_binding
+            );
+        }
+        let sidebar = get("view.toggle_sidebar").expect("sidebar command");
+        let text = cad_ui::widgets::shortcut_for_action((sidebar.action)().as_ref(), cx)
+            .expect("sidebar shortcut");
+        assert_eq!(text.as_ref(), "⌃⌘S");
+        let palette = get("app.command_palette").expect("palette command");
+        let text = cad_ui::widgets::shortcut_for_action((palette.action)().as_ref(), cx)
+            .expect("palette shortcut");
+        assert_eq!(text.as_ref(), "⌘K");
+    });
+}
+
+/// Task 2.21 (N4): a user binding added after the defaults is the shortcut the tooltip shows.
+#[gpui::test]
+fn a_later_user_binding_is_the_tooltip_shortcut(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let sink: global::CommandSink = Rc::new(|_, _| {});
+        install(cx, &sink);
+        let sidebar = get("view.toggle_sidebar").expect("sidebar command");
+        let action = (sidebar.action)();
+        assert_eq!(
+            cad_ui::widgets::shortcut_for_action(action.as_ref(), cx)
+                .expect("default")
+                .as_ref(),
+            "⌃⌘S"
+        );
+        cx.bind_keys([gpui::KeyBinding::new(
+            "cmd-shift-j",
+            super::registry::ToggleSidebar,
+            Some("Workspace"),
+        )]);
+        assert_eq!(
+            cad_ui::widgets::shortcut_for_action(action.as_ref(), cx)
+                .expect("override")
+                .as_ref(),
+            "⇧⌘J"
+        );
+    });
+}

@@ -65,8 +65,9 @@ impl Tree {
     }
 
     /// The accessible name of node `n`: its label; for text roles (`Label`, `StaticText`,
-    /// `TextRun`) its value; for a control, the text of a descendant text node. A control's own
-    /// value (a text field's content, a spin button's number) is not a name.
+    /// `TextRun`) its value; for a control, the text of a descendant text node (the search does
+    /// not enter nested controls). A control's own value (a text field's content, a spin
+    /// button's number) is not a name.
     fn name(&self, n: &Value) -> String {
         if let Some(l) = n["aria"]["label"].as_str().filter(|l| !l.is_empty()) {
             return l.to_string();
@@ -80,8 +81,14 @@ impl Tree {
             .flatten()
             .filter_map(Value::as_str)
         {
-            let found = self.name(&self.0["nodes"][c]);
-            if !found.is_empty() && !NAMED_ROLES.contains(&Self::role(&self.0["nodes"][c])) {
+            let child = &self.0["nodes"][c];
+            // A nested control has its own name; a wrapper must not borrow it, so the search
+            // stops at (and never descends into) nodes whose role is in `NAMED_ROLES`.
+            if NAMED_ROLES.contains(&Self::role(child)) {
+                continue;
+            }
+            let found = self.name(child);
+            if !found.is_empty() {
                 return found;
             }
         }

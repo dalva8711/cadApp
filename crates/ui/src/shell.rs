@@ -445,6 +445,7 @@ pub struct Shell {
     bounds: RegionBounds,
     on_event: ShellHandler,
     toolbar: AnyElement,
+    toolbar_trailing: AnyElement,
     viewport: AnyElement,
     sidebar: AnyElement,
     inspector: AnyElement,
@@ -471,6 +472,7 @@ impl Shell {
             bounds,
             on_event,
             toolbar: div().into_any_element(),
+            toolbar_trailing: div().into_any_element(),
             viewport: div().into_any_element(),
             sidebar: div().into_any_element(),
             inspector: div().into_any_element(),
@@ -482,6 +484,14 @@ impl Shell {
     #[must_use]
     pub fn toolbar(mut self, el: impl IntoElement) -> Self {
         self.toolbar = el.into_any_element();
+        self
+    }
+
+    /// The controls at the trailing edge of the title band. The empty band between them and
+    /// [`Shell::toolbar`] still drags the window.
+    #[must_use]
+    pub fn toolbar_trailing(mut self, el: impl IntoElement) -> Self {
+        self.toolbar_trailing = el.into_any_element();
         self
     }
 
@@ -526,6 +536,7 @@ impl RenderOnce for Shell {
             bounds,
             on_event,
             toolbar,
+            toolbar_trailing,
             viewport,
             sidebar,
             inspector,
@@ -586,6 +597,15 @@ impl RenderOnce for Shell {
                     .ml(px(tokens::SPACE_6))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(toolbar),
+            )
+            .child(div().flex_1().min_w_0())
+            .child(
+                div()
+                    .id("toolbar-controls-trailing")
+                    .flex_none()
+                    .mr(px(tokens::SPACE_4))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(toolbar_trailing),
             )
             .when(
                 ring_visible(&focus.toolbar, "region-toolbar", window, cx),

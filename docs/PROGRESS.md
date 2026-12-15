@@ -4,6 +4,15 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.21 done (toolbar, button, icon wrapper, tooltip)
+- `cad_ui::toolbar::ToolButton`, our own element replacing gpui-component's `Button`: rest, hover, pressed, selected, keyboard focus and disabled states from tokens; forced debug states; 28 pt hit targets; 16 pt Lucide glyphs. Disabled buttons are not Tab stops and never fire, and show their reason in the tooltip.
+- `ToolbarNav` roving focus (spec §10.2): one Tab stop, and Left/Right skip dimmed buttons. When the focused button is dimmed, the stop and focus pass to the next enabled one. A click moves the stop without taking keyboard focus.
+- Tooltips show the shortcut read from the live keymap (cad-ui receives only text).
+- `cad-app/toolbar.rs` builds the band from the command registry (`surfaces::ToolbarGroup`). Panel toggles expose their on/off state.
+- The a11y `name()` helper no longer borrows labels from nested named nodes. `text.disabled` was raised for legibility. Toolbar icons are 16 pt (spec amended).
+- Goldens: state gallery, band, focus band and tooltips in both themes; all shell goldens regenerated with the real toolbar. Tests: hit rects of at least 28 pt, a11y names and selected state, 3:1 selected-glyph contrast, the real-composition Tab and arrow order, dimming hand-over, click focus. All mutation-checked.
+- Reviews: code-reviewer (blocker fixed: the app's buttons weren't in the roving focus) and ui-designer both approved after one round.
+
 ## 2026-12-15: Phase 2 task 2.24 done (NumberField model)
 - `cad_ui::model::number`: parse and format lengths (mm) and angles (deg) with an optional unit, clamp hints, an invalid state with the spec's messages, a commit, revert and blur API (`CommitOutcome`), arrow steps, scrub math with modifiers, accessible values ("40 millimeters"), and sanity bounds for rows without limits. It is pure Rust with no GPUI.
 - 37 unit tests and 4 proptests (round-trip within 1e-9 mm, arbitrary strings never panic, random operation sequences stay finite and in range, and arrow steps never move the wrong way). All mutation-checked.

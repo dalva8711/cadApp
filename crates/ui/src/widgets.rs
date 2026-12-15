@@ -2,12 +2,15 @@
 //! This is the only module in the workspace that names `gpui_component`, `gpui_base` or
 //! `gpui_kit_assets`, so an upstream API break touches only this module.
 
-use gpui::{IntoElement, ParentElement, SharedString, Styled, div, px};
-use gpui_component::{
-    Icon, Sizable,
-    button::{Button, ButtonVariants},
+use gpui::{
+    Action, AnyView, App, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
+use gpui_component::{Icon, kbd::Kbd, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
+
+use crate::theme::{Colors, TypeStyle as _};
+use crate::tokens;
 
 /// The window root every window's content must sit under (it hosts the component library's
 /// overlays, such as tooltips and popovers).
@@ -38,7 +41,13 @@ gpui_kit_assets::icon_assets!(
         Folder,
         Layers,
         ChevronRight,
-        ChevronDown
+        ChevronDown,
+        PanelLeft,
+        PanelRight,
+        Command,
+        Rotate3d,
+        SquareRoundCorner,
+        Share
     ]
 );
 
@@ -67,6 +76,18 @@ pub enum Glyph {
     ChevronRight,
     /// Disclosure arrow, expanded.
     ChevronDown,
+    /// The sidebar toggle.
+    SidebarToggle,
+    /// The inspector toggle.
+    InspectorToggle,
+    /// The command palette.
+    CommandPalette,
+    /// The revolve feature.
+    Revolve,
+    /// The fillet feature.
+    Fillet,
+    /// Export to a file for the slicer.
+    Export,
 }
 
 impl Glyph {
@@ -83,6 +104,12 @@ impl Glyph {
             Self::Layers => IconName::Layers,
             Self::ChevronRight => IconName::ChevronRight,
             Self::ChevronDown => IconName::ChevronDown,
+            Self::SidebarToggle => IconName::PanelLeft,
+            Self::InspectorToggle => IconName::PanelRight,
+            Self::CommandPalette => IconName::Command,
+            Self::Revolve => IconName::Rotate3d,
+            Self::Fillet => IconName::SquareRoundCorner,
+            Self::Export => IconName::Share,
         }
     }
 }
@@ -112,35 +139,66 @@ pub fn init(cx: &mut gpui::App) {
     gpui_component::init(cx);
 }
 
-/// A toolbar icon button with an accessible name and tooltip.
+/// The text of the live key binding of `action`, such as `⌃⌘S`, read from the app's keymap (so
+/// a future user override shows correctly). `None` when the action has no binding. Several
+/// keystrokes are separated by a space.
 #[must_use]
-pub fn tool_button(id: &str, glyph: Glyph, label: &'static str, selected: bool) -> Button {
-    use gpui_base::Selectable as _;
-    Button::new(SharedString::from(id.to_owned()))
-        .icon(Icon::new(glyph.icon()))
-        .ghost()
-        .selected(selected)
-        .accessibility_label(label)
-        .tooltip(label)
-        .w(px(34.))
-        .h(px(30.))
-        .rounded(px(7.))
+pub fn shortcut_for_action(action: &dyn Action, cx: &App) -> Option<SharedString> {
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    // For display the last binding added takes precedence.
+    let binding = keymap.bindings_for_action(action).next_back()?;
+    let text = binding
+        .keystrokes()
+        .iter()
+        .map(|k| Kbd::format(k.inner()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!text.is_empty()).then(|| SharedString::from(text))
 }
 
-/// A compact icon button for a segmented control.
-#[must_use]
-pub fn segment_button(id: &str, glyph: Glyph, label: &'static str, selected: bool) -> Button {
-    use gpui_base::Selectable as _;
-    Button::new(SharedString::from(id.to_owned()))
-        .icon(Icon::new(glyph.icon()))
-        .ghost()
-        .xsmall()
-        .selected(selected)
-        .accessibility_label(label)
-        .tooltip(label)
-        .w(px(28.))
-        .h(px(24.))
-        .rounded(px(6.))
+/// A tooltip: the control's name, its shortcut (when it has one) at the trailing edge, and, for a
+/// dimmed control, the reason on a second line.
+pub fn tooltip(
+    colors: Colors,
+    label: SharedString,
+    shortcut: Option<SharedString>,
+    note: Option<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyView {
+    Tooltip::element(move |_, _| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(tokens::SPACE_0_5))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(tokens::SPACE_3))
+                    .type_step(tokens::TYPE_FOOTNOTE)
+                    .text_color(colors.text_primary)
+                    .child(label.clone())
+                    .when_some(shortcut.clone(), |d, keys| {
+                        d.child(
+                            div()
+                                .type_step(tokens::TYPE_FOOTNOTE)
+                                .text_color(colors.text_secondary)
+                                .child(keys),
+                        )
+                    }),
+            )
+            .when_some(note.clone(), |d, note| {
+                d.child(
+                    div()
+                        .type_step(tokens::TYPE_CAPTION)
+                        .text_color(colors.text_secondary)
+                        .child(note),
+                )
+            })
+    })
+    .build(window, cx)
 }
 
 /// An icon element for tree rows and the like.

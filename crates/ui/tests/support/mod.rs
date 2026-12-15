@@ -25,6 +25,7 @@ pub mod a11y;
 pub mod fixture;
 pub mod golden;
 pub mod states;
+pub mod toolbar_fx;
 
 /// Colour scheme a golden is rendered in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

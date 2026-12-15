@@ -293,7 +293,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - N2 (async readiness) is held in reserve and is done only if 2.41 shows startup at risk.
 
 ### F. Components (ui-designer build order; each lands with its tokens, states, accessibility and goldens)
-- [ ] **2.21 Toolbar, button, icon wrapper and tooltip** (owner: ui-designer)
+- [x] **2.21 Toolbar, button, icon wrapper and tooltip** (owner: ui-designer). The SELFTEST checks are owed (screen locked). Deferred: the hover and pressed fade (must use `MotionExt`) and the "More" overflow menu (the band fits at 960 pt).
   - Review notes (2.15): in `tests/support/a11y.rs` `name()`, stop the recursion at nodes whose role is in `NAMED_ROLES`, so a wrapper can't borrow a nested button's label.
   - Depends on: 2.17, 2.18
   - Lucide at 16 pt for all icons, hit targets of at least 28 pt, grouping and a divider before Export, and tooltips that show the shortcut taken from the registry.
@@ -510,6 +510,7 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **2.19 Reduce Motion scope:** it stops only the auto-orbit. User orbit and zoom to fit still move the camera. Durations for future components come from `cad_ui::motion` (`MotionExt`), which returns 0 under Reduce Motion; components must not use the raw `MOTION_*_MS` constants. SELFTEST forces Reduce Motion off at start so it passes on Macs that have it on.
 - **2.19 had no ui-designer pass:** it changes no visuals, only how themes and motion settings are applied.
 - **2.24 number entry:** "12,5" is read as 12.5 (decimal comma; one separator only, so "1,000" is 1 mm; the macOS locale separator is a later follow-up). No exponents, inf or nan. Text over 128 bytes is rejected. A recognised wrong unit ("in", "cm") gets its own message ("Use mm."). Out-of-range numbers clamp with a hint, and invalid text keeps the draft in an error state; on blur, invalid text reverts and the view is told. Committing unchanged text keeps the exact stored value. Sanity bounds are 1,000,000 mm and 3600°; beyond them input is an error even in fields with tighter limits. Scrubbing is 2 pt per step; Shift gives 0.1×, Option 10×, both 1×. Arrow steps are not snapped to a grid. Step and scrub results are rounded to 1e-6. Values from the document are never clamped on display, and a stored value outside its limits is never pushed further out or silently clamped by jitter. The default step is 1 mm or 1°. `º` (Option-0) is accepted as a degree sign.
+- **2.21 toolbar:** icons are 16 pt everywhere, including the toolbar (the spec said 20 pt there; the plan's 16 pt won, and the spec and tokens were amended). The toolbar is one Tab stop with Left/Right roving focus that skips dimmed buttons and doesn't wrap. Clicking a toolbar button does not take keyboard focus (macOS behaviour), so viewport shortcuts keep working. Panel toggles show a selected tint while their panel is open. `text.disabled` was raised to #8A8A92 (light) and #7A7A84 (dark) so dimmed tools stay legible. The Phase 2 toolbar is mostly dimmed ("Available in a later version" tooltips), because modelling commands come later. Layout: sidebar toggle | Select, Sketch, Extrude, Revolve, Fillet | divider | Export … appearance control, Command palette, inspector toggle.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
@@ -517,3 +518,4 @@ Run `cargo build -p cad-app && SELFTEST=1 caffeinate -d -u ./target/debug/cad-ap
 - 2.18 review fixes (shell_check timeline tolerance, removed DBG block, viewport mouse-down focus).
 - 2.20: idle CPU must still be 0 % ("idle frames N->N").
 - 2.19: the new `live_theme_check` and `reduce_motion_check` steps must pass.
+- 2.21: add SELFTEST checks that clicking toolbar buttons (and Return/Space on a focused one) works; that a toolbar click leaves viewport focus, so cmd-0 still works; that the panel toggles collapse and reopen and show their state; that tooltips show shortcuts; that dragging the empty band moves the window but a button press doesn't; and that the Tab order and arrows work through the toolbar.

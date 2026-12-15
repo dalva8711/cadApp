@@ -10,6 +10,7 @@ pub mod motion;
 pub mod shell;
 pub mod theme;
 pub mod tokens;
+pub mod toolbar;
 pub mod widgets;
 
 pub use theme::is_dark;

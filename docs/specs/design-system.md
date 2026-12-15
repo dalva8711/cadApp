@@ -59,7 +59,7 @@ The focus ring (`border.focus`) is `#0A62D6` light and `#6CB0FF` dark.
 | `text.primary` | `#1D1D1F` | `#F5F5F7` | Default text and glyphs |
 | `text.secondary` | `#44444B` | `#B4B4BB` | Labels, units, secondary glyphs |
 | `text.tertiary` | `#5F5F66` | `#9C9CA4` | Placeholders, captions. Must stay at least 4.5:1 (11 pt) |
-| `text.disabled` | `#9A9AA1` | `#6A6A72` | Disabled controls only. WCAG-exempt; informational ratio only |
+| `text.disabled` | `#8A8A92` | `#7A7A84` | Disabled controls only. WCAG-exempt; informational ratio only |
 | `text.on-accent` | `#FFFFFF` | `#FFFFFF` | Text/glyph on `accent.*` fills |
 | `accent.default` | `#0A62D6` | `#2670E0` | FIXED cadApp accent fill (primary button, selected thumb, checked switch). Fill only, never text or glyph on surfaces |
 | `accent.hover` | `#0958BF` | `#2068D2` | Fill hover (darker in both themes so white text keeps 4.5:1) |
@@ -118,7 +118,7 @@ For translucent surfaces the test composites the token over fixed worst-case bac
 | `text.primary` / `text.secondary` | `accent.subtle` over `surface.window`, `surface.inspector`, `surface.sidebar.opaque`, `surface.toolbar.opaque`, and over `surface.sidebar` / `surface.toolbar` (translucent, over the stated backdrops) | 4.5 | 11.08 / 6.36 (sidebar, worst) | 9.24 / 4.88 (toolbar.opaque, worst) |
 | `accent.text` (glyph only) | the same tinted backgrounds, including the toolbar selected-tool pair | 3.0 | 4.43 (sidebar) | 4.45 (toolbar) |
 
-Not subject to the minimum: `text.disabled` (WCAG exempts disabled controls; measured 2.57 light, 3.07 dark on window/input, informational), `border.hairline`, `viewport.grid`, `viewport.plate`, `viewport.model.base` (shaded; the edge lines carry the 3:1). Other required checks:
+Not subject to the minimum: `text.disabled` (WCAG exempts disabled controls; measured 3.15 light on window (3.43 on input) and 3.88 dark on window (4.05 on input), informational; nudged in task 2.21 so dimmed toolbar tools stay legible), `border.hairline`, `viewport.grid`, `viewport.plate`, `viewport.model.base` (shaded; the edge lines carry the 3:1). Other required checks:
 
 - **Distinct sidebar.** `surface.sidebar.opaque` vs `surface.viewport` contrast ratio at least 1.05 (light 1.08, dark 1.10). Closes review item 2.
 - **Tertiary is distinct from secondary.** `text.secondary` and `text.tertiary` differ in every theme (light `#44444B` vs `#5F5F66`; dark `#B4B4BB` vs `#9C9CA4`) and both pass 4.5:1. Closes the light-theme defect where they were equal.
@@ -165,7 +165,7 @@ Rules: sentence case everywhere ("Add sketch", not "Add Sketch"). Section header
 | `timeline.height` | 96 | Default (min 64, collapsed 28) |
 | `window.min` | 960x600 | Minimum window size |
 | `title.width.max` | 360 | Document title truncates beyond this width |
-| `icon.size` | 16 | Default glyph size (20 in the toolbar) |
+| `icon.size` | 16 | Glyph size everywhere, the toolbar included |
 | `focus.ring` | 2 | Ring width; offset 2 |
 
 Hit targets: every interactive element is at least 28x28 pt, including icon-only buttons (a 16 pt glyph sits in a 28 pt box). Layout tests assert bounds.
@@ -225,7 +225,7 @@ What animates: hover/pressed fade, segmented thumb slide, popover/menu/toast app
 
 ## 8. Iconography
 
-One icon family: **Lucide** (already shipped via `gpui-kit-assets`, ISC), rendered at 16 pt (20 pt in the toolbar) with its native 2-unit stroke on the 24 grid (about 1.33 pt at 16 pt and 1.67 pt at 20 pt; no stroke tuning), drawn in `text.secondary` at rest, `text.primary` on hover, `accent.text` when selected, `text.disabled` when disabled. Custom SVGs on the same 24 grid and 2-unit stroke for CAD-specific glyphs: sketch, extrude, revolve, fillet, chamfer, hole, mirror (owned by ui-designer; license goes in ADR 0006). They load through a `cad-ui` `AssetSource` that serves ours first and falls back to `gpui_kit_assets::Assets`; never register `AllAssets` (about 1 MiB more). SF Symbols are not used (not redistributable outside Apple platforms, not loadable as SVG in GPUI). Names: `icon.<noun-or-verb>`. Every icon-only control has a tooltip and an accessibility label (same text). Icons are never the only carrier of meaning in a status.
+One icon family: **Lucide** (already shipped via `gpui-kit-assets`, ISC), rendered at 16 pt everywhere, the toolbar included, with its native 2-unit stroke on the 24 grid (about 1.33 pt at 16 pt; no stroke tuning), drawn in `text.secondary` at rest, `text.primary` on hover, `accent.text` when selected, `text.disabled` when disabled. Custom SVGs on the same 24 grid and 2-unit stroke for CAD-specific glyphs: sketch, extrude, revolve, fillet, chamfer, hole, mirror (owned by ui-designer; license goes in ADR 0006). They load through a `cad-ui` `AssetSource` that serves ours first and falls back to `gpui_kit_assets::Assets`; never register `AllAssets` (about 1 MiB more). SF Symbols are not used (not redistributable outside Apple platforms, not loadable as SVG in GPUI). Names: `icon.<noun-or-verb>`. Every icon-only control has a tooltip and an accessibility label (same text). Icons are never the only carrier of meaning in a status.
 
 ## 9. State matrix (applies to every interactive component)
 
@@ -259,7 +259,7 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 - **Anatomy:** left: sidebar toggle; center: tool groups (select, sketch, extrude, ...) as icon buttons with 8 pt gaps and 24 pt between groups; right: undo/redo, command palette, inspector toggle. Items overflow into a "More" menu under `window.min`.
 - **Tokens:** `surface.toolbar`, `text.secondary`, `control.hover`, `accent.text` (selected tool), `accent.subtle` under the selected tool.
 - **States:** the selected tool shows `accent.text` glyph over `accent.subtle` (3:1+ in both themes, measured section 2.5).
-- **Keyboard:** the toolbar is one Tab stop; arrow keys move between items; Space/Return activates; each item shows its shortcut in the tooltip.
+- **Keyboard:** the toolbar is one Tab stop (roving focus: the first enabled button, then the one last used or clicked). Left and Right move to the previous or next enabled item in visual order, skipping dimmed ones, without wrapping at either end; Tab and Shift-Tab leave the toolbar. Space/Return activates; each item shows its shortcut in the tooltip. A mouse click on a toolbar button does **not** take keyboard focus (as in macOS toolbars), so the shortcuts of whatever had focus, the viewport above all, keep working; the click does move the toolbar's Tab stop to that button. If the button holding the stop (and focus) becomes unavailable, the stop and focus pass to the next enabled button, or the first. The sidebar and inspector toggles are selectable buttons: selected while their panel is on screen, and they expose that state as "selected"; plain command buttons expose no selected state.
 - **A11y:** role toolbar, labelled "Tools"; each item a button with a name from the command title, toggle state exposed as "selected".
 
 ### 10.3 Button
@@ -436,3 +436,5 @@ Review output format: a list of issues, each with severity (blocker, should-fix,
 | 2026-12-14 | v1.2 final review fixes (rust-architect): `app.*` bindings global (no key context); `view.zoom_to_fit` = cmd-0 in `Viewport`; `Input` key context; F6/shift-F6 are `window.focus_next_region`/`window.focus_prev_region`; theme commands in View > Appearance; `file.*` not registered in Phase 2; shortcut table mirrors ADR 0008 row for row; focus-ring radius = control radius + 4 (outer edge); `tnum` as a `LazyLock<FontFeatures>`; grid test covers layout metrics. |
 | 2026-12-14 | Task 2.13: dark `surface.sidebar` `#2A2B2FD1` to `#1E1F23EB` and dark `surface.toolbar` `#2E2F33E6` to `#232428EB` so the translucent material matches its `.opaque` twin; contrast re-verified, no ratio changed below its minimum. |
 | 2026-12-14 | Task 2.14: refreshed the printed ratios in section 2.5 to the computed worst cases (sRGB-space source-over compositing); the test now keeps them within 0.01. |
+| 2026-12-15 | Task 2.21: toolbar icons are 16 pt like every other icon (the 20 pt toolbar size and `icon.size.toolbar` are removed); toolbar roving focus (one Tab stop, Left/Right, no wrap, dimmed items skipped) specified. |
+| 2026-12-15 | Task 2.21 review: `text.disabled` nudged to `#8A8A92` light and `#7A7A84` dark so dimmed tools stay legible (still WCAG-exempt); toolbar clicks do not take focus; panel toggles are selectable. |

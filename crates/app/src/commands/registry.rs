@@ -136,6 +136,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         )
     },
     CommandSpec {
+        icon: Some(Glyph::CommandPalette),
         keywords: &["commands", "search", "run"],
         default_binding: Some(bind("cmd-k", KeyContext::Global)),
         ..row(
@@ -257,6 +258,7 @@ pub static COMMANDS: &[CommandSpec] = &[
     },
     // View.
     CommandSpec {
+        icon: Some(Glyph::SidebarToggle),
         keywords: &["panel", "history", "bodies", "show", "hide"],
         default_binding: Some(bind("ctrl-cmd-s", KeyContext::Workspace)),
         ..row(
@@ -268,6 +270,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         )
     },
     CommandSpec {
+        icon: Some(Glyph::InspectorToggle),
         keywords: &["panel", "properties", "show", "hide"],
         default_binding: Some(bind("cmd-alt-i", KeyContext::Workspace)),
         ..row(
@@ -348,6 +351,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         )
     },
     CommandSpec {
+        icon: Some(Glyph::Revolve),
         keywords: &["rotate", "lathe", "solid"],
         availability: later,
         ..row(
@@ -359,6 +363,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         )
     },
     CommandSpec {
+        icon: Some(Glyph::Fillet),
         keywords: &["round", "edge", "radius"],
         availability: later,
         ..row(
@@ -370,6 +375,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         )
     },
     CommandSpec {
+        icon: Some(Glyph::Export),
         keywords: &["export", "save", "mesh", "print", "slicer"],
         availability: later,
         ..row(
