@@ -21,6 +21,8 @@ use gpui::{AppContext, Context, Entity, Subscription};
 
 use crate::selection::Selection;
 use crate::settings::{self, app::SettingsModel};
+use crate::sidebar::SidebarState;
+use cad_ui::model::{TreeModel, fixtures::Fixture};
 
 /// The app-wide settings model (ADR 0009, task 2.33), or none: tests and tools that build an
 /// `AppState` without persistence use [`SettingsHandle::default`], which starts from default
@@ -214,6 +216,8 @@ pub struct AppState {
     pub panels: PanelLayout,
     /// The selection entity, observed by the tree, viewport and inspector.
     pub selection: Entity<Selection>,
+    /// The sidebar tree's rows and expanded flags (the selection lives in `selection`).
+    pub sidebar: SidebarState,
     /// The open document (placeholder); `None` is a new, untitled document.
     pub doc: Option<DocPlaceholder>,
     /// Whether a text input in this window has keyboard focus. The shell sets it on focus
@@ -232,6 +236,17 @@ impl AppState {
     /// Creates the state and its [`Selection`] entity. The panel layout starts from the saved
     /// settings; later layout changes are saved back, and settings notices are queued as toasts.
     pub fn new(settings: SettingsHandle, cx: &mut Context<Self>) -> Self {
+        Self::with_sidebar(settings, Fixture::Empty.tree(), cx)
+    }
+
+    /// Like [`AppState::new`], with `sidebar_tree` as the sidebar's rows (Phase 2 has no
+    /// document, so only UI fixtures go here; the selection starts as the tree marks it).
+    /// Reads no environment variables.
+    pub fn with_sidebar(
+        settings: SettingsHandle,
+        sidebar_tree: TreeModel,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut subscriptions = Vec::new();
         let mut panels = PanelLayout::default();
         let mut toasts = ToastQueue::default();
@@ -248,11 +263,19 @@ impl AppState {
             }));
             subscriptions.push(cx.observe_self(AppState::save_panels));
         }
+        let sidebar = SidebarState::new(sidebar_tree);
+        let initial = sidebar.initial_selection();
+        let selection = cx.new(|cx| {
+            let mut s = Selection::default();
+            s.set(initial, cx);
+            s
+        });
         Self {
             settings,
             active_tool: ActiveTool::default(),
             panels,
-            selection: cx.new(|_| Selection::default()),
+            selection,
+            sidebar,
             doc: None,
             text_input_focused: false,
             toasts,

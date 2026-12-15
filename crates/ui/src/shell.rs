@@ -5,9 +5,9 @@
 //! Following ADR 0007 the shell is a component: `cad-app` hands it plain values (the document
 //! title, the panel intents and widths, focus handles) and the content of each region, and gets
 //! [`ShellEvent`]s back. It never reads application state. The region *contents* it can draw
-//! itself ([`sidebar_content`], [`inspector_content`], [`timeline_content`]) render the view
-//! models from [`crate::model`]; the real tree, inspector and timeline components (tasks 2.23 to
-//! 2.27) replace them behind the same slots.
+//! itself ([`inspector_content`], [`timeline_content`]) render the view models from
+//! [`crate::model`]; the real inspector and timeline components (tasks 2.26 and 2.27) replace
+//! them behind the same slots. The sidebar's content is the [`crate::tree::Tree`] component.
 //!
 //! The layout arithmetic is pure ([`Layout::compute`]) so the collapse rules and the
 //! no-overlap guarantee are unit-tested without a window.
@@ -24,11 +24,10 @@ use gpui::{
 };
 
 use crate::debug_states::{VisualState, forced};
-use crate::model::{
-    InspectorModel, ItemIcon, PropValue, RowState, TimelineModel, TreeModel, TreeRow,
-};
+use crate::model::{InspectorModel, PropValue, TimelineModel};
 use crate::theme::{Colors, TypeStyle as _};
 use crate::tokens;
+use crate::tree::KeyHandler;
 use crate::widgets::{self, Glyph};
 
 /// Below this window width the inspector collapses first (section 11).
@@ -448,6 +447,7 @@ pub struct Shell {
     toolbar_trailing: AnyElement,
     viewport: AnyElement,
     sidebar: AnyElement,
+    sidebar_keys: Option<KeyHandler>,
     inspector: AnyElement,
     timeline: AnyElement,
 }
@@ -475,6 +475,7 @@ impl Shell {
             toolbar_trailing: div().into_any_element(),
             viewport: div().into_any_element(),
             sidebar: div().into_any_element(),
+            sidebar_keys: None,
             inspector: div().into_any_element(),
             timeline: div().into_any_element(),
         }
@@ -509,6 +510,14 @@ impl Shell {
         self
     }
 
+    /// The handler for key presses while the sidebar region has focus (the tree's arrow keys,
+    /// [`crate::tree::Tree::key_handler`]). The region stays the sidebar's one Tab stop.
+    #[must_use]
+    pub fn sidebar_keys(mut self, handler: KeyHandler) -> Self {
+        self.sidebar_keys = Some(handler);
+        self
+    }
+
     /// The inspector content.
     #[must_use]
     pub fn inspector(mut self, el: impl IntoElement) -> Self {
@@ -539,6 +548,7 @@ impl RenderOnce for Shell {
             toolbar_trailing,
             viewport,
             sidebar,
+            sidebar_keys,
             inspector,
             timeline,
         } = self;
@@ -638,7 +648,11 @@ impl RenderOnce for Shell {
             h
         };
 
-        let region = |region: Region, id: &'static str, focus: &FocusHandle, body: AnyElement| {
+        let region = |region: Region,
+                      id: &'static str,
+                      focus: &FocusHandle,
+                      body: AnyElement,
+                      keys: Option<KeyHandler>| {
             let ring = ring_visible(focus, id, window, cx);
             // The container is its own tab group, and GPUI registers its focus handle first
             // inside that group: Tab reaches the region, then whatever focusable it holds.
@@ -653,18 +667,27 @@ impl RenderOnce for Shell {
                 .flex()
                 .flex_col()
                 .child(bounds.probe(region))
+                .when_some(keys, |d, keys| {
+                    d.on_key_down(move |event, window, cx| keys(event, window, cx))
+                })
                 .child(body)
                 .when(ring, |d| d.child(focus_ring(&colors)))
         };
 
         let sidebar_el = layout.sidebar.map(|w| {
-            region(Region::Sidebar, "region-sidebar", &focus.sidebar, sidebar)
-                .flex_none()
-                .w(px(w))
-                .h_full()
-                .bg(colors.surface_sidebar)
-                .border_r(hairline)
-                .border_color(colors.border_hairline)
+            region(
+                Region::Sidebar,
+                "region-sidebar",
+                &focus.sidebar,
+                sidebar,
+                sidebar_keys,
+            )
+            .flex_none()
+            .w(px(w))
+            .h_full()
+            .bg(colors.surface_sidebar)
+            .border_r(hairline)
+            .border_color(colors.border_hairline)
         });
         let inspector_el = layout.inspector.map(|w| {
             region(
@@ -672,6 +695,7 @@ impl RenderOnce for Shell {
                 "region-inspector",
                 &focus.inspector,
                 inspector,
+                None,
             )
             .flex_none()
             .w(px(w))
@@ -729,6 +753,7 @@ impl RenderOnce for Shell {
                     d.child(div().flex_1().min_h_0().child(timeline))
                 })
                 .into_any_element(),
+            None,
         )
         .flex_none()
         .w_full()
@@ -803,7 +828,7 @@ impl RenderOnce for Shell {
 // Placeholder region content, drawn from the view models (replaced by tasks 2.23 to 2.27).
 
 /// An empty-state panel (section 10.14): icon, `title2` title and one line of help.
-fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str) -> gpui::Div {
+pub(crate) fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str) -> gpui::Div {
     div()
         .size_full()
         .flex()
@@ -819,6 +844,9 @@ fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str) -> gpui::
         )
         .child(
             div()
+                .id("empty-state-title")
+                .role(Role::Label)
+                .aria_label(SharedString::from(title.to_owned()))
                 .type_step(tokens::TYPE_TITLE2)
                 .text_color(colors.text_primary)
                 .text_center()
@@ -826,98 +854,13 @@ fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str) -> gpui::
         )
         .child(
             div()
+                .id("empty-state-help")
+                .role(Role::Label)
+                .aria_label(SharedString::from(help.to_owned()))
                 .type_step(tokens::TYPE_BODY)
                 .text_color(colors.text_secondary)
                 .text_center()
                 .child(SharedString::from(help.to_owned())),
-        )
-}
-
-fn glyph_for(icon: ItemIcon) -> Glyph {
-    match icon {
-        ItemIcon::Folder => Glyph::Folder,
-        ItemIcon::Body => Glyph::Body,
-        ItemIcon::Sketch => Glyph::Sketch,
-        ItemIcon::Extrude => Glyph::Extrude,
-        ItemIcon::Plane
-        | ItemIcon::Origin
-        | ItemIcon::Revolve
-        | ItemIcon::Fillet
-        | ItemIcon::Chamfer
-        | ItemIcon::Hole
-        | ItemIcon::Boolean => Glyph::Layers,
-    }
-}
-
-/// The sidebar region body for a tree model: a section header and the visible rows, or the
-/// empty state when the model has none.
-#[must_use]
-pub fn sidebar_content(colors: &Colors, tree: &TreeModel) -> AnyElement {
-    if tree.is_empty() {
-        return empty_state(
-            colors,
-            Glyph::Body,
-            "Nothing here yet",
-            "Sketch a shape to get started.",
-        )
-        .into_any_element();
-    }
-    let rows = tree.visible_rows().map(|row| tree_row(colors, row));
-    div()
-        .id("sidebar-list")
-        .role(Role::List)
-        .aria_label("Parts and features")
-        .size_full()
-        .flex()
-        .flex_col()
-        .p(px(tokens::SPACE_2))
-        .child(
-            div()
-                .h(px(tokens::SIZE_CONTROL_REGULAR))
-                .px(px(tokens::SPACE_2))
-                .flex()
-                .items_center()
-                .type_step(tokens::TYPE_BODY_EMPHASIS)
-                .text_color(colors.text_secondary)
-                .child("History"),
-        )
-        .children(rows)
-        .into_any_element()
-}
-
-fn tree_row(colors: &Colors, row: &TreeRow) -> impl IntoElement {
-    let (text, glyph_color) = match &row.state {
-        RowState::Suppressed => (colors.text_tertiary, colors.text_tertiary),
-        RowState::Error(_) => (colors.text_primary, colors.status_danger),
-        RowState::Ok | RowState::AiMade => (colors.text_primary, colors.text_secondary),
-    };
-    div()
-        .id(SharedString::from(format!("row-{}", row.key)))
-        .role(Role::ListItem)
-        .aria_label(SharedString::from(row.accessibility_label()))
-        .h(px(tokens::SIZE_CONTROL_REGULAR))
-        .pl(px(tokens::SPACE_2 + f32::from(row.depth) * tokens::SPACE_4))
-        .pr(px(tokens::SPACE_2))
-        .flex()
-        .items_center()
-        .gap(px(tokens::SPACE_2))
-        .rounded(px(tokens::RADIUS_CONTROL))
-        .when(row.selected, |d| {
-            d.bg(colors.accent_subtle)
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-        })
-        .text_color(text)
-        .type_step(tokens::TYPE_BODY)
-        .child(
-            div()
-                .flex_none()
-                .text_color(glyph_color)
-                .child(widgets::glyph(glyph_for(row.icon), tokens::ICON_SIZE)),
-        )
-        .child(
-            div()
-                .truncate()
-                .child(SharedString::from(row.label.clone())),
         )
 }
 
@@ -1054,7 +997,10 @@ pub fn timeline_content(colors: &Colors, model: &TimelineModel) -> AnyElement {
                 .bg(colors.control_fill)
                 .text_color(color)
                 .type_step(tokens::TYPE_FOOTNOTE)
-                .child(widgets::glyph(glyph_for(step.icon), tokens::ICON_SIZE))
+                .child(widgets::glyph(
+                    crate::tree::glyph_for(step.icon),
+                    tokens::ICON_SIZE,
+                ))
                 .child(SharedString::from(step.label.clone()))
                 .into_any_element();
             bar.into_iter().chain(std::iter::once(chip))

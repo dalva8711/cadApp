@@ -42,6 +42,14 @@ gpui_kit_assets::icon_assets!(
         Layers,
         ChevronRight,
         ChevronDown,
+        TriangleAlert,
+        Sparkles,
+        EyeOff,
+        Axis3d,
+        Combine,
+        CircleDot,
+        SquareDashed,
+        TriangleRight,
         PanelLeft,
         PanelRight,
         Command,
@@ -76,6 +84,22 @@ pub enum Glyph {
     ChevronRight,
     /// Disclosure arrow, expanded.
     ChevronDown,
+    /// A feature that failed to build (a warning triangle).
+    Error,
+    /// Made by the Claude agent (sparkles).
+    AiMade,
+    /// Suppressed: turned off by the user (an eye with a slash).
+    Suppressed,
+    /// The origin (three axes).
+    Origin,
+    /// A boolean (combine) feature.
+    Boolean,
+    /// A hole feature.
+    Hole,
+    /// A reference plane.
+    Plane,
+    /// A chamfer feature (a cut corner: a right triangle; Lucide has no closer icon).
+    Chamfer,
     /// The sidebar toggle.
     SidebarToggle,
     /// The inspector toggle.
@@ -104,6 +128,14 @@ impl Glyph {
             Self::Layers => IconName::Layers,
             Self::ChevronRight => IconName::ChevronRight,
             Self::ChevronDown => IconName::ChevronDown,
+            Self::Error => IconName::TriangleAlert,
+            Self::AiMade => IconName::Sparkles,
+            Self::Suppressed => IconName::EyeOff,
+            Self::Origin => IconName::Axis3d,
+            Self::Boolean => IconName::Combine,
+            Self::Hole => IconName::CircleDot,
+            Self::Plane => IconName::SquareDashed,
+            Self::Chamfer => IconName::TriangleRight,
             Self::SidebarToggle => IconName::PanelLeft,
             Self::InspectorToggle => IconName::PanelRight,
             Self::CommandPalette => IconName::Command,

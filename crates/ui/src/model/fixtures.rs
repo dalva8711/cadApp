@@ -12,9 +12,12 @@
 //! depending on `cad-app` (ADR 0007, as amended by task 2.16).
 
 use super::{
-    InspectorModel, ItemIcon, NumberLimits, PropRow, PropValue, RowState, Section, TimelineModel,
-    TimelineStep, TreeModel, TreeRow,
+    InspectorModel, ItemIcon, NumberLimits, PropRow, PropValue, RowKey, RowState, Section,
+    TimelineModel, TimelineStep, TreeModel, TreeRow,
 };
+
+/// The message on the failing extrude in [`Fixture::Error`], an error row that is not selected.
+pub const EXTRUDE_ERROR: &str = "The sketch isn't closed.";
 
 /// The message on the failing fillet in [`Fixture::Error`].
 pub const FILLET_ERROR: &str = "The fillet radius (12 mm) is larger than the edge it rounds.";
@@ -97,15 +100,18 @@ fn tree_typical() -> TreeModel {
                 .with_state(RowState::Suppressed),
             TreeRow::leaf("hole-1", 2, "Hole 1", ItemIcon::Hole).with_state(RowState::AiMade),
         ],
+        primary: Some(RowKey::from("extrude-1")),
     }
 }
 
 fn tree_error() -> TreeModel {
     let mut tree = tree_typical();
+    tree.primary = Some(RowKey::from("fillet-1"));
     for row in &mut tree.rows {
         row.selected = false;
         match row.key.as_str() {
             "sketches" => row.expanded = Some(false),
+            "extrude-1" => row.state = RowState::Error(EXTRUDE_ERROR.to_owned()),
             "fillet-1" => {
                 row.state = RowState::Error(FILLET_ERROR.to_owned());
                 row.selected = true;
@@ -206,7 +212,7 @@ fn timeline_error() -> TimelineModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{PropError, RowKey, TreeModelError};
+    use crate::model::{PropError, TreeModelError};
 
     #[test]
     fn every_fixture_tree_is_valid() {
@@ -243,10 +249,13 @@ mod tests {
     fn error_tree_shape() {
         let tree = Fixture::Error.tree();
         let errors: Vec<_> = tree.rows.iter().filter(|r| r.state.is_error()).collect();
-        assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].key.as_str(), "fillet-1");
-        assert_eq!(errors[0].state.error_message(), Some(FILLET_ERROR));
-        assert!(errors[0].selected);
+        assert_eq!(errors.len(), 2, "one selected and one unselected error row");
+        assert_eq!(errors[0].key.as_str(), "extrude-1");
+        assert_eq!(errors[0].state.error_message(), Some(EXTRUDE_ERROR));
+        assert!(!errors[0].selected);
+        assert_eq!(errors[1].key.as_str(), "fillet-1");
+        assert_eq!(errors[1].state.error_message(), Some(FILLET_ERROR));
+        assert!(errors[1].selected);
         // "Sketches" is collapsed, hiding its two children.
         assert_eq!(tree.visible_rows().count(), 8);
         let sketches = tree.row(&RowKey::from("sketches"));
@@ -330,6 +339,7 @@ mod tests {
     fn validate_rejects_malformed_trees() {
         let bad_first = TreeModel {
             rows: vec![TreeRow::leaf("a", 1, "A", ItemIcon::Body)],
+            ..TreeModel::default()
         };
         assert_eq!(
             bad_first.validate(),
@@ -341,6 +351,7 @@ mod tests {
                 TreeRow::branch("a", 0, "A", ItemIcon::Folder, true),
                 TreeRow::leaf("b", 2, "B", ItemIcon::Body),
             ],
+            ..TreeModel::default()
         };
         assert_eq!(jump.validate(), Err(TreeModelError::DepthJump(1)));
 
@@ -349,6 +360,7 @@ mod tests {
                 TreeRow::leaf("a", 0, "A", ItemIcon::Body),
                 TreeRow::leaf("a", 0, "A again", ItemIcon::Body),
             ],
+            ..TreeModel::default()
         };
         assert_eq!(
             dup.validate(),
@@ -360,6 +372,7 @@ mod tests {
                 TreeRow::leaf("a", 0, "A", ItemIcon::Folder),
                 TreeRow::leaf("b", 1, "B", ItemIcon::Body),
             ],
+            ..TreeModel::default()
         };
         assert_eq!(
             parent_leaf.validate(),
@@ -378,6 +391,7 @@ mod tests {
                 TreeRow::branch("e", 0, "E", ItemIcon::Folder, false),
                 TreeRow::leaf("f", 1, "F", ItemIcon::Body),
             ],
+            ..TreeModel::default()
         };
         let keys: Vec<_> = tree.visible_rows().map(|r| r.key.as_str()).collect();
         assert_eq!(keys, ["a", "b", "d", "e"]);
@@ -402,16 +416,16 @@ mod tests {
         );
         assert_eq!(
             label(&typical, "hole-1").as_deref(),
-            Some("Hole 1, made by AI, level 3")
+            Some("Hole 1, made by Claude, level 3")
         );
         assert_eq!(
             label(&typical, "sketch-2").as_deref(),
-            Some("Sketch 2, made by AI, level 2")
+            Some("Sketch 2, made by Claude, level 2")
         );
         let error = Fixture::Error.tree();
         assert_eq!(
             label(&error, "fillet-1").as_deref(),
-            Some("Fillet 1, error, level 3")
+            Some("Fillet 1, failed to build, level 3")
         );
     }
 

@@ -4,6 +4,14 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.23 done (sidebar history and bodies tree)
+- `cad_ui::tree::Tree` renders `TreeModel`: a header, rows with chevrons, scroll-to-cursor, hover and pressed states, row states (error triangle with "failed to build", AI-made sparkles, suppressed eye-off), tooltips (state and truncation), and the empty state.
+- `TreeModel` keyboard navigation (`nav_event`, `parent_of`) is pure.
+- `cad-app/sidebar.rs`: a pure `plan()` maps tree events to selection and expansion changes through the `Selection` entity. `SelectionSet` gains a Finder-style anchor.
+- Tests: tree a11y (level, expanded, selected, active descendant, full names), mouse and keyboard, bubbling of other keys, `SelectionChanged` counts per key, the anchor and collapse rules, and two new contrast pairs for selected rows. All mutation-checked.
+- Goldens: `tree/` (typical, empty, error, states, long labels, suppressed-selected) in both themes; all shell goldens recreated.
+- Reviews: code-reviewer and ui-designer both approved after one round (blocker fixed: a selected suppressed label failed contrast; also the collapse rule and the anchor fallback).
+
 ## 2026-12-15: Phase 2 task 2.36 done (bundle script)
 - `scripts/bundle.sh` builds the release binary and produces `target/release/cadApp.app`:
   - an Info.plist with the bundle ID read from `identity.rs`, the version from cargo metadata, the icon, `LSMinimumSystemVersion` from the binary, `NSHighResolutionCapable` and the category

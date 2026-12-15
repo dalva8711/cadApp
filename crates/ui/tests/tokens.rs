@@ -233,6 +233,16 @@ fn subtle_backgrounds(dark: bool) -> Vec<(String, Rgb)> {
     .collect()
 }
 
+/// The selected sidebar row only: `accent.subtle` over the opaque and the translucent sidebar.
+fn sidebar_subtle_backgrounds(dark: bool) -> Vec<(String, Rgb)> {
+    let subtle = tok("accent.subtle", dark);
+    ["surface.sidebar.opaque", "surface.sidebar"]
+        .iter()
+        .flat_map(|s| backgrounds_of(s, dark))
+        .map(|(n, bg)| (format!("accent.subtle over {n}"), over(subtle, bg)))
+        .collect()
+}
+
 /// One row of the spec 2.5 table, encoded once here. `evaluate` returns, per foreground token, the
 /// worst (lowest) ratio and the background that produced it, for one theme. [`contrast_spec_sync`]
 /// keeps `fg`, `on` and `min` honest against the markdown.
@@ -337,6 +347,19 @@ fn pairs() -> Vec<Pair> {
             on: &["tinted backgrounds"],
             min: 3.0,
             evaluate: |d| vec![worst("accent.text", d, &subtle_backgrounds(d))],
+        },
+        // The selected sidebar row's other two foregrounds (task 2.23).
+        Pair {
+            fg: &["text.tertiary"],
+            on: &["surface.sidebar.opaque", "surface.sidebar"],
+            min: 3.0,
+            evaluate: |d| vec![worst("text.tertiary", d, &sidebar_subtle_backgrounds(d))],
+        },
+        Pair {
+            fg: &["status.danger"],
+            on: &["surface.sidebar.opaque", "surface.sidebar"],
+            min: 3.0,
+            evaluate: |d| vec![worst("status.danger", d, &sidebar_subtle_backgrounds(d))],
         },
     ]
 }

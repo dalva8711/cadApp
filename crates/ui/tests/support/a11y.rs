@@ -119,6 +119,13 @@ impl Tree {
             .find(|(_, n)| Self::role(n) == role && self.name(n) == name)
     }
 
+    /// The active descendant of the focused node as "Role:name", if any (`aria-activedescendant`).
+    pub fn active_descendant(&self) -> Option<String> {
+        let id = self.0["active_descendant_focus"].as_str()?;
+        let n = &self.0["nodes"][id];
+        Some(format!("{}:{}", Self::role(n), self.name(n)))
+    }
+
     /// The focus holder as "Role:name", if any.
     pub fn focus(&self) -> Option<String> {
         let id = self.0["gpui_focus"].as_str()?;

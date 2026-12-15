@@ -117,11 +117,14 @@ For translucent surfaces the test composites the token over fixed worst-case bac
 | `text.primary` | `control.selected` over `control.fill` over `surface.toolbar.opaque` | 4.5 | 16.83 | 5.61 |
 | `text.primary` / `text.secondary` | `accent.subtle` over `surface.window`, `surface.inspector`, `surface.sidebar.opaque`, `surface.toolbar.opaque`, and over `surface.sidebar` / `surface.toolbar` (translucent, over the stated backdrops) | 4.5 | 11.08 / 6.36 (sidebar, worst) | 9.24 / 4.88 (toolbar.opaque, worst) |
 | `accent.text` (glyph only) | the same tinted backgrounds, including the toolbar selected-tool pair | 3.0 | 4.43 (sidebar) | 4.45 (toolbar) |
+| `text.tertiary` (glyph only) | `accent.subtle` over `surface.sidebar.opaque` and over `surface.sidebar` (selected sidebar row, translucent over the stated backdrops) | 3.0 | 4.17 (sidebar) | 3.85 (sidebar.opaque) |
+| `status.danger` (glyph only) | `accent.subtle` over `surface.sidebar.opaque` and over `surface.sidebar` (selected sidebar row) | 3.0 | 4.37 (sidebar) | 4.60 (sidebar.opaque) |
 
 Not subject to the minimum: `text.disabled` (WCAG exempts disabled controls; measured 3.15 light on window (3.43 on input) and 3.88 dark on window (4.05 on input), informational; nudged in task 2.21 so dimmed toolbar tools stay legible), `border.hairline`, `viewport.grid`, `viewport.plate`, `viewport.model.base` (shaded; the edge lines carry the 3:1). Other required checks:
 
 - **Distinct sidebar.** `surface.sidebar.opaque` vs `surface.viewport` contrast ratio at least 1.05 (light 1.08, dark 1.10). Closes review item 2.
 - **Tertiary is distinct from secondary.** `text.secondary` and `text.tertiary` differ in every theme (light `#44444B` vs `#5F5F66`; dark `#B4B4BB` vs `#9C9CA4`) and both pass 4.5:1. Closes the light-theme defect where they were equal.
+- **Selected suppressed row (task 2.23).** `text.tertiary` over the selected tint measures 4.17 (light) and 3.85 (dark), under the 4.5 a label needs, so a selected suppressed row uses `text.secondary` for its label and icon (6.36 or better); only its slashed-eye glyph stays `text.tertiary` (3:1, rows above). The glyph and the word "suppressed" in the name carry the state. The `accent.text` glyph on the selected row is the existing tinted-background row. Unselected suppressed rows use `text.tertiary` on the plain sidebar (4.90).
 - **Rule for selected items.** Labels on a selected segment thumb or selected row use `text.primary` (secondary on the dark thumb is only 2.95:1). `accent.text` appears on a selected row or tool only as a glyph (3:1), never as label text.
 - **Status is never color alone.** Pair status color with a glyph and words.
 
@@ -281,11 +284,11 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 - **A11y:** radio-group semantics; each segment is a radio with "selected" state; if the tree cannot expose it, the label carries it ("Light, selected") **[spike R3]**.
 
 ### 10.5 Sidebar (history and bodies)
-- **Anatomy:** `surface.sidebar` material, two sections ("History", "Bodies") with `body.emphasis` `text.secondary` headers and a disclosure chevron, rows `size.control.small` tall (24) at 8 pt indent per level, leading 16 pt icon, `body` label, trailing state glyph. Row states: ok, suppressed (`text.disabled` plus "Suppressed"), error (`status.danger` glyph and label), AI-made (small sparkle glyph in `accent.text` plus label "Made by Claude" in help text).
+- **Anatomy:** `surface.sidebar` material and one section header, "Parts" (`body.emphasis`, `text.secondary`), whose text lines up with the icons of the top-level rows (32 pt from the edge). The folder rows ("Sketches", "Bodies") are the sub-sections, each with a disclosure chevron. Rows are `size.control.small` tall (24) at 16 pt indent per level (8 pt was narrower than the 16 pt chevron slot, so levels did not read), then a 16 pt chevron slot (leaves keep it empty so icons align), a 16 pt icon, a `body` label that truncates at the end, and a trailing state glyph. Row states, each carried by a glyph and by words, never colour alone: ok; suppressed (`text.tertiary` label and icon, or `text.secondary` when selected (section 2.5); slashed-eye glyph, "suppressed" in the accessible name); error (warning-triangle glyph in `status.danger`, accessible name "failed to build", the message as description and tooltip); AI-made (sparkles glyph in `text.secondary`, not the accent, so it doesn't compete with the selected row's glyph; accessible name "made by Claude", tooltip "Made by Claude"). The chevron swaps glyphs instantly; the `motion.base` rotation is owed.
 - **Selection:** `accent.subtle` background with `radius.control`, 4 pt inset from the edges.
-- **States:** hover, pressed, selected, focused row (ring inside the inset), disabled/suppressed, renaming (inline text field), drop target.
-- **Keyboard:** tree: Up/Down move, Left/Right collapse/expand or move to parent/child, Return rename, Space toggle visibility, Delete remove (with undo), type-ahead.
-- **A11y:** role tree; each row a tree item with level, expanded state, and name; error rows append the message to the name.
+- **States:** hover, pressed, selected, disabled/suppressed, renaming (inline text field), drop target. There is no separate focused-row ring: the cursor is the selected row and the region ring shows keyboard focus (see Keyboard). The selection keeps its accent tint when the sidebar loses focus (deliberate: macOS greys it, but here the selection is shared with the viewport and inspector and must stay visible while they have focus). A label that may be truncated shows its full name in a tooltip.
+- **Keyboard:** the tree is one Tab stop (the sidebar region). With focus there, Up/Down move the selection, Shift extends it, Home/End jump, Left collapses an expanded row or moves to the parent, Right expands a collapsed row or moves to the first child. Return rename, Space toggle visibility, Delete remove (with undo) and type-ahead arrive with task 2.28. The cursor is the primary selected row, so there is no separate row focus ring; the region ring shows keyboard focus. Click selects on press, Shift-click extends from the anchor, Command-click toggles, the chevron toggles without selecting.
+- **A11y:** role tree named "Parts and features"; each row a tree item with level, expanded and selected state set natively and repeated in the name (`"Bodies, expanded, level 1"`), because macOS does not expose level or expanded. The primary row is the active descendant. An error row's name says "failed to build" and its description holds the message.
 
 ### 10.6 Inspector panel
 - **Anatomy:** opaque `surface.inspector`, `space.4` padding, sections with a `body.emphasis` header and disclosure; rows are label (left, `text.secondary`, `body`) and value (right). Advanced sections collapsed by default.
@@ -351,7 +354,7 @@ Tone: short, plain words, active voice, no jargon (say "shape" or "part" before 
 
 | situation | where | copy |
 |---|---|---|
-| Nothing in the model yet | Sidebar | "Nothing here yet" / "Sketch a shape to get started." |
+| Nothing in the model yet | Sidebar | "No parts yet" / "Sketch a shape to get started." |
 | Nothing selected | Inspector | "No selection" / "Select a shape or a feature to see its settings." |
 | No commands match | Palette | "No commands match" |
 | Build failed | Toast and the failed row | "Couldn't build Extrude 1. The sketch isn't closed." (row shows `status.danger` glyph; details in the inspector) |

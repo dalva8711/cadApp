@@ -12,11 +12,6 @@
 //! type (`EntityRef`) arrives in `cad-doc` in Phase 3 or 5; until then [`SelKey`] wraps the
 //! fixture row keys.
 
-// Wired into the shell by task 2.18 onward. In test builds some of the API is used and some
-// (the GPUI wrappers) is not, so the expectation only applies to non-test builds.
-#![cfg_attr(not(test), expect(dead_code, reason = "wired in 2.18"))]
-#![cfg_attr(test, allow(dead_code, reason = "GPUI wrappers are wired in 2.18"))]
-
 use cad_ui::model::RowKey;
 use gpui::{Context, EventEmitter};
 
@@ -49,6 +44,9 @@ impl From<&str> for SelKey {
 pub struct SelectionSet {
     /// Selected items, unique, with the primary item last.
     items: Vec<SelKey>,
+    /// Where a shift-extension starts: set by Replace and Toggle, unchanged by Extend, so a
+    /// repeated shift-click extends from the original anchor (as in Finder).
+    anchor: Option<SelKey>,
     /// The item under the pointer, independent of the selection.
     hover: Option<SelKey>,
 }
@@ -66,24 +64,42 @@ impl SelectionSet {
         self.items.last()
     }
 
+    /// The anchor of shift-extension, if any.
+    #[must_use]
+    pub fn anchor(&self) -> Option<&SelKey> {
+        self.anchor.as_ref()
+    }
+
     /// Whether `key` is selected.
     #[must_use]
     pub fn contains(&self, key: &SelKey) -> bool {
         self.items.contains(key)
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the viewport and inspector later")
+    )]
     /// Whether nothing is selected.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the viewport and inspector later")
+    )]
     /// Number of selected items.
     #[must_use]
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the viewport and inspector later")
+    )]
     /// The hovered item.
     #[must_use]
     pub fn hover(&self) -> Option<&SelKey> {
@@ -98,6 +114,7 @@ impl SelectionSet {
             next.retain(|k| k != &key);
             next.push(key);
         }
+        self.anchor = next.last().cloned();
         if next == self.items {
             return false;
         }
@@ -105,11 +122,14 @@ impl SelectionSet {
         true
     }
 
-    /// Shift-click (`SelectMode::Extend`): selects `range` (the visible rows from the old
-    /// primary to `target`, in any order) with `target` as the new primary. Returns whether the
+    /// Shift-click (`SelectMode::Extend`): selects `range` (the visible rows from the anchor to
+    /// `target`, in any order) with `target` as the new primary. Returns whether the
     /// items changed.
     pub fn extend(&mut self, range: impl IntoIterator<Item = SelKey>, target: SelKey) -> bool {
-        self.set(range.into_iter().chain(std::iter::once(target)))
+        let anchor = self.anchor.clone().or_else(|| Some(target.clone()));
+        let changed = self.set(range.into_iter().chain(std::iter::once(target)));
+        self.anchor = anchor;
+        changed
     }
 
     /// Adds `key` as the new primary if it isn't selected, or removes it if it is (the previous
@@ -117,21 +137,36 @@ impl SelectionSet {
     pub fn toggle(&mut self, key: SelKey) -> bool {
         if let Some(pos) = self.items.iter().position(|k| k == &key) {
             self.items.remove(pos);
+            // Removing the anchor hands it to the new primary.
+            if self.anchor.as_ref() == Some(&key) {
+                self.anchor = self.items.last().cloned();
+            }
         } else {
+            self.anchor = Some(key.clone());
             self.items.push(key);
         }
         true
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the viewport and inspector later")
+    )]
     /// Deselects everything; hover is untouched. Returns whether anything was selected.
     pub fn clear(&mut self) -> bool {
         if self.items.is_empty() {
+            self.anchor = None;
             return false;
         }
         self.items.clear();
+        self.anchor = None;
         true
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the viewport and inspector later")
+    )]
     /// Sets the hovered item. Returns whether it changed. Never touches the selected items.
     pub fn set_hover(&mut self, key: Option<SelKey>) -> bool {
         if self.hover == key {
@@ -190,12 +225,14 @@ impl Selection {
         Self::changed(changed, cx);
     }
 
+    #[expect(dead_code, reason = "used by the viewport and inspector later")]
     /// Deselects everything; see [`SelectionSet::clear`].
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         let changed = self.state.clear();
         Self::changed(changed, cx);
     }
 
+    #[expect(dead_code, reason = "used by the viewport and inspector later")]
     /// Sets the hovered item; emits [`HoverChanged`] only.
     pub fn set_hover(&mut self, key: Option<SelKey>, cx: &mut Context<Self>) {
         if self.state.set_hover(key) {
@@ -315,6 +352,34 @@ mod tests {
         assert_eq!(keys(&s), ["b", "a"]);
         assert_eq!(s.primary(), Some(&k("a")));
         assert!(!s.extend([k("a"), k("b")], k("a")), "same range is a no-op");
+    }
+
+    #[test]
+    fn anchor_is_set_by_replace_and_toggle_and_kept_by_extend() {
+        let mut s = SelectionSet::default();
+        s.set([k("c")]);
+        assert_eq!(s.anchor(), Some(&k("c")));
+        // Shift-click d, then e, then b: each extends from c, not from the last target.
+        s.extend([k("c"), k("d")], k("d"));
+        assert_eq!(s.anchor(), Some(&k("c")));
+        s.extend([k("c"), k("d"), k("e")], k("e"));
+        assert_eq!(keys(&s), ["c", "d", "e"]);
+        s.extend([k("b"), k("c")], k("b"));
+        assert_eq!(keys(&s), ["c", "b"], "the range replaces the old one");
+        assert_eq!(s.anchor(), Some(&k("c")));
+        s.toggle(k("z"));
+        assert_eq!(s.anchor(), Some(&k("z")));
+        s.toggle(k("z"));
+        assert_eq!(
+            s.anchor(),
+            Some(&k("b")),
+            "removing the anchor passes it on"
+        );
+        s.clear();
+        assert_eq!(s.anchor(), None);
+        // Extending with no selection anchors at the target.
+        s.extend([k("q")], k("q"));
+        assert_eq!(s.anchor(), Some(&k("q")));
     }
 
     #[test]

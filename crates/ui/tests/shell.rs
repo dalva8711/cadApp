@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use cad_ui::model::fixtures::Fixture;
+use cad_ui::model::{RowKey, SelectMode, TreeEvent, TreeModel};
 use cad_ui::shell::{
     self, Layout, LayoutRequest, Panel, PanelIntent, Region, RegionBounds, Shell, ShellEvent,
     ShellFocus,
@@ -19,6 +20,7 @@ use cad_ui::shell::{
 use cad_ui::theme;
 use cad_ui::tokens::{self, Material};
 use cad_ui::toolbar::HitRects;
+use cad_ui::tree::Tree;
 use cad_ui::widgets;
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, Modifiers,
@@ -46,6 +48,8 @@ struct ShellFx {
     bounds: RegionBounds,
     fx: ToolbarFx,
     events: Rc<RefCell<Vec<ShellEvent>>>,
+    tree: TreeModel,
+    tree_events: Rc<RefCell<Vec<TreeEvent>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +102,27 @@ impl ShellFx {
             bounds,
             fx: ToolbarFx::default(),
             events: Rc::default(),
+            tree: setup.fixture.tree(),
+            tree_events: Rc::default(),
+        }
+    }
+
+    /// Applies a tree event the way a single-selection owner would.
+    fn apply_tree_event(&mut self, event: &TreeEvent) {
+        self.tree_events.borrow_mut().push(event.clone());
+        match event {
+            TreeEvent::Select { key, .. } => {
+                for row in &mut self.tree.rows {
+                    row.selected = &row.key == key;
+                }
+                self.tree.primary = Some(key.clone());
+            }
+            TreeEvent::Toggle { key, expanded } => {
+                if let Some(row) = self.tree.rows.iter_mut().find(|r| &r.key == key) {
+                    row.expanded = Some(*expanded);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -115,8 +140,21 @@ impl ShellFx {
 }
 
 impl Render for ShellFx {
-    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(self.dark, Material::Opaque);
+        let weak = cx.weak_entity();
+        let tree = Tree::new(
+            colors,
+            self.tree.clone(),
+            self.focus.sidebar.clone(),
+            move |event, _, cx| {
+                let _ = weak.update(cx, |this, cx| {
+                    this.apply_tree_event(&event);
+                    cx.notify();
+                });
+            },
+        );
+        let keys = tree.key_handler();
         let layout = self.layout(window);
         let events = Rc::clone(&self.events);
         let leading = self
@@ -140,7 +178,8 @@ impl Render for ShellFx {
         .toolbar(leading)
         .toolbar_trailing(trailing)
         .viewport(viewport)
-        .sidebar(shell::sidebar_content(&colors, &self.fixture.tree()))
+        .sidebar_keys(keys)
+        .sidebar(tree)
         .inspector(shell::inspector_content(&colors, &self.fixture.inspector()))
         .timeline(shell::timeline_content(&colors, &self.fixture.timeline()))
     }
@@ -601,4 +640,52 @@ fn click_focuses_the_child_not_the_region(cx: &mut TestAppContext) {
         );
         assert!(!header.is_focused(w));
     });
+}
+
+/// With focus on the sidebar region (its one Tab stop), the arrow keys reach the tree through the
+/// shell, the selection moves, and the accessibility tree follows: the new row is selected (the
+/// active descendant is checked in tests/tree.rs). Keys while another region has focus do nothing.
+#[gpui::test]
+fn arrow_keys_in_the_sidebar_move_the_selection(cx: &mut TestAppContext) {
+    let (view, vcx) = window(cx, Setup::OPEN, (1440.0, 900.0));
+    let events = |vcx: &mut gpui::VisualTestContext| {
+        view.read_with(vcx, |v, _| v.tree_events.borrow().clone())
+    };
+    // Tab to the sidebar region, as a keyboard user would.
+    vcx.simulate_keystrokes("tab tab");
+    vcx.run_until_parked();
+    assert_eq!(a11y::tree(vcx).focus().as_deref(), Some("Region:Sidebar"));
+    vcx.simulate_keystrokes("down");
+    vcx.run_until_parked();
+    assert_eq!(
+        events(vcx),
+        [TreeEvent::Select {
+            key: RowKey::from("fillet-1"),
+            mode: SelectMode::Replace
+        }]
+    );
+    let tree = a11y::tree(vcx);
+    a11y::assert_a11y(
+        &tree,
+        "TreeItem",
+        "Fillet 1, level 3",
+        &State {
+            selected: Some(true),
+            ..State::default()
+        },
+    );
+    a11y::assert_a11y(
+        &tree,
+        "TreeItem",
+        "Extrude 1, level 3",
+        &State {
+            selected: Some(false),
+            ..State::default()
+        },
+    );
+    // Tab leaves the sidebar for the viewport; arrows there are not the tree's.
+    vcx.simulate_keystrokes("tab down");
+    vcx.run_until_parked();
+    assert_eq!(a11y::tree(vcx).focus().as_deref(), Some("Region:Viewport"));
+    assert_eq!(events(vcx).len(), 1);
 }

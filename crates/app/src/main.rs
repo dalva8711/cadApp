@@ -9,6 +9,7 @@
 //! - `REDUCE_MOTION=1`: behave as if macOS Reduce Motion were on (the auto-orbit stops, animations are instant)
 //! - `REDUCE_TRANSPARENCY=1`: behave as if macOS Reduce Transparency were on (opaque window and surfaces)
 //! - `PAUSE=1`: start with the camera still (idle measurements)
+//! - `SIDEBAR_FIXTURE=typical|error`: show a UI fixture tree in the sidebar (Phase 2 has no document; default empty)
 //! - `SELFTEST=1`: drive the app with synthetic `NSEvent`s and exit 0 on `SELFTEST PASS`
 //! - `CADAPP_CONFIG_DIR=/abs/path`: keep `settings.json` there instead of Application Support
 //!   (under `SELFTEST=1` without it, a per-process temporary folder is used)
@@ -24,6 +25,7 @@ mod perf;
 mod selection;
 mod selftest;
 mod settings;
+mod sidebar;
 mod theme_follow;
 mod toolbar;
 mod viewport;

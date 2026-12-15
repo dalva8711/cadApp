@@ -10,7 +10,7 @@ use crate::selftest;
 use crate::theme_follow::{self, ThemeFollow};
 use crate::toolbar;
 use crate::viewport::Viewport;
-use cad_ui::model::fixtures::Fixture;
+use cad_ui::model::{TreeEvent, fixtures::Fixture};
 use cad_ui::shell::{
     self, Layout, LayoutRequest, Panel, PanelIntent, Region, RegionBounds, Shell, ShellEvent,
     ShellFocus,
@@ -19,6 +19,7 @@ use cad_ui::theme;
 use cad_ui::theme::TypeStyle as _;
 use cad_ui::tokens::{self, Material};
 use cad_ui::toolbar::ToolbarNav;
+use cad_ui::tree::Tree;
 use cad_ui::widgets;
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render,
@@ -52,6 +53,7 @@ pub struct Workspace {
     last_window_title: String,
     text_input_watch: app_state::TextInputWatch,
     _app_subscription: Subscription,
+    _selection_subscription: Subscription,
 }
 
 /// The main window's workspace, so `app.*` commands (global listeners) can reach it.
@@ -85,6 +87,7 @@ pub fn app_command_sink() -> crate::commands::global::CommandSink {
 }
 
 impl Workspace {
+    #[allow(clippy::too_many_lines)]
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let theme_pref = match std::env::var("THEME").as_deref() {
             Ok("light") => ThemePref::Light,
@@ -133,8 +136,18 @@ impl Workspace {
             }
         })
         .detach();
-        let app = cx.new(|cx| AppState::new(SettingsHandle::global(cx), cx));
+        // `SIDEBAR_FIXTURE=typical|error` shows a UI fixture in the sidebar (there is no document
+        // in Phase 2); anything else leaves it empty.
+        let sidebar_tree = match std::env::var("SIDEBAR_FIXTURE").as_deref() {
+            Ok("typical") => Fixture::Typical.tree(),
+            Ok("error") => Fixture::Error.tree(),
+            _ => Fixture::Empty.tree(),
+        };
+        let app = cx.new(|cx| AppState::with_sidebar(SettingsHandle::global(cx), sidebar_tree, cx));
         let app_subscription = cx.observe(&app, |_, _, cx| cx.notify());
+        // The sidebar tree (and later the viewport and inspector) redraw on selection changes.
+        let selection = app.read(cx).selection.clone();
+        let selection_subscription = cx.observe(&selection, |_, _, cx| cx.notify());
         let mut this = Self {
             toolbar_nav: ToolbarNav::new(),
             focus: cx.focus_handle(),
@@ -158,6 +171,7 @@ impl Workspace {
             last_window_title: String::new(),
             text_input_watch: app_state::TextInputWatch::default(),
             _app_subscription: app_subscription,
+            _selection_subscription: selection_subscription,
         };
         cx.set_global(MainWindow {
             handle: window.window_handle(),
@@ -362,6 +376,17 @@ impl Workspace {
         }
     }
 
+    /// A tree event from the sidebar: expanded flags live in `AppState::sidebar`, the selection
+    /// in its `Selection` entity.
+    fn handle_tree_event(&mut self, event: &TreeEvent, cx: &mut Context<Self>) {
+        self.app.update(cx, |app, cx| {
+            let selection = app.selection.clone();
+            if app.sidebar.apply(event, &selection, cx) {
+                cx.notify();
+            }
+        });
+    }
+
     /// `view.toggle_sidebar`, `view.toggle_inspector`, `view.toggle_timeline`: flip the panel's
     /// effective state. Hiding a panel that holds focus moves focus to the viewport.
     pub fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
@@ -461,7 +486,20 @@ impl Render for Workspace {
                 ctx.trailing(cx).into_any_element(),
             )
         };
-        let sidebar = shell::sidebar_content(&tokens, &Fixture::Empty.tree());
+        let sidebar_tree = {
+            let app = self.app.read(cx);
+            let model = app.sidebar.project(app.selection.read(cx).state());
+            let weak = cx.weak_entity();
+            Tree::new(
+                tokens,
+                model,
+                self.shell_focus.sidebar.clone(),
+                move |event, _, cx| {
+                    let _ = weak.update(cx, |this, cx| this.handle_tree_event(&event, cx));
+                },
+            )
+        };
+        let sidebar_keys = sidebar_tree.key_handler();
         let inspector = shell::inspector_content(&tokens, &Fixture::Empty.inspector());
         let timeline = shell::timeline_content(&tokens, &Fixture::Empty.timeline());
         div()
@@ -507,7 +545,8 @@ impl Render for Workspace {
                 .toolbar(leading)
                 .toolbar_trailing(trailing)
                 .viewport(self.viewport.clone())
-                .sidebar(sidebar)
+                .sidebar_keys(sidebar_keys)
+                .sidebar(sidebar_tree)
                 .inspector(inspector)
                 .timeline(timeline),
             )
