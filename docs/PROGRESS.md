@@ -4,6 +4,13 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.36 done (bundle script)
+- `scripts/bundle.sh` builds the release binary and produces `target/release/cadApp.app`:
+  - an Info.plist with the bundle ID read from `identity.rs`, the version from cargo metadata, the icon, `LSMinimumSystemVersion` from the binary, `NSHighResolutionCapable` and the category
+  - the licence texts, an ad-hoc signature, and `plutil` and `codesign` verification
+- `scripts/test-bundle.sh` checks every plist key, the arm64 executable, the icon, the signature, and that no non-system dylib is linked. It passes, and a negative test fails as expected.
+- The bundle launches and renders (`RUN_SECS=2`, 120 fps). SELFTEST from the bundle is owed, because the screen was locked. `BUILDING.md` has an "App bundle" section. I reviewed the scripts. Built in an isolated worktree.
+
 ## 2026-12-15: Phase 2 task 2.22 done (segmented control)
 - `cad_ui::segmented::SegmentedControl`, a general widget with icon or text segments, reused by Settings in 2.34. A11y: a RadioGroup with RadioButton children (selected, position in set). Arrows, Home and End select with one `on_change` per change, with no wrap and dimmed segments skipped. One Tab stop.
 - The thumb slides over `motion.base` (instant under Reduce Motion), and an interrupted slide continues from where the thumb is drawn. In the toolbar the control is one `ToolbarNav` entry, with an edge hand-off to the neighbouring buttons.

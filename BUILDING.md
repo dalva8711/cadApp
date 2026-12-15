@@ -25,6 +25,19 @@ cargo fmt --all --check
 cargo run -p cad-app
 ```
 
+## App bundle
+```sh
+scripts/bundle.sh        # cargo build --release -p cad-app, then target/release/cadApp.app
+scripts/test-bundle.sh   # checks the bundle; exits non-zero on any failure
+SELFTEST=1 target/release/cadApp.app/Contents/MacOS/cad-app   # SELFTEST from the bundle
+```
+`scripts/bundle.sh` is plain shell (task 2.36). It copies the release binary to `Contents/MacOS/cad-app`, the committed icon to `Contents/Resources/cadApp.icns`, and `LICENSE-MIT`, `LICENSE-APACHE` and `THIRD_PARTY_NOTICES.md` to `Contents/Resources/`, writes `Info.plist`, and signs the bundle ad hoc (`codesign -s -`; no Developer ID and no notarization until Phase 10).
+
+- **`Info.plist`:** `CFBundleIdentifier` comes from `BUNDLE_ID` in `crates/app/src/identity.rs` (`io.github.dalva8711.cad`, ADR 0009), the version from `cargo metadata` (the workspace version), and `LSMinimumSystemVersion` from the `minos` the linker recorded in the binary (`otool -l`, `LC_BUILD_VERSION`; Rust's default for `aarch64-apple-darwin`), so Launch Services and dyld agree. The other keys are fixed: name and display name "cadApp", `CFBundleIconFile` `cadApp`, `NSHighResolutionCapable`, `NSPrincipalClass` `NSApplication`, category `public.app-category.graphics-design`.
+- **No `Frameworks` folder:** OCCT is linked statically (ADR 0003), and GPUI's icons and shaders are embedded in the binary, so the executable links only system libraries and frameworks. `scripts/test-bundle.sh` fails if that ever changes (a non-system dylib that isn't inside the bundle, or an `LC_RPATH` pointing outside it).
+- **Arguments** after `scripts/bundle.sh` go to `cargo build`, for example the `OCCT_ROOT` override below when building from a git worktree that has no `third_party/occt/` tree. `BUNDLE_SKIP_BUILD=1` bundles the existing `target/release/cad-app` without building.
+- **SELFTEST** needs an unlocked GUI session (it drives the real window with synthetic events); with the screen locked it fails fast. `RUN_SECS=2 target/release/cadApp.app/Contents/MacOS/cad-app` is a quick launch check that quits on its own.
+
 ## Building against a different OCCT
 *To be completed in the release phase.* In short: point `OCCT_ROOT` at an OCCT install laid out like the prebuilt tree:
 ```sh
