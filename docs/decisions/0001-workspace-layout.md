@@ -63,6 +63,7 @@ Shared settings (edition, lints, and versions) live in the root `Cargo.toml` thr
 | `serde`, `serde_json`, `zip` (Phase 7) | `cad-doc` (and `cad-ai` for `serde`) | File format | 0005 |
 | `serde` (`derive`), `serde_json` | also `cad-app` | `settings.json` (no `zip`). Already in `Cargo.lock` through GPUI, so not a new crate; added to `[workspace.dependencies]` in task 2.33 | 0009 |
 | `image` (0.25, no default features, `png`) | dev-dependency of `cad-ui` only | Golden PNG read/write. Already in `Cargo.lock` through `gpui-pre`, so no new crate | 0010 |
+| `serde_json` | dev-dependency of `cad-ui` (also `cad-doc`, `cad-app` per the rows above) | Parses `debug_a11y_tree_json` in the accessibility test harness (task 2.15). Already in `Cargo.lock` through GPUI, so no new crate | 0010 |
 
 Adding a third-party crate means adding a row here (with its license recorded in ADR 0006).
 

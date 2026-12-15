@@ -225,7 +225,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - `cargo tree -i gpui-component` lists only `cad-ui` (and the CI step is added in 2.38)
     - SELFTEST still passes
     - the three cargo gates are green
-- [ ] **2.13 Tokens and theme mapping (N7)** (owner: ui-designer)
+- [x] **2.13 Tokens and theme mapping (N7)** (owner: ui-designer)
   - Depends on: 2.6, 2.12
   - `cad_ui::tokens` is pure data for both appearances. `theme` maps the tokens onto gpui-component's `Theme` in one place. `cad-app` builds `cad_render::Theme` from `viewport.*` tokens. The accent is one fixed cadApp color token, with light and dark values (question 2).
   - Fixes the carry-over items for tokens, `surface.sidebar` versus `surface.viewport` (item 2), `surface.overlay` for the chip (item 8), and the WCAG AA check for 11 pt secondary and tertiary text.
@@ -240,7 +240,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - spec sync: the tokens in the code equal the table in `design-system.md`
     - token lint: no `rgb(`, `rgba(`, `hsla(` or `text_size(`, and no font-size `px(` literal, outside the `cad_ui` `tokens` and `theme` modules (ADR 0007)
   - Acceptance: all of these run in `cargo test --workspace`, and each fails when a mutation is injected (proved once, then reverted).
-- [ ] **2.15 Golden and accessibility test harness** (owner: test-engineer)
+- [x] **2.15 Golden and accessibility test harness** (owner: test-engineer)
   - Depends on: 2.8, 2.9, 2.12
   - In `cad-ui` tests:
     - `assert_golden(name)`: both themes, fixed size, scale and clock, viewport masked, `UPDATE_GOLDENS=1`, a diff PNG on failure, and a warning when the OS differs locally
@@ -250,7 +250,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - forced visual states (hover, pressed, focus, disabled), set by a debug override rather than a real pointer
   - Goldens live under `docs/specs/screenshots/golden/`.
   - Acceptance: the harness self-tests pass, and an injected 1 px color change fails the golden.
-- [ ] **2.16 `AppState`, `Selection` and view models with fixtures** (owner: rust-architect)
+- [x] **2.16 `AppState`, `Selection` and view models with fixtures** (owner: rust-architect)
   - Depends on: 2.12
   - `Entity<AppState>`: settings handle, active tool, panel layout, `Selection` entity, a `doc` placeholder, and a toast queue.
   - `Selection`: `set`, `toggle` and `clear` emit a single `SelectionChanged`; hover is separate.
@@ -264,6 +264,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 
 ### E. Shell
 - [ ] **2.18 Window shell layout** (owner: ui-designer)
+  - Review notes (2.13): move the remaining `px()` size, radius and font-size literals in `workspace.rs` and `viewport.rs` onto tokens.
   - Depends on: 2.10, 2.13, 2.15, 2.16
   - Title bar integration with the real document name ("Untitled"), a 16 pt gap after the traffic lights, and a semibold title step (items 5 and 7).
   - Resizable left sidebar (default 240, range 200–360), center viewport, right inspector (280), and bottom timeline region. Collapse rules. Minimum window 960×600.
@@ -292,9 +293,11 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 
 ### F. Components (ui-designer build order; each lands with its tokens, states, accessibility and goldens)
 - [ ] **2.21 Toolbar, button, icon wrapper and tooltip** (owner: ui-designer)
+  - Review notes (2.15): in `tests/support/a11y.rs` `name()`, stop the recursion at nodes whose role is in `NAMED_ROLES`, so a wrapper can't borrow a nested button's label.
   - Depends on: 2.17, 2.18
   - Lucide at 16 pt for all icons, hit targets of at least 28 pt, grouping and a divider before Export, and tooltips that show the shortcut taken from the registry.
   - `control.selected` uses the accent tint, with hover, pressed, focus-ring and disabled states (carry-over items 1, 3 and 6).
+  - Forced states: widgets call `cad_ui::debug_states::forced(cx, id)` (from 2.15).
   - Acceptance:
     - state-gallery goldens in both themes
     - a layout assertion that every hit rectangle is at least 28 pt
@@ -308,6 +311,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the accessibility tree shows the selected state, or the label fallback from 2.9
     - synthetic arrow keys change the selection and emit an event
 - [ ] **2.23 Sidebar: history and bodies tree** (owner: ui-designer)
+  - Review notes (2.16): count the `SelectionChanged` events emitted through the `Selection` entity in the keyboard-navigation test. `SelectMode::Extend` is available for shift-click and shift-arrow. Keep a separate anchor key in `SelectionSet` (set by Replace/Toggle, unchanged by Extend) so a repeated shift-click extends from the original anchor, as in Finder.
   - Depends on: 2.16, 2.21
   - Wrap the tree and list components. Section headers aligned to the row icons, the sidebar material or fallback, row states (Ok, Suppressed, Error, AI-made), keyboard navigation (arrows, expand and collapse), and an empty state ("No parts yet") (items 2 and 7, plus the empty-state carry-over).
   - Acceptance:
@@ -321,6 +325,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - unit tests, including "12.5", "12.5 mm", "12,5", whitespace, empty and out of range
     - a proptest shows that format → parse round-trips within 1e-9 mm and that arbitrary strings never panic
 - [ ] **2.25 `NumberField` view** (owner: ui-designer)
+  - Review notes (2.16): add an `InspectorEvent::Preview` (non-committing) for scrub-drag if live preview needs it, and map `NumberLimits` to aria min, max and step.
   - Depends on: 2.22, 2.24
   - Our own component over the gpui-component input core: scrub-drag on the label with the cursor hidden, tabular figures, Enter or blur commits, Escape reverts, and an error state. Fork-vs-wrap is decided and noted here.
   - Acceptance:
@@ -348,6 +353,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - Escape closes the popover and focus returns to its trigger (synthetic test)
     - menu items resolve to registered IDs
 - [ ] **2.29 Toasts** (owner: ui-designer)
+  - Review notes (2.16): when the queue is full, evict the oldest toast that is not on screen, and evict Info before Error.
   - Depends on: 2.16, 2.21
   - Restyle `notification` and feed it from `AppState::notify`, with info, success, warning and error kinds, an auto-dismiss timer, and a live-region announcement. A geometry-worker failure posts the "model build failed" error toast (error-state carry-over).
   - Acceptance:
@@ -411,6 +417,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 
 ### I. Verification and CI
 - [ ] **2.37 SELFTEST shell suite and the real `NSAccessibility` walk (N6)** (owner: test-engineer)
+  - Review notes (2.13): assert that `cx.theme().tokens.button_active` (and the other mapped fields) reach `Theme.tokens` after `Theme::update`, as a guard against gpui-component upgrades.
   - Depends on: 2.19, 2.29–2.34
   - Consolidate the SELFTEST steps:
     - the existing viewport checks

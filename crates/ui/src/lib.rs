@@ -4,6 +4,8 @@
 //! Depends on no `cad-*` crate and makes no `AppKit` calls: platform facts (appearance, Reduce
 //! Transparency, Reduce Motion) are queried by `cad-app` and passed in as plain values.
 
+pub mod debug_states;
+pub mod model;
 pub mod theme;
 pub mod tokens;
 pub mod widgets;

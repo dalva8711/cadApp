@@ -1,0 +1,5 @@
+runner: local
+macos: 27.2.1
+cpu: Apple M4
+scale: 2
+tolerance: 2 per channel, 0.001 of pixels

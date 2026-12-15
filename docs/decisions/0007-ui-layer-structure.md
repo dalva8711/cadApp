@@ -79,6 +79,11 @@ Create `crates/ui`, move `crates/app/src/ui/{theme,widgets}.rs` into it, replace
 
 As built (task 2.12): `cad_ui::{tokens, theme, widgets}`, with `cad_ui::Root` and `cad_ui::is_dark` re-exported at the crate root. `theme` reaches gpui-component's `Theme`, `ThemeMode` and `ActiveTheme` through a crate-private `widgets::component` re-export, so `widgets` stays the only module that names `gpui_component`. `Tokens` still holds `gpui::Hsla` values until task 2.13 makes `tokens` pure data. The `cad_render::Theme` selection (`viewport_theme`, `viewport_background`) moved from the old `ui/theme.rs` into `cad-app`'s `viewport.rs`, because `cad-ui` may not depend on `cad-render`. ADR 0001 needed no further change.
 
+### As built (task 2.16)
+- The view models live in `cad_ui::model` (`tree`, `inspector`, `timeline`, `toast`), with no GPUI type in them. `RowKey` is an `Arc<str>` newtype; `RowState` and `ItemIcon` are shared by tree rows and timeline steps. `TreeRow` also carries `selected` (projected from the `Selection`, which is why the Phase 5 adapters take `&Selection`) and `expanded: Option<bool>` (`None` for a leaf). `TreeRow::accessibility_label` builds the `"Bodies, collapsed, level 2"` fallback label from a11y-gaps.md. `PropValue::Choice` is `{ options, selected }`. `TimelineModel::cursor` counts applied steps (`0..=steps.len()`).
+- **Fixtures moved to `cad-ui`** (`cad_ui::model::fixtures::Fixture::{Empty, Typical, Error}`), amending the "fixtures (Phase 2)" row of the table above: `cad-ui`'s own golden tests need them and may not depend on `cad-app`. `cad-app` uses the same builders for the Phase 2 shell. The Phase 5 `cad-doc` adapters stay in `cad-app`.
+- `cad-app` has `selection.rs` (pure `SelectionSet` plus the `Selection` entity, which emits one `SelectionChanged` per call that changes the items and a separate `HoverChanged`) and `app_state.rs` (`AppState` with a `SettingsHandle` placeholder until task 2.33, `ActiveTool`, `PanelLayout`, the `Selection` entity, a `DocPlaceholder`, and a bounded `ToastQueue` behind `AppState::notify`).
+
 ## Consequences
 **Easier:**
 - Component tests build and link without OCCT, so they're fast and runnable on any Mac.

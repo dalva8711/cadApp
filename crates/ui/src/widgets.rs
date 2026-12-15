@@ -16,7 +16,7 @@ pub use gpui_component::Root;
 /// Component-library items the rest of `cad-ui` maps onto (for example `theme`), kept behind this
 /// module so `gpui_component` is named in one place.
 pub(crate) mod component {
-    pub(crate) use gpui_component::{ActiveTheme, Theme, ThemeMode};
+    pub(crate) use gpui_component::{ActiveTheme, Theme, ThemeColor, ThemeMode};
 }
 
 gpui_kit_assets::icon_assets!(

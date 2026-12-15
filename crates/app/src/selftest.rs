@@ -12,7 +12,7 @@
 use crate::workspace::{ThemePref, Workspace};
 use cad_render::Command;
 use cad_ui::theme;
-use cad_ui::tokens::{Material, Tokens};
+use cad_ui::tokens::Material;
 use gpui::{AsyncWindowContext, Bounds, Context, Pixels, WeakEntity, Window};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
@@ -712,18 +712,18 @@ async fn material_check(
         let (dark, bg) = ws
             .update(cx, |w, cx| (w.is_dark(), theme::window_background(cx)))
             .map_err(|e| e.to_string())?;
-        let opaque_tokens = Tokens::get(dark, Material::Opaque);
-        let tr_tokens = Tokens::get(dark, Material::Translucent);
+        let opaque_tokens = theme::colors(dark, Material::Opaque);
+        let tr_tokens = theme::colors(dark, Material::Translucent);
         let theme_ok = if opaque {
-            let w = opaque_tokens.window;
+            let w = opaque_tokens.surface_window;
             let close = |x: f32, y: f32| (x - y).abs() < 1e-4;
             close(bg.h, w.h)
                 && close(bg.s, w.s)
                 && close(bg.l, w.l)
                 && close(bg.a, w.a)
-                && opaque_tokens.sidebar.a >= 1.0
+                && opaque_tokens.surface_sidebar.a >= 1.0
         } else {
-            bg.a < 0.01 && tr_tokens.sidebar.a < 1.0
+            bg.a < 0.01 && tr_tokens.surface_sidebar.a < 1.0
         };
         if !theme_ok {
             return Err(format!(

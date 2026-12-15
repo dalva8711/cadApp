@@ -16,6 +16,15 @@ gpui.workspace = true
 gpui-component.workspace = true
 gpui-base.workspace = true
 gpui-kit-assets.workspace = true
+thiserror.workspace = true
+
+# ADR 0010: test-support is dev-only and never reaches the release feature tree.
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+gpui_apple.workspace = true
+image.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

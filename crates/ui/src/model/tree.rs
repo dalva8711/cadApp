@@ -1,0 +1,286 @@
+//! The sidebar tree view model (`TreeModel`) and its events.
+//!
+//! Rows are stored **flattened in display order** (pre-order), each with a `depth`. This is the
+//! shape the custom accessible tree needs (`docs/specs/ui-spike/a11y-gaps.md`): every row carries
+//! its level and expanded state, and because `accesskit_macos` exposes neither natively, the
+//! component puts them in the label ([`TreeRow::accessibility_label`]).
+
+use std::collections::HashSet;
+
+use super::{ItemIcon, RowKey, RowState};
+
+/// One row of the tree.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeRow {
+    /// Opaque key assigned by `cad-app`.
+    pub key: RowKey,
+    /// Nesting depth; 0 for top-level rows. The accessibility level is `depth + 1`.
+    pub depth: u16,
+    /// User-visible name.
+    pub label: String,
+    /// Semantic icon.
+    pub icon: ItemIcon,
+    /// Health of the item.
+    pub state: RowState,
+    /// `None` for a leaf; `Some(true | false)` for a row that can be expanded or collapsed.
+    pub expanded: Option<bool>,
+    /// Whether the row is in the current selection (projected from `cad-app`'s `Selection`).
+    pub selected: bool,
+}
+
+impl TreeRow {
+    /// A leaf row in the `Ok` state, not selected.
+    #[must_use]
+    pub fn leaf(
+        key: impl Into<RowKey>,
+        depth: u16,
+        label: impl Into<String>,
+        icon: ItemIcon,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            depth,
+            label: label.into(),
+            icon,
+            state: RowState::Ok,
+            expanded: None,
+            selected: false,
+        }
+    }
+
+    /// An expandable row (folder or a feature with children) in the `Ok` state.
+    #[must_use]
+    pub fn branch(
+        key: impl Into<RowKey>,
+        depth: u16,
+        label: impl Into<String>,
+        icon: ItemIcon,
+        expanded: bool,
+    ) -> Self {
+        Self {
+            expanded: Some(expanded),
+            ..Self::leaf(key, depth, label, icon)
+        }
+    }
+
+    /// Returns the row with `state` replaced.
+    #[must_use]
+    pub fn with_state(mut self, state: RowState) -> Self {
+        self.state = state;
+        self
+    }
+
+    /// Returns the row with `selected` replaced.
+    #[must_use]
+    pub fn with_selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// The 1-based accessibility level (`aria_level`).
+    #[must_use]
+    pub fn level(&self) -> usize {
+        usize::from(self.depth) + 1
+    }
+
+    /// The accessibility label with the state suffixes that `accesskit_macos` can't expose
+    /// natively (a11y-gaps.md): the name, then the row state if it isn't `Ok`, then the
+    /// expanded state for an expandable row, then the level. For example
+    /// `"Bodies, collapsed, level 2"` or `"Fillet 1, error, level 3"`. The error message itself
+    /// is not in the label; it is the row's accessibility description.
+    #[must_use]
+    pub fn accessibility_label(&self) -> String {
+        let mut out = self.label.clone();
+        match self.state {
+            RowState::Ok => {}
+            RowState::Suppressed => out.push_str(", suppressed"),
+            RowState::Error(_) => out.push_str(", error"),
+            RowState::AiMade => out.push_str(", made by AI"),
+        }
+        match self.expanded {
+            Some(true) => out.push_str(", expanded"),
+            Some(false) => out.push_str(", collapsed"),
+            None => {}
+        }
+        out.push_str(", level ");
+        out.push_str(&self.level().to_string());
+        out
+    }
+}
+
+/// The whole tree, flattened in display order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TreeModel {
+    /// Rows in pre-order. Invariants are checked by [`TreeModel::validate`].
+    pub rows: Vec<TreeRow>,
+}
+
+/// Why a [`TreeModel`] is malformed.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum TreeModelError {
+    /// The first row is not at depth 0.
+    #[error("the first row is not at depth 0")]
+    FirstRowNotTopLevel,
+    /// A row is more than one level deeper than the row before it (index of the row).
+    #[error("row {0} is more than one level below its predecessor")]
+    DepthJump(usize),
+    /// Two rows share a key.
+    #[error("duplicate row key {0}")]
+    DuplicateKey(RowKey),
+    /// A row has children but `expanded` is `None` (index of the row).
+    #[error("row {0} has children but no expanded state")]
+    ParentWithoutExpandedState(usize),
+}
+
+impl TreeModel {
+    /// The empty tree (the sidebar shows its empty state).
+    #[must_use]
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    /// Whether there are no rows.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// Finds a row by key.
+    #[must_use]
+    pub fn row(&self, key: &RowKey) -> Option<&TreeRow> {
+        self.rows.iter().find(|r| &r.key == key)
+    }
+
+    /// Whether the row at `index` has children (the next row is deeper).
+    #[must_use]
+    pub fn has_children(&self, index: usize) -> bool {
+        match (
+            self.rows.get(index),
+            index.checked_add(1).and_then(|i| self.rows.get(i)),
+        ) {
+            (Some(row), Some(next)) => next.depth > row.depth,
+            _ => false,
+        }
+    }
+
+    /// Rows that are on screen: every row whose ancestors are all expanded, in display order.
+    /// Keyboard navigation (arrow keys) walks this list.
+    pub fn visible_rows(&self) -> impl Iterator<Item = &TreeRow> {
+        // `hide_below`: while set, rows deeper than this depth are inside a collapsed ancestor.
+        let mut hide_below: Option<u16> = None;
+        self.rows.iter().filter(move |row| {
+            if let Some(d) = hide_below {
+                if row.depth > d {
+                    return false;
+                }
+                hide_below = None;
+            }
+            if row.expanded == Some(false) {
+                hide_below = Some(row.depth);
+            }
+            true
+        })
+    }
+
+    /// The keys of the visible rows from `from` to `to`, inclusive, in display order whichever
+    /// comes first. Used for [`SelectMode::Extend`]. `None` if either row is not visible.
+    #[must_use]
+    pub fn visible_range(&self, from: &RowKey, to: &RowKey) -> Option<Vec<RowKey>> {
+        let visible: Vec<&TreeRow> = self.visible_rows().collect();
+        let a = visible.iter().position(|r| &r.key == from)?;
+        let b = visible.iter().position(|r| &r.key == to)?;
+        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+        Some(
+            visible
+                .get(lo..=hi)?
+                .iter()
+                .map(|r| r.key.clone())
+                .collect(),
+        )
+    }
+
+    /// Checks the structural invariants: the first row is top-level, depth grows by at most one
+    /// per row, keys are unique, and every row with children has an expanded state.
+    ///
+    /// # Errors
+    /// Returns the first violated invariant.
+    pub fn validate(&self) -> Result<(), TreeModelError> {
+        let mut seen = HashSet::with_capacity(self.rows.len());
+        let mut prev_depth: Option<u16> = None;
+        for (i, row) in self.rows.iter().enumerate() {
+            match prev_depth {
+                None if row.depth != 0 => return Err(TreeModelError::FirstRowNotTopLevel),
+                Some(p) if row.depth > p.saturating_add(1) => {
+                    return Err(TreeModelError::DepthJump(i));
+                }
+                _ => {}
+            }
+            if !seen.insert(&row.key) {
+                return Err(TreeModelError::DuplicateKey(row.key.clone()));
+            }
+            if self.has_children(i) && row.expanded.is_none() {
+                return Err(TreeModelError::ParentWithoutExpandedState(i));
+            }
+            prev_depth = Some(row.depth);
+        }
+        Ok(())
+    }
+}
+
+/// How a click or key press changes the selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectMode {
+    /// Plain click or arrow key: select only this row.
+    Replace,
+    /// Command-click: add or remove this row.
+    Toggle,
+    /// Shift-click or shift-arrow: select the visible rows from the primary to this row
+    /// (see [`TreeModel::visible_range`]).
+    Extend,
+}
+
+/// Where a dragged row lands relative to the target row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropPosition {
+    /// Just before the target, as its sibling.
+    Before,
+    /// Just after the target, as its sibling.
+    After,
+    /// As the target's last child.
+    Inside,
+}
+
+/// Events the tree component emits. `cad-app` turns them into actions.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TreeEvent {
+    /// A row was clicked or reached with the keyboard.
+    Select {
+        /// The row.
+        key: RowKey,
+        /// Replace, toggle or extend.
+        mode: SelectMode,
+    },
+    /// The disclosure triangle (or left/right arrow) was used.
+    Toggle {
+        /// The row.
+        key: RowKey,
+        /// The requested expanded state.
+        expanded: bool,
+    },
+    /// The row was renamed inline.
+    Rename {
+        /// The row.
+        key: RowKey,
+        /// The new name, as typed (`cad-app` validates it).
+        label: String,
+    },
+    /// The row was dragged to a new place.
+    Reorder {
+        /// The dragged row.
+        key: RowKey,
+        /// The row it was dropped on.
+        target: RowKey,
+        /// Where relative to `target`.
+        position: DropPosition,
+    },
+}

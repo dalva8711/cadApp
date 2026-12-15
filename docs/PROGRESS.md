@@ -4,6 +4,23 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 tasks 2.13, 2.15, 2.16 done
+- **2.13 tokens and theme (N7):**
+  - `cad_ui::tokens` is pure data: 41 colour tokens plus type, spacing, size, layout, radius, elevation, motion and easing.
+  - `theme::apply_theme` maps every gpui-component field from the tokens in one place. That includes the button, switch, slider and tab fields, so the selected tool well now uses `control.pressed`.
+  - The viewport clear colour comes from `surface.viewport`, and `cad-app` has no raw colours left.
+  - Dark translucent sidebar and toolbar retuned to `#1E1F23EB` and `#232428EB`, so they match their opaque twins.
+- **2.15 golden and accessibility harness:**
+  - `cad-ui` tests capture headless goldens in both themes, with mask, tolerance, diff PNG and `UPDATE_GOLDENS` (guarded in CI).
+  - OS-mismatch policy: locally a mismatch only warns; in CI it fails, except for the `runner: local` bootstrap until 2.38.
+  - Also added: `assert_a11y`, `assert_no_unlabeled` and `tab_order`.
+  - Forced visual states live in `cad_ui::debug_states` (debug builds only).
+  - `test-support` stays out of release.
+- **2.16 models:**
+  - `cad_ui::model`: tree, inspector (with `NumberLimits`), timeline and toast models, and Empty, Typical and Error fixtures (the fixtures live in `cad-ui`; see ADR 0007, as built).
+  - `cad-app`: `Selection` (primary last; set, toggle, extend and clear each emit once) and `AppState`.
+- Reviews: all three approved by code-reviewer after one round of changes each. Workspace fmt, clippy and test are green, and SELFTEST passes.
+
 ## 2026-12-14: Phase 2 task 2.12 done (`cad-ui` crate, N4)
 - New `crates/ui` (`cad-ui`) with `tokens`, `theme` and `widgets` modules. `gpui-component`, `gpui-base` and `gpui-kit-assets` are now `cad-ui`-only; `cargo tree -i gpui-component` lists only `cad-ui`.
 - `cad-app` keeps the viewport-theme conversion, as ADR 0007 requires.

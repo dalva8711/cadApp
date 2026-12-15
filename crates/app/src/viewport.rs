@@ -10,7 +10,8 @@ use crate::perf;
 use cad_render::{
     CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
 };
-use cad_ui::tokens::{Material, Tokens};
+use cad_ui::theme;
+use cad_ui::tokens::{self, Material};
 use gpui::{
     App, Bounds, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     NativeView, ParentElement, Pixels, Point, Render, ScrollEvent, Styled, Window, canvas, div,
@@ -20,21 +21,24 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The 3D viewport's appearance for a theme. `cad-render` owns the clear colors, so the
-/// `NativeView` background and the renderer's clear color can never drift apart. (Task 2.13 builds
-/// this from the `viewport.*` tokens instead, ADR 0007.)
+/// The 3D viewport's appearance for a theme, built from the `surface.viewport` token so the
+/// `NativeView` background and the renderer's clear color can never drift apart (ADR 0007).
 fn viewport_theme(dark: bool) -> cad_render::Theme {
-    if dark {
-        cad_render::Theme::DARK
-    } else {
-        cad_render::Theme::LIGHT
+    let c = tokens::Tokens::raw(dark).surface_viewport;
+    cad_render::Theme {
+        clear: [c.r, c.g, c.b],
+        dark,
     }
 }
 
-/// The viewport background as a GPUI color (for `NativeView::set_background`).
+/// The viewport background as a GPUI color (for `NativeView::set_background`), from the same
+/// `surface.viewport` value as the renderer clear color.
 fn viewport_background(dark: bool) -> gpui::Rgba {
     let [r, g, b] = viewport_theme(dark).clear;
-    gpui::rgb((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
+    theme::hsla(tokens::Rgba::rgb(
+        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
+    ))
+    .into()
 }
 
 /// Radians of orbit per pixel dragged.
@@ -273,7 +277,7 @@ impl Drop for Viewport {
 
 impl Render for Viewport {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = Tokens::get(self.dark, Material::Translucent); // only chip/text tokens, same in both materials
+        let tokens = theme::colors(self.dark, Material::Translucent); // only chip/text tokens, same in both materials
         let reporter = Self::resize_reporter(
             self.render.as_ref().map(ViewportHandle::sender),
             self.bounds.clone(),
@@ -362,9 +366,21 @@ impl Render for Viewport {
                     .py(px(3.))
                     .rounded(px(6.))
                     .text_size(px(11.))
-                    .bg(tokens.chip_background)
+                    .bg(tokens.surface_overlay)
                     .text_color(tokens.text_secondary)
                     .child(format!("Perspective  ·  {dx:.0} × {dy:.0} × {dz:.0} mm")),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::viewport_theme;
+
+    /// Design-system.md section 2.4: `surface.viewport` must equal the renderer's clear color.
+    #[test]
+    fn viewport_theme_matches_render_defaults() {
+        assert_eq!(viewport_theme(false), cad_render::Theme::LIGHT);
+        assert_eq!(viewport_theme(true), cad_render::Theme::DARK);
     }
 }

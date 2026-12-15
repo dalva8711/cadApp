@@ -5,7 +5,8 @@ use crate::perf;
 use crate::selftest;
 use crate::viewport::Viewport;
 use cad_ui::theme;
-use cad_ui::tokens::{Material, Tokens};
+use cad_ui::theme::Colors;
+use cad_ui::tokens::Material;
 use cad_ui::widgets::{self, Glyph};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, IntoElement, MouseButton,
@@ -205,7 +206,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn toolbar(&self, tokens: Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    fn toolbar(&self, tokens: &Colors, cx: &mut Context<Self>) -> impl IntoElement {
         let tools = div()
             .id("tools")
             .role(Role::Toolbar)
@@ -233,7 +234,7 @@ impl Workspace {
             .p(px(2.))
             .gap(px(2.))
             .rounded(px(8.))
-            .bg(tokens.segment_track)
+            .bg(tokens.control_fill)
             .children(
                 [
                     (ThemePref::System, Glyph::System, "Match system"),
@@ -248,7 +249,7 @@ impl Workspace {
                         label,
                         self.theme_pref == pref,
                     )
-                    .when(self.theme_pref == pref, |b| b.bg(tokens.segment_thumb))
+                    .when(self.theme_pref == pref, |b| b.bg(tokens.control_selected))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.set_theme_pref(pref, window, cx);
                     }))
@@ -260,9 +261,9 @@ impl Workspace {
             .w_full()
             .flex()
             .items_center()
-            .bg(tokens.toolbar)
+            .bg(tokens.surface_toolbar)
             .border_b_1()
-            .border_color(tokens.separator)
+            .border_color(tokens.border_hairline)
             .on_mouse_down(MouseButton::Left, |e, window, _| {
                 if e.click_count == 2 {
                     window.titlebar_double_click();
@@ -286,7 +287,7 @@ impl Workspace {
                                 div()
                                     .text_size(px(13.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(tokens.text)
+                                    .text_color(tokens.text_primary)
                                     .child("Hello cube"),
                             )
                             .child(
@@ -302,7 +303,7 @@ impl Workspace {
             .child(div().pr(px(14.)).child(theme_segment))
     }
 
-    fn sidebar(&self, tokens: Tokens) -> impl IntoElement {
+    fn sidebar(&self, tokens: &Colors) -> impl IntoElement {
         let bounds = self.sidebar_bounds.clone();
         div()
             .id("sidebar")
@@ -311,9 +312,9 @@ impl Workspace {
             .h_full()
             .flex()
             .flex_col()
-            .bg(tokens.sidebar)
+            .bg(tokens.surface_sidebar)
             .border_r_1()
-            .border_color(tokens.separator)
+            .border_color(tokens.border_hairline)
             .px(px(10.))
             .pt(px(10.))
             .child(
@@ -327,7 +328,7 @@ impl Workspace {
                     .pb(px(6.))
                     .text_size(px(11.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(tokens.text_tertiary)
+                    .text_color(tokens.text_secondary)
                     .child("Browser"),
             )
             .child(
@@ -340,7 +341,7 @@ impl Workspace {
                     .px(px(8.))
                     .rounded(px(6.))
                     .text_size(px(13.))
-                    .text_color(tokens.text)
+                    .text_color(tokens.text_primary)
                     .child(widgets::glyph(Glyph::Body, 15.))
                     .child("Body 1"),
             )
@@ -355,7 +356,7 @@ impl Focusable for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = Tokens::get(self.dark, self.material);
+        let tokens = theme::colors(self.dark, self.material);
         div()
             .id("workspace")
             .key_context("Workspace")
@@ -365,15 +366,15 @@ impl Render for Workspace {
             .flex_col()
             .font_family(".SystemUIFont")
             .text_size(px(13.))
-            .text_color(tokens.text)
-            .child(self.toolbar(tokens, cx))
+            .text_color(tokens.text_primary)
+            .child(self.toolbar(&tokens, cx))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .flex_1()
                     .min_h_0()
-                    .child(self.sidebar(tokens))
+                    .child(self.sidebar(&tokens))
                     .child(div().flex_1().h_full().child(self.viewport.clone())),
             )
     }

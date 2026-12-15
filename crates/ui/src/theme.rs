@@ -3,10 +3,32 @@
 //! The component library is reached through [`crate::widgets`], which stays the only module that
 //! names `gpui_component`.
 
-use gpui::{WindowAppearance, px};
+use gpui::{Hsla, Rgba as GpuiRgba, WindowAppearance, px};
 
-use crate::tokens::{Material, Tokens};
+use crate::tokens::{self, Material, Rgba};
+use crate::widgets::component::ThemeColor;
 use crate::widgets::component::{ActiveTheme as _, Theme, ThemeMode};
+
+/// The semantic tokens as GPUI colors: [`tokens::Tokens`] with every value converted.
+pub type Colors = tokens::Tokens<Hsla>;
+
+/// Convert a pure-data token color to a GPUI color.
+#[must_use]
+pub fn hsla(c: Rgba) -> Hsla {
+    GpuiRgba {
+        r: f32::from(c.r) / 255.0,
+        g: f32::from(c.g) / 255.0,
+        b: f32::from(c.b) / 255.0,
+        a: f32::from(c.a) / 255.0,
+    }
+    .into()
+}
+
+/// The GPUI colors a screen draws with for an appearance and material.
+#[must_use]
+pub fn colors(dark: bool, material: Material) -> Colors {
+    tokens::Tokens::resolve(dark, material).map(hsla)
+}
 
 /// Whether a window appearance is a dark one (`Dark` or `VibrantDark`).
 #[must_use]
@@ -18,14 +40,14 @@ pub fn is_dark(appearance: WindowAppearance) -> bool {
 }
 
 /// Switch the component library between light and dark and retune it toward macOS (system font,
-/// 13 pt, softer radii, the semantic tokens' accent and separators).
+/// 13 pt, softer radii, the semantic tokens). This is the one place tokens meet `Theme`.
 pub fn apply_theme<V: 'static>(
     dark: bool,
     material: Material,
     window: &mut gpui::Window,
     cx: &mut gpui::Context<V>,
 ) {
-    let tokens = Tokens::get(dark, material);
+    let c = colors(dark, material);
     Theme::change(
         if dark {
             ThemeMode::Dark
@@ -37,21 +59,80 @@ pub fn apply_theme<V: 'static>(
     );
     Theme::update(cx, |t| {
         t.font_family = ".SystemUIFont".into();
-        t.font_size = px(13.);
-        t.radius = px(6.);
-        t.radius_lg = px(10.);
+        t.font_size = px(tokens::TYPE_BODY.size);
+        t.radius = px(tokens::RADIUS_CONTROL);
+        t.radius_lg = px(tokens::RADIUS_CARD);
         t.shadow = false;
-        // Root paints this behind the whole window: transparent while translucent so the blur
-        // shows through the sidebar and toolbar, `surface.window` when opaque.
-        t.colors.background = tokens.window;
-        t.colors.primary = tokens.accent;
-        t.colors.ring = tokens.accent.opacity(0.5);
-        t.colors.border = tokens.separator;
-        t.colors.foreground = tokens.text;
-        t.colors.muted_foreground = tokens.text_secondary;
-        t.colors.accent = tokens.hover;
-        t.colors.accent_foreground = tokens.text;
+        // Our own focus ring (spec section 9) replaces gpui-component's.
+        t.focus_ring = false;
+        map_colors(&mut t.colors, &c, material == Material::Translucent);
     });
+}
+
+/// Map the semantic tokens onto every gpui-component color a component reads. `translucent`
+/// makes the root background transparent so the window blur shows through the sidebar and toolbar.
+pub fn map_colors(k: &mut ThemeColor, c: &Colors, translucent: bool) {
+    k.background = if translucent {
+        Hsla::transparent_black()
+    } else {
+        c.surface_window
+    };
+    k.foreground = c.text_primary;
+    k.muted = c.control_fill;
+    k.muted_foreground = c.text_secondary;
+    k.border = c.border_hairline;
+    k.input = c.border_control;
+    k.ring = c.border_focus;
+    k.caret = c.text_primary;
+    k.drag_border = c.border_focus;
+    k.primary = c.accent_default;
+    k.primary_hover = c.accent_hover;
+    k.primary_active = c.accent_pressed;
+    k.primary_foreground = c.text_on_accent;
+    k.button_primary = c.accent_default;
+    k.button_primary_hover = c.accent_hover;
+    k.button_primary_active = c.accent_pressed;
+    k.button_primary_foreground = c.text_on_accent;
+    k.secondary = c.control_fill;
+    k.secondary_hover = c.control_hover;
+    k.secondary_active = c.control_pressed;
+    k.secondary_foreground = c.text_secondary;
+    k.button = c.control_fill;
+    k.button_hover = c.control_hover;
+    k.button_active = c.control_pressed;
+    k.button_foreground = c.text_primary;
+    k.button_secondary = c.control_fill;
+    k.button_secondary_hover = c.control_hover;
+    k.button_secondary_active = c.control_pressed;
+    k.button_secondary_foreground = c.text_secondary;
+    k.accent = c.control_hover;
+    k.accent_foreground = c.text_primary;
+    k.selection = c.accent_subtle;
+    k.list_active = c.accent_subtle;
+    k.list_active_border = c.accent_default;
+    k.list_hover = c.control_hover;
+    k.link = c.accent_text;
+    k.popover = c.surface_overlay;
+    k.popover_foreground = c.text_primary;
+    k.switch = c.control_fill;
+    k.switch_thumb = c.text_on_accent;
+    k.slider_bar = c.accent_default;
+    k.slider_thumb = c.text_on_accent;
+    k.progress_bar = c.accent_default;
+    k.tab_active = c.control_selected;
+    k.tab_active_foreground = c.text_primary;
+    k.tab_foreground = c.text_secondary;
+    k.sidebar = c.surface_sidebar;
+    k.sidebar_foreground = c.text_primary;
+    k.sidebar_border = c.border_hairline;
+    k.sidebar_accent = c.accent_subtle;
+    k.sidebar_accent_foreground = c.text_primary;
+    k.sidebar_primary = c.accent_default;
+    k.sidebar_primary_foreground = c.text_on_accent;
+    k.success = c.status_success;
+    k.warning = c.status_warning;
+    k.danger = c.status_danger;
+    k.info = c.status_info;
 }
 
 /// The window background color the component theme currently paints (SELFTEST reads it).
@@ -62,7 +143,9 @@ pub fn window_background(cx: &gpui::App) -> gpui::Hsla {
 
 #[cfg(test)]
 mod tests {
-    use super::is_dark;
+    use super::{colors, is_dark, map_colors};
+    use crate::tokens::Material;
+    use crate::widgets::component::ThemeColor;
     use gpui::WindowAppearance;
 
     #[test]
@@ -71,5 +154,32 @@ mod tests {
         assert!(is_dark(WindowAppearance::VibrantDark));
         assert!(!is_dark(WindowAppearance::Light));
         assert!(!is_dark(WindowAppearance::VibrantLight));
+    }
+
+    #[test]
+    fn mapped_fields_equal_the_tokens() {
+        for dark in [false, true] {
+            let c = colors(dark, Material::Opaque);
+            let mut k = ThemeColor::default();
+            map_colors(&mut k, &c, false);
+            assert_eq!(k.background, c.surface_window);
+            assert_eq!(k.secondary_foreground, c.text_secondary);
+            assert_eq!(k.secondary_active, c.control_pressed);
+            assert_eq!(k.button_active, c.control_pressed);
+            assert_eq!(k.button_primary, c.accent_default);
+            assert_eq!(k.button_primary_hover, c.accent_hover);
+            assert_eq!(k.button_primary_active, c.accent_pressed);
+            assert_eq!(k.switch, c.control_fill);
+            assert_eq!(k.slider_bar, c.accent_default);
+            assert_eq!(k.progress_bar, c.accent_default);
+            assert_eq!(k.list_active_border, c.accent_default);
+            assert_eq!(k.sidebar_primary, c.accent_default);
+            assert_eq!(k.tab_active, c.control_selected);
+            assert_eq!(k.sidebar_accent, c.accent_subtle);
+            assert_eq!(k.drag_border, c.border_focus);
+            assert_eq!(k.ring, c.border_focus);
+            map_colors(&mut k, &c, true);
+            assert!(k.background.a < 0.01);
+        }
     }
 }
