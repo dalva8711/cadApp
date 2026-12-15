@@ -1,14 +1,28 @@
 #![allow(clippy::unreadable_literal)] // hex color literals read best unseparated
 
-//! Placeholder semantic color tokens, until `docs/specs/design-system.md` exists (Phase 2).
+//! Placeholder semantic color tokens. The real token set is `docs/specs/design-system.md` section 2
+//! and moves into `cad-ui` in task 2.13; until then only the values task 2.11 needs (the
+//! translucent/opaque sidebar, toolbar and window surfaces) follow the spec's table exactly.
 //! Screens read tokens by role (`toolbar`, `text`, ...) and never hard-code colors.
 
 use cad_render::Theme as ViewportTheme;
 use gpui::{Hsla, rgb, rgba};
 
+/// Whether the sidebar and toolbar are drawn over the window blur (design-system.md section 6).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Material {
+    /// Tinted translucent fills over `WindowBackgroundAppearance::Blurred`.
+    Translucent,
+    /// The `.opaque` twins over an opaque window: macOS Reduce Transparency, blur failure, goldens.
+    Opaque,
+}
+
 /// Semantic colors for one appearance.
 #[derive(Clone, Copy)]
 pub struct Tokens {
+    /// `surface.window`: the fill behind everything when the window is opaque. Fully transparent
+    /// while translucent, so the blur shows through (no opaque ancestor behind a translucent region).
+    pub window: Hsla,
     pub toolbar: Hsla,
     pub sidebar: Hsla,
     pub text: Hsla,
@@ -23,11 +37,24 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    pub fn get(dark: bool) -> Self {
+    pub fn get(dark: bool, material: Material) -> Self {
+        let opaque = material == Material::Opaque;
+        let mut t = Self::base(dark);
+        if opaque {
+            // `surface.window` / `.opaque` twins (design-system.md section 2.4).
+            t.window = rgb(if dark { 0x1e1f22 } else { 0xf5f5f7 }).into();
+            t.toolbar = rgb(if dark { 0x2e2f33 } else { 0xf8f8fa }).into();
+            t.sidebar = rgb(if dark { 0x2a2b2f } else { 0xe6e6eb }).into();
+        }
+        t
+    }
+
+    fn base(dark: bool) -> Self {
         if dark {
             Self {
-                toolbar: rgba(0x2c2c30e8).into(),
-                sidebar: rgba(0x28282cc0).into(),
+                window: gpui::transparent_black(),
+                toolbar: rgba(0x2e2f33e6).into(),
+                sidebar: rgba(0x2a2b2fd1).into(),
                 text: rgb(0xf5f5f7).into(),
                 text_secondary: rgb(0x98989d).into(),
                 text_tertiary: rgb(0x8e8e93).into(),
@@ -40,8 +67,9 @@ impl Tokens {
             }
         } else {
             Self {
-                toolbar: rgba(0xf6f6f8eb).into(),
-                sidebar: rgba(0xeeeef2c8).into(),
+                window: gpui::transparent_black(),
+                toolbar: rgba(0xf8f8fae6).into(),
+                sidebar: rgba(0xebebf0e0).into(),
                 text: rgb(0x1d1d1f).into(),
                 text_secondary: rgb(0x6e6e73).into(),
                 text_tertiary: rgb(0x6e6e73).into(),

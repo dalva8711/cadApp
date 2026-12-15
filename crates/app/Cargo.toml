@@ -16,12 +16,14 @@ gpui_platform.workspace = true
 gpui-component.workspace = true
 gpui-base.workspace = true
 gpui-kit-assets.workspace = true
+futures.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-quartz-core.workspace = true
 objc2-core-foundation.workspace = true
+block2.workspace = true
 libc.workspace = true
 
 [lints]

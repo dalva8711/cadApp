@@ -9,11 +9,13 @@
 //! reaches the render thread at the right pixel size; picking hits the box; no wgpu validation
 //! errors occurred.
 
+use crate::ui::theme::{Material, Tokens};
+use crate::ui::widgets;
 use crate::workspace::{ThemePref, Workspace};
 use cad_render::Command;
 use gpui::{AsyncWindowContext, Bounds, Context, Pixels, WeakEntity, Window};
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{class, msg_send};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use std::time::Duration;
@@ -314,6 +316,10 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         }
     }
     println!("selftest: theme switch re-rendered (dark then light)");
+
+    // 5b. Window material (task 2.11): blur view when translucent, opaque fallback when Reduce
+    // Transparency is forced, and the viewport keeps rendering through both switches.
+    material_check(&ns, &ws, cx).await?;
 
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
@@ -634,5 +640,141 @@ async fn scale_change(
             return Err(format!("backing-scale change to {want} was not applied"));
         }
     }
+    Ok(())
+}
+
+/// Number of `NSVisualEffectView`s in the window's view tree (the blur backdrop GPUI installs for
+/// `WindowBackgroundAppearance::Blurred`), searched from the content view's superview down.
+fn visual_effect_view_count(ns: &Ns) -> usize {
+    fn walk(view: *mut AnyObject, class: &AnyClass) -> usize {
+        if view.is_null() {
+            return 0;
+        }
+        // SAFETY: AppKit getters on live views, main thread; `subviews` is an NSArray of NSView.
+        unsafe {
+            let is: bool = msg_send![view, isKindOfClass: class];
+            let subs: *mut AnyObject = msg_send![view, subviews];
+            let n: usize = msg_send![subs, count];
+            let mut total = usize::from(is);
+            for i in 0..n {
+                let child: *mut AnyObject = msg_send![subs, objectAtIndex: i];
+                total += walk(child, class);
+            }
+            total
+        }
+    }
+    // SAFETY: AppKit getters on a live window, main thread.
+    unsafe {
+        let content: *mut AnyObject = msg_send![&*ns.window, contentView];
+        let root: *mut AnyObject = if content.is_null() {
+            content
+        } else {
+            let sup: *mut AnyObject = msg_send![content, superview];
+            if sup.is_null() { content } else { sup }
+        };
+        walk(root, class!(NSVisualEffectView))
+    }
+}
+
+fn window_is_opaque(ns: &Ns) -> bool {
+    // SAFETY: AppKit getter on a live window, main thread.
+    unsafe { msg_send![&*ns.window, isOpaque] }
+}
+
+async fn material_check(
+    ns: &Ns,
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    // (hook value, expected material, expects a blur view, expects an opaque window)
+    for (forced, want, blur, opaque) in [
+        (Some(true), Material::Opaque, false, true),
+        (Some(false), Material::Translucent, true, false),
+        (Some(true), Material::Opaque, false, true),
+        // Back to following the OS: translucent unless Reduce Transparency is really on.
+        (None, Material::Translucent, true, false),
+    ] {
+        ws.update_in(cx, |w, window, cx| {
+            w.force_reduce_transparency(forced, window, cx);
+        })
+        .map_err(|e| e.to_string())?;
+        sleep(cx, 250).await;
+        let got = ws
+            .read_with(cx, |w, _| w.material())
+            .map_err(|e| e.to_string())?;
+        let os_reduce = crate::native::reduce_transparency_enabled();
+        let (want, blur, opaque) = if forced.is_none() && os_reduce {
+            (Material::Opaque, false, true)
+        } else {
+            (want, blur, opaque)
+        };
+        // The theme mapping: no opaque fill behind translucent regions.
+        let (dark, bg) = ws
+            .update(cx, |w, cx| (w.is_dark(), widgets::window_background(cx)))
+            .map_err(|e| e.to_string())?;
+        let opaque_tokens = Tokens::get(dark, Material::Opaque);
+        let tr_tokens = Tokens::get(dark, Material::Translucent);
+        let theme_ok = if opaque {
+            let w = opaque_tokens.window;
+            let close = |x: f32, y: f32| (x - y).abs() < 1e-4;
+            close(bg.h, w.h)
+                && close(bg.s, w.s)
+                && close(bg.l, w.l)
+                && close(bg.a, w.a)
+                && opaque_tokens.sidebar.a >= 1.0
+        } else {
+            bg.a < 0.01 && tr_tokens.sidebar.a < 1.0
+        };
+        if !theme_ok {
+            return Err(format!(
+                "material {want:?}: theme background alpha {:.3} / sidebar alpha do not match the material",
+                bg.a
+            ));
+        }
+        let vev = visual_effect_view_count(ns);
+        let win_opaque = window_is_opaque(ns);
+        println!(
+            "selftest: material hook {forced:?}: {got:?} NSVisualEffectView={vev} window.isOpaque={win_opaque} (os reduce={os_reduce})"
+        );
+        if got != want || (vev > 0) != blur || win_opaque != opaque {
+            return Err(format!(
+                "material hook {forced:?}: want {want:?} blur={blur} opaque={opaque}, got {got:?} blur views={vev} opaque={win_opaque}"
+            ));
+        }
+        // The CAMetalLayer viewport must keep rendering after the window background switch.
+        let a = snap(cx, ws)?;
+        ws.read_with(cx, |w, cx| w.viewport.read(cx).set_auto_rotate(true))
+            .map_err(|e| e.to_string())?;
+        // Bounded wait (up to 2 s) for the frames to advance, as in the theme step.
+        let mut b = snap(cx, ws)?;
+        for _ in 0..40 {
+            sleep(cx, 50).await;
+            b = snap(cx, ws)?;
+            if b.frames >= a.frames + 5 {
+                break;
+            }
+        }
+        ws.read_with(cx, |w, cx| w.viewport.read(cx).set_auto_rotate(false))
+            .map_err(|e| e.to_string())?;
+        sleep(cx, 150).await;
+        if b.frames < a.frames + 5 {
+            return Err(format!(
+                "viewport stopped rendering after material {want:?}"
+            ));
+        }
+    }
+    // The OS notification path: posting the notification re-evaluates the material.
+    let before = ws
+        .read_with(cx, |w, _| w.material_refreshes())
+        .map_err(|e| e.to_string())?;
+    crate::native::post_display_options_changed();
+    sleep(cx, 250).await;
+    let after = ws
+        .read_with(cx, |w, _| w.material_refreshes())
+        .map_err(|e| e.to_string())?;
+    if after <= before {
+        return Err("Reduce Transparency notification did not reach the workspace".into());
+    }
+    println!("selftest: material switch: blur view when translucent, opaque fallback when forced");
     Ok(())
 }

@@ -200,6 +200,12 @@ Decision: **whole-window blur** (`WindowBackgroundAppearance::Blurred`, an `NSVi
 - The seam between the translucent toolbar and sidebar is a 1 px `border.hairline`.
 - **[spike]** R1: confirm the blurred window looks right under a translucent sidebar and that the `NativeView` viewport (a `CAMetalLayer`) is opaque and unaffected.
 
+**R1 result (task 2.11, 2026-12-14): GO for real blur, with one tuning item.** Evidence: `SELFTEST` asserts an `NSVisualEffectView` in the window tree when translucent, and none plus `window.isOpaque == true` when Reduce Transparency is forced; the viewport keeps rendering through both switches; the OS notification path is exercised by posting `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification`. Window-server captures of the real app (via `spikes/ui/tools/shot.sh`) in light and dark, translucent versus opaque:
+- Dark: the frosted sidebar and toolbar read clearly as a macOS sidebar material (lighter, desktop-tinted, softly graded versus the opaque viewport). Light: translucent is close to its opaque twin; the difference is subtle, which is correct for a light sidebar.
+- No artifacts at the viewport edge: the `CAMetalLayer` is opaque and its left edge meets the sidebar at the 1 px separator with no halo, gap, or bleed-through; the rounded window corners are intact.
+- Tuning item (should-fix, task 2.13/2.23): in dark the translucent sidebar renders noticeably lighter (about `#424246` over this wallpaper) than `surface.sidebar.opaque` (`#2A2B2F`), so the two do not yet look the same as section 2.3 requires. Over a bright wallpaper the gap grows. Raise the dark `surface.sidebar` and `surface.toolbar` alpha (try `D1` to `E8`) or darken the tint, then re-capture; the backdrop is machine- and wallpaper-dependent, so judge on at least one light and one dark wallpaper. The conditional 2.40 `NativeView` spike is not triggered by this check.
+- Implementation facts: GPUI's `Blurred` adds one window-wide `NSVisualEffectView` (material `UnderWindowBackground`) below the content; `gpui-component`'s `Root` paints `theme.colors.background` over the whole window, so `cad-app` sets that color transparent while translucent (and to `surface.window` when opaque). Any future ancestor fill behind the sidebar or toolbar would silently disable the blur.
+
 ## 7. Motion
 
 | token | value | use |

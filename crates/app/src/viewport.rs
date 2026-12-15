@@ -7,7 +7,7 @@
 use crate::geometry::{self, BOX_MM};
 use crate::native::{self, MetalLayerView};
 use crate::perf;
-use crate::ui::theme::{self, Tokens};
+use crate::ui::theme::{self, Material, Tokens};
 use cad_render::{
     CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
 };
@@ -256,7 +256,7 @@ impl Drop for Viewport {
 
 impl Render for Viewport {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = Tokens::get(self.dark);
+        let tokens = Tokens::get(self.dark, Material::Translucent); // only chip/text tokens, same in both materials
         let reporter = Self::resize_reporter(
             self.render.as_ref().map(ViewportHandle::sender),
             self.bounds.clone(),

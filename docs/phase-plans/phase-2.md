@@ -208,7 +208,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - no frame is presented at a stale size
     - `contentsScale` updates on a scale change
     - the chosen mitigation is recorded in ADR 0002's verification section
-- [ ] **2.11 Check: window blur plus translucent tokens** (owner: ui-designer; time-box 2 h)
+- [x] **2.11 Check: window blur plus translucent tokens** (owner: ui-designer; time-box 2 h)
   - Enable `WindowBackgroundAppearance::Blurred` and apply translucent `surface.sidebar` and `surface.toolbar` over it, with opaque panes elsewhere.
   - Acceptance:
     - SELFTEST asserts that the window has an `NSVisualEffectView` in its view hierarchy

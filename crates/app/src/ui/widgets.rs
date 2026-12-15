@@ -74,9 +74,14 @@ pub fn init(cx: &mut gpui::App) {
 
 /// Switch the component library between light and dark and retune it toward macOS (system font,
 /// 13 pt, softer radii, the semantic tokens' accent and separators).
-pub fn apply_theme<V: 'static>(dark: bool, window: &mut gpui::Window, cx: &mut gpui::Context<V>) {
+pub fn apply_theme<V: 'static>(
+    dark: bool,
+    material: super::theme::Material,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<V>,
+) {
     use gpui_component::{Theme, ThemeMode};
-    let tokens = super::theme::Tokens::get(dark);
+    let tokens = super::theme::Tokens::get(dark, material);
     Theme::change(
         if dark {
             ThemeMode::Dark
@@ -92,6 +97,9 @@ pub fn apply_theme<V: 'static>(dark: bool, window: &mut gpui::Window, cx: &mut g
         t.radius = px(6.);
         t.radius_lg = px(10.);
         t.shadow = false;
+        // Root paints this behind the whole window: transparent while translucent so the blur
+        // shows through the sidebar and toolbar, `surface.window` when opaque.
+        t.colors.background = tokens.window;
         t.colors.primary = tokens.accent;
         t.colors.ring = tokens.accent.opacity(0.5);
         t.colors.border = tokens.separator;
@@ -100,6 +108,12 @@ pub fn apply_theme<V: 'static>(dark: bool, window: &mut gpui::Window, cx: &mut g
         t.colors.accent = tokens.hover;
         t.colors.accent_foreground = tokens.text;
     });
+}
+
+/// The window background color the component theme currently paints (SELFTEST reads it).
+pub fn window_background(cx: &gpui::App) -> gpui::Hsla {
+    use gpui_component::ActiveTheme as _;
+    cx.theme().colors.background
 }
 
 /// A toolbar icon button with an accessible name and tooltip.

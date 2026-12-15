@@ -1,13 +1,15 @@
 //! The main window: toolbar stub, a side panel stub, and the 3D viewport.
 
+use crate::native::{self, DisplayOptionsObserver};
 use crate::perf;
 use crate::selftest;
-use crate::ui::theme::Tokens;
+use crate::ui::theme::{Material, Tokens};
 use crate::ui::widgets::{self, Glyph};
 use crate::viewport::Viewport;
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, IntoElement, MouseButton,
-    ParentElement, Pixels, Render, Role, Styled, Window, canvas, div, prelude::*, px,
+    ParentElement, Pixels, Render, Role, Styled, Window, WindowBackgroundAppearance, canvas, div,
+    prelude::*, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -51,6 +53,12 @@ pub struct Workspace {
     tool: Tool,
     theme_pref: ThemePref,
     dark: bool,
+    material: Material,
+    material_refreshes: u32,
+    /// Test hook: `Some(true)` behaves as if macOS Reduce Transparency were on, `Some(false)` as
+    /// if it were off; `None` follows the OS. `REDUCE_TRANSPARENCY=1` sets `Some(true)` at start.
+    forced_reduce_transparency: Option<bool>,
+    _display_options: Option<DisplayOptionsObserver>,
     pub viewport: Entity<Viewport>,
     pub sidebar_bounds: Rc<Cell<Bounds<Pixels>>>,
 }
@@ -75,15 +83,33 @@ impl Workspace {
             }
         })
         .detach();
+        let forced_reduce_transparency =
+            (std::env::var("REDUCE_TRANSPARENCY").as_deref() == Ok("1")).then_some(true);
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
+        let display_options = DisplayOptionsObserver::new(tx);
+        cx.spawn_in(window, async move |this, cx| {
+            use futures::StreamExt as _;
+            while rx.next().await.is_some() {
+                let alive = this.update_in(cx, Workspace::refresh_material);
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let mut this = Self {
             focus: cx.focus_handle(),
             tool: Tool::Select,
             theme_pref,
             dark,
+            material: Material::Translucent,
+            material_refreshes: 0,
+            forced_reduce_transparency,
+            _display_options: display_options,
             viewport,
             sidebar_bounds: Rc::new(Cell::new(Bounds::default())),
         };
-        this.apply_theme(window, cx);
+        this.refresh_material(window, cx);
         this.focus.focus(window, cx);
         if selftest {
             selftest::start(cx.entity().downgrade(), window, cx);
@@ -126,10 +152,54 @@ impl Workspace {
         self.apply_theme(window, cx);
     }
 
+    /// How many times the material was re-evaluated (SELFTEST observes the OS notification path).
+    pub fn material_refreshes(&self) -> u32 {
+        self.material_refreshes
+    }
+
+    pub fn is_dark(&self) -> bool {
+        self.dark
+    }
+
+    pub fn material(&self) -> Material {
+        self.material
+    }
+
+    /// Test hook for SELFTEST: force Reduce Transparency on/off, or `None` to follow the OS.
+    pub fn force_reduce_transparency(
+        &mut self,
+        forced: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.forced_reduce_transparency = forced;
+        self.refresh_material(window, cx);
+    }
+
+    /// Re-read Reduce Transparency (design-system.md section 6) and switch the window between
+    /// `Blurred` + translucent sidebar/toolbar and `Opaque` + their `.opaque` twins.
+    fn refresh_material(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.material_refreshes += 1;
+        let reduce = self
+            .forced_reduce_transparency
+            .unwrap_or_else(native::reduce_transparency_enabled);
+        self.material = if reduce {
+            Material::Opaque
+        } else {
+            Material::Translucent
+        };
+        window.set_background_appearance(if reduce {
+            WindowBackgroundAppearance::Opaque
+        } else {
+            WindowBackgroundAppearance::Blurred
+        });
+        self.apply_theme(window, cx);
+    }
+
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dark = Self::resolve_dark(self.theme_pref, window);
         self.dark = dark;
-        widgets::apply_theme(dark, window, cx);
+        widgets::apply_theme(dark, self.material, window, cx);
         self.viewport.update(cx, |v, cx| v.set_dark(dark, cx));
         cx.notify();
     }
@@ -284,7 +354,7 @@ impl Focusable for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = Tokens::get(self.dark);
+        let tokens = Tokens::get(self.dark, self.material);
         div()
             .id("workspace")
             .key_context("Workspace")

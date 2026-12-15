@@ -6,6 +6,7 @@
 //! Environment contract (shared with the UI spikes):
 //! - `THEME=light|dark`: force the theme (otherwise follow the system; the toolbar overrides it)
 //! - `RUN_SECS=N`: quit after N seconds and print a frame-rate summary
+//! - `REDUCE_TRANSPARENCY=1`: behave as if macOS Reduce Transparency were on (opaque window and surfaces)
 //! - `PAUSE=1`: start with the camera still (idle measurements)
 //! - `SELFTEST=1`: drive the app with synthetic `NSEvent`s and exit 0 on `SELFTEST PASS`
 //!

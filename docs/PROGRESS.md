@@ -4,6 +4,17 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 task 2.11 done (window blur check): GO
+- Blurred window background (`NSVisualEffectView`), translucent sidebar and toolbar tokens, and the opaque fallback driven by Reduce Transparency, with a live `NSWorkspace` notification observer.
+- New SELFTEST step 5b checks, for forced on, forced off and following the OS:
+  - the effect-view count
+  - `isOpaque`
+  - the theme background and token alpha
+  - that the viewport keeps rendering
+- Verdict: GO. It reads as a macOS sidebar, with no artefacts at the viewport edge. Follow-up for 2.13: the dark translucent sidebar comes out lighter than its opaque twin, so tune its alpha.
+- Added `block2` and `futures` rows to ADR 0001 and 0006. Both were already in `Cargo.lock`.
+- code-reviewer approved after one round.
+
 ## 2026-12-14: Phase 2 spikes 2.8–2.10 done
 - **2.8 golden capture:**
   - `HeadlessAppContext` + `current_headless_renderer` is the default. It is byte-identical across runs, needs no window server, and pins scale at 2.0.

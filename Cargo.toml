@@ -38,6 +38,9 @@ gpui-kit-assets = { version = "=0.13.0" }
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
 objc2-quartz-core = "0.3.2"
+# Reduce Transparency observer (task 2.11): the NSNotificationCenter block and its wake-up channel.
+block2 = "0.6.2"
+futures = { version = "0.3.34", default-features = false, features = ["std"] }
 
 # cad-render only (ADR 0002): safe casting of vertex and uniform structs to bytes for GPU upload.
 bytemuck = { version = "1.25.2", features = ["derive"] }

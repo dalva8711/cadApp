@@ -52,6 +52,8 @@ Shared settings (edition, lints, and versions) live in the root `Cargo.toml` thr
 | `objc2`, `objc2-app-kit`, `objc2-quartz-core` | `cad-app` only (macOS target table) | The `NSView` + `CAMetalLayer` glue lives in the shell | 0002 |
 | `bytemuck` (1.x) | `cad-render` only | Safe casts of vertex and uniform data into GPU buffers | 0002 |
 | `objc2-core-foundation` (0.3) | `cad-app` only (macOS target table) | Core Foundation types for the `CAMetalLayer` glue | 0002 |
+| `block2` (0.6) | `cad-app` only (macOS target table) | The `NSNotificationCenter` block in the Reduce Transparency observer. Already in `Cargo.lock` transitively, no new crate | 0002 |
+| `futures` (0.3, no default features, `std`) | `cad-app` only | The mpsc wake-up channel from that observer to the UI. Already in `Cargo.lock` transitively, no new crate | 0002 |
 | `objc2-foundation` (0.3.2) | `cad-app` only (macOS target table) | `NSFileManager` Application Support path for settings. Already linked through `gpui-base` and `objc2-app-kit`, so no new crate | 0009 |
 | `libc` (0.2) | `cad-app` only | Low-level OS calls in the viewport glue and self-test | 0002 |
 | `thiserror` | any crate | Typed errors (CLAUDE.md). In `cad-app` only for module-level errors that tests match on (for example `SettingsError`) | 0007 |

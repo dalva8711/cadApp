@@ -701,10 +701,12 @@ dependencies = [
 name = "cad-app"
 version = "0.1.0"
 dependencies = [
+ "block2 0.6.2",
  "cad-ai",
  "cad-doc",
  "cad-kernel",
  "cad-render",
+ "futures",
  "gpui-base",
  "gpui-component",
  "gpui-kit-assets",

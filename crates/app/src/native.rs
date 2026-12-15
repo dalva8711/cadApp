@@ -1,8 +1,9 @@
 //! The `NSView` + `CAMetalLayer` pair that hosts the wgpu viewport (ADR 0002, "Viewport
 //! integration", step 1). All `AppKit` code of the viewport path lives here.
 
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{MainThreadMarker, msg_send};
 use objc2_app_kit::NSView;
 use objc2_quartz_core::CAMetalLayer;
 use std::ffi::c_void;
@@ -76,4 +77,77 @@ pub fn layer_drawable_size(layer: &CAMetalLayer) -> (u32, u32) {
         d.width.round().max(0.0) as u32,
         d.height.round().max(0.0) as u32,
     )
+}
+
+/// `NSWorkspace.accessibilityDisplayShouldReduceTransparency` (System Settings, Accessibility,
+/// Display, "Reduce transparency"). Main thread only.
+pub fn reduce_transparency_enabled() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
+/// Observes `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification` and sends `()` on each
+/// change. Dropping it removes the observer.
+pub struct DisplayOptionsObserver {
+    token: Retained<AnyObject>,
+}
+
+impl DisplayOptionsObserver {
+    /// Main thread only; `None` elsewhere. The block only does a channel send, so it is safe on
+    /// whichever thread `AppKit` posts from.
+    pub fn new(tx: futures::channel::mpsc::UnboundedSender<()>) -> Option<Self> {
+        use objc2_app_kit::{
+            NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+        };
+        MainThreadMarker::new()?;
+        let block = block2::RcBlock::new(move |_note: NonNull<AnyObject>| {
+            // A closed receiver just means the window is gone.
+            let _ = tx.unbounded_send(());
+        });
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        // SAFETY: main thread (checked above). The name is AppKit's static NSString; a nil object
+        // and a nil queue are allowed; the block is copied by the center. It runs on whichever thread posts (queue nil); that is
+        // sound because its only captured value, the `UnboundedSender`, is `Send + Sync`
+        // (`RcBlock` itself does not require `Send`).
+        let token: Option<Retained<AnyObject>> = unsafe {
+            msg_send![&*center,
+                addObserverForName: NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+                object: std::ptr::null_mut::<AnyObject>(),
+                queue: std::ptr::null_mut::<AnyObject>(),
+                usingBlock: &*block]
+        };
+        Some(Self { token: token? })
+    }
+}
+
+impl Drop for DisplayOptionsObserver {
+    fn drop(&mut self) {
+        if MainThreadMarker::new().is_none() {
+            return;
+        }
+        let center = objc2_app_kit::NSWorkspace::sharedWorkspace().notificationCenter();
+        // SAFETY: main thread; `token` came from `addObserverForName:...` on this same center.
+        unsafe {
+            let _: () = msg_send![&*center, removeObserver: &*self.token];
+        }
+    }
+}
+
+/// Post the Reduce Transparency notification as the OS would (SELFTEST of the observer path).
+/// SELFTEST only: never call from UI or AI tool paths.
+pub fn post_display_options_changed() {
+    use objc2_app_kit::{NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification};
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    // SAFETY: main thread (checked above); the name is AppKit's static NSString, object is nil.
+    unsafe {
+        let _: () = msg_send![&*center,
+            postNotificationName: NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+            object: std::ptr::null_mut::<AnyObject>()];
+    }
 }
