@@ -4,6 +4,12 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.24 done (NumberField model)
+- `cad_ui::model::number`: parse and format lengths (mm) and angles (deg) with an optional unit, clamp hints, an invalid state with the spec's messages, a commit, revert and blur API (`CommitOutcome`), arrow steps, scrub math with modifiers, accessible values ("40 millimeters"), and sanity bounds for rows without limits. It is pure Rust with no GPUI.
+- 37 unit tests and 4 proptests (round-trip within 1e-9 mm, arbitrary strings never panic, random operation sequences stay finite and in range, and arrow steps never move the wrong way). All mutation-checked.
+- `proptest` is now a dev-dependency of cad-ui (it was already in the workspace). The ADR 0007 "as built" note covers the API, a follow-up on the locale decimal separator, and the Mixed-state hand-off to 2.26.
+- Built in an isolated worktree alongside 2.21. code-reviewer approved after two rounds: a stored value outside its limits could be clamped by mouse jitter or by an arrow key while the field had focus.
+
 ## 2026-12-15: Phase 2 task 2.19 done (live theme switch and Reduce Motion)
 - `cad-app/theme_follow.rs` resolves the theme in one place, from the preference and the macOS appearance to the shell tokens, the NativeView background and the renderer clear colour (all from `surface.viewport`).
 - Reduce Motion follows macOS live (`accessibilityDisplayShouldReduceMotion` and the shared accessibility-options notification). It can be forced with `REDUCE_MOTION=1` or a SELFTEST hook. GPUI's `App::set_reduce_motion` is the single flag.

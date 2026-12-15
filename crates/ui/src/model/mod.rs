@@ -17,6 +17,7 @@
 
 pub mod fixtures;
 pub mod inspector;
+pub mod number;
 pub mod timeline;
 pub mod toast;
 pub mod tree;
@@ -26,6 +27,10 @@ use std::sync::Arc;
 
 pub use inspector::{
     InspectorEvent, InspectorModel, NumberLimits, PropError, PropRow, PropValue, Section,
+};
+pub use number::{
+    Bound, ClampHint, CommitOutcome, NumberCommit, NumberFieldModel, NumberKind, NumberParseError,
+    StepDirection, StepModifiers,
 };
 pub use timeline::{TimelineEvent, TimelineModel, TimelineStep};
 pub use toast::{Toast, ToastKind};

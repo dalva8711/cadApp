@@ -319,7 +319,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - goldens for the typical, empty and error fixtures in both themes
     - the accessibility tree shows tree items with level and expanded state
     - synthetic arrows move the selection through the `Selection` entity
-- [ ] **2.24 `NumberField` model (pure Rust)** (owner: rust-architect)
+- [x] **2.24 `NumberField` model (pure Rust)** (owner: rust-architect)
   - Depends on: 2.16
   - Parse and format lengths (mm) and angles (deg) with an optional unit suffix, clamp to a range, report an invalid state, scrub math (shift is fine, option is coarse), and a commit or revert API. No expressions.
   - Acceptance:
@@ -509,6 +509,7 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **2.19 theme-switch budget:** "within one frame budget" is checked as follows. Shell tokens and the NativeView background must switch (1 s sanity limit only), and then the renderer's presented clear colour must follow within 100 ms. One 16 ms frame would be flaky with one Fifo vsync plus a 5 ms poll.
 - **2.19 Reduce Motion scope:** it stops only the auto-orbit. User orbit and zoom to fit still move the camera. Durations for future components come from `cad_ui::motion` (`MotionExt`), which returns 0 under Reduce Motion; components must not use the raw `MOTION_*_MS` constants. SELFTEST forces Reduce Motion off at start so it passes on Macs that have it on.
 - **2.19 had no ui-designer pass:** it changes no visuals, only how themes and motion settings are applied.
+- **2.24 number entry:** "12,5" is read as 12.5 (decimal comma; one separator only, so "1,000" is 1 mm; the macOS locale separator is a later follow-up). No exponents, inf or nan. Text over 128 bytes is rejected. A recognised wrong unit ("in", "cm") gets its own message ("Use mm."). Out-of-range numbers clamp with a hint, and invalid text keeps the draft in an error state; on blur, invalid text reverts and the view is told. Committing unchanged text keeps the exact stored value. Sanity bounds are 1,000,000 mm and 3600°; beyond them input is an error even in fields with tighter limits. Scrubbing is 2 pt per step; Shift gives 0.1×, Option 10×, both 1×. Arrow steps are not snapped to a grid. Step and scrub results are rounded to 1e-6. Values from the document are never clamped on display, and a stored value outside its limits is never pushed further out or silently clamped by jitter. The default step is 1 mm or 1°. `º` (Option-0) is accepted as a degree sign.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
