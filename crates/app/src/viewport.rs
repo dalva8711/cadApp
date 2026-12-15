@@ -388,7 +388,7 @@ impl Render for Viewport {
                             });
                         }
                         this.drag_from = Some(e.position);
-                        this.drag_events += 1;
+                        this.drag_events = this.drag_events.saturating_add(1);
                     }))
                     .on_scroll(cx.listener(|this, e: &ScrollEvent, _, _| {
                         let delta = e.delta.pixel_delta(px(SCROLL_LINE_PX));

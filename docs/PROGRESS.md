@@ -4,6 +4,11 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.20 done (viewport hardening: N1, N5, N9)
+- The render part (N1: about 10 wakeups/s while occluded, with a command-loop test asserting at most 15; N9: index counts above `u32::MAX` rejected, with a unit test) landed in `f4f52f4`, approved by code-reviewer.
+- N5: the viewport's `drag_events` and `zoom_to_fit_count` counters now use `saturating_add`. This one-line change had no separate review; it matches the `zoom_to_fit_count` fix that code-reviewer approved in 2.18.
+- The idle-CPU SELFTEST is owed, because the screen was locked.
+
 ## 2026-12-15: Phase 2 task 2.18 done (window shell layout)
 - `cad_ui::shell` lays out the title band, sidebar (240, range 200–360), viewport, inspector (280, range 240–400) and timeline, with collapse rules, resize handles (double-click resets) and a 960×600 minimum window. The viewport always keeps at least 480 pt.
 - The title is bound to `AppState` ("Untitled"), semibold, 16 pt after the traffic lights (no gap reserved in full screen). Clicks on toolbar controls don't start a window move.

@@ -282,7 +282,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - SELFTEST overrides `NSApp.appearance` and asserts that, within one frame budget, the shell tokens, the `NativeView` background and the renderer clear color all switch.
   - The reduce-motion setting (forced by a test hook) stops the auto-orbit.
   - Acceptance: both SELFTEST assertions pass, and with reduce motion on, the orbit frame count is 0.
-- [ ] **2.20 Viewport hardening (N1, N5, N9)** (owner: graphics-engineer)
+- [x] **2.20 Viewport hardening (N1, N5, N9)** (owner: graphics-engineer). The idle-CPU SELFTEST is owed (screen locked).
   - N1: no hot poll while the window is occluded (clear `dirty` and re-arm on the next command, or back off).
   - N5: `saturating_add`.
   - N9: `SceneMeshes::validate` rejects index counts above `u32::MAX`.
@@ -511,3 +511,4 @@ The user was away, so these were decided with engineering judgment (see memory `
 ## SELFTEST runs owed (screen was locked)
 Run `cargo build -p cad-app && SELFTEST=1 caffeinate -d -u ./target/debug/cad-app` on an unlocked screen and fix anything it finds before 2.42.
 - 2.18 review fixes (shell_check timeline tolerance, removed DBG block, viewport mouse-down focus).
+- 2.20: idle CPU must still be 0 % ("idle frames N->N").
