@@ -4,6 +4,16 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-15: Phase 2 task 2.18 done (window shell layout)
+- `cad_ui::shell` lays out the title band, sidebar (240, range 200–360), viewport, inspector (280, range 240–400) and timeline, with collapse rules, resize handles (double-click resets) and a 960×600 minimum window. The viewport always keeps at least 480 pt.
+- The title is bound to `AppState` ("Untitled"), semibold, 16 pt after the traffic lights (no gap reserved in full screen). Clicks on toolbar controls don't start a window move.
+- The viewport host is a Tab stop with `.key_context("Viewport")`, so cmd-0 zooms to fit. F6 / shift-F6 cycle the regions. Tab order is toolbar → sidebar → viewport → inspector → timeline.
+- `commands::install` is wired with a sink, and the panel toggles work. gpui-component's `cmd-alt-i` inspector binding is unbound, with a test that fails if the unbind stops working.
+- `AppState::text_input_focused` follows focus, including an input created and focused in one update (re-checked after the frame; weak focus handle).
+- Goldens at 960×600 (collapsed and open) and 1440×900 (typical, empty, error, focus rings) in both themes; a no-overlap tiling test; Tab-order, focus and keyboard-activation tests.
+- Reviews: code-reviewer (one blocker fixed: regions stole focus from their children) and ui-designer both approved.
+- SELFTEST passed before the review fixes. The fixes still owe a run, because the screen was locked (see "SELFTEST runs owed" in the phase plan).
+
 ## 2026-12-14: Phase 2 task 2.17 done (command registry core)
 - `crates/app/src/commands/` holds a static `CommandSpec` table (24 seed IDs; `file.*` is not registered) and one GPUI action per command.
   - Key bindings are built with `KeyBinding::load`, which never panics.

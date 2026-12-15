@@ -144,6 +144,23 @@ pub fn map_colors(k: &mut ThemeColor, c: &Colors, translucent: bool) {
     k.info = c.status_info;
 }
 
+/// The two-layer shadow of an elevation (design-system.md section 5), tinted with the
+/// `shadow.key` and `shadow.ambient` tokens.
+#[must_use]
+pub fn shadows(c: &Colors, e: tokens::Elevation) -> Vec<gpui::BoxShadow> {
+    let layer = |color: Hsla, l: tokens::ShadowLayer| gpui::BoxShadow {
+        color,
+        offset: gpui::point(px(0.0), px(l.y)),
+        blur_radius: px(l.blur),
+        spread_radius: px(0.0),
+        inset: false,
+    };
+    vec![
+        layer(c.shadow_key, e.key),
+        layer(c.shadow_ambient, e.ambient),
+    ]
+}
+
 /// Applies a named step of the type scale to a styled element. This is the only way screens set
 /// a font size (the token lint of task 2.14 forbids `text_size(` outside `cad_ui::{tokens, theme}`).
 /// Sets size and weight; line height and tracking are left to the caller's layout.

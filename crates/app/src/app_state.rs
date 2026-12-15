@@ -16,6 +16,8 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use cad_ui::model::Toast;
+use cad_ui::shell::{Panel, PanelIntent};
+use cad_ui::tokens;
 use gpui::{AppContext, Context, Entity};
 
 use crate::selection::Selection;
@@ -42,27 +44,28 @@ pub enum ActiveTool {
 /// owns the final collapse rules.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelLayout {
-    /// Left sidebar shown.
-    pub sidebar_visible: bool,
+    /// Left sidebar: open, closed, or following the window-size collapse rules.
+    pub sidebar: PanelIntent,
     /// Left sidebar width, kept in [`PanelLayout::SIDEBAR_RANGE`].
     sidebar_width: f32,
-    /// Right inspector shown.
-    pub inspector_visible: bool,
+    /// Right inspector intent.
+    pub inspector: PanelIntent,
     /// Right inspector width, kept in [`PanelLayout::INSPECTOR_RANGE`].
     inspector_width: f32,
-    /// Bottom timeline shown.
-    pub timeline_visible: bool,
+    /// Bottom timeline intent (closed is the 28 pt strip).
+    pub timeline: PanelIntent,
 }
 
 impl PanelLayout {
     /// Default sidebar width (phase plan 2.18).
-    pub const SIDEBAR_DEFAULT: f32 = 240.0;
+    pub const SIDEBAR_DEFAULT: f32 = tokens::SIDEBAR_WIDTH;
     /// Allowed sidebar widths (phase plan 2.18).
-    pub const SIDEBAR_RANGE: (f32, f32) = (200.0, 360.0);
+    pub const SIDEBAR_RANGE: (f32, f32) = (tokens::SIDEBAR_WIDTH_MIN, tokens::SIDEBAR_WIDTH_MAX);
     /// Default inspector width (phase plan 2.18).
-    pub const INSPECTOR_DEFAULT: f32 = 280.0;
-    /// Allowed inspector widths (provisional until task 2.18).
-    pub const INSPECTOR_RANGE: (f32, f32) = (240.0, 400.0);
+    pub const INSPECTOR_DEFAULT: f32 = tokens::INSPECTOR_WIDTH;
+    /// Allowed inspector widths (phase plan 2.18).
+    pub const INSPECTOR_RANGE: (f32, f32) =
+        (tokens::INSPECTOR_WIDTH_MIN, tokens::INSPECTOR_WIDTH_MAX);
 
     /// Sidebar width in points.
     #[must_use]
@@ -82,6 +85,15 @@ impl PanelLayout {
         self.sidebar_width = clamp_width(width, Self::SIDEBAR_RANGE, Self::SIDEBAR_DEFAULT);
     }
 
+    /// Sets the intent of a panel.
+    pub fn set_intent(&mut self, panel: Panel, intent: PanelIntent) {
+        match panel {
+            Panel::Sidebar => self.sidebar = intent,
+            Panel::Inspector => self.inspector = intent,
+            Panel::Timeline => self.timeline = intent,
+        }
+    }
+
     /// Sets the inspector width, clamped like [`PanelLayout::set_sidebar_width`].
     pub fn set_inspector_width(&mut self, width: f32) {
         self.inspector_width = clamp_width(width, Self::INSPECTOR_RANGE, Self::INSPECTOR_DEFAULT);
@@ -91,11 +103,11 @@ impl PanelLayout {
 impl Default for PanelLayout {
     fn default() -> Self {
         Self {
-            sidebar_visible: true,
+            sidebar: PanelIntent::Auto,
             sidebar_width: Self::SIDEBAR_DEFAULT,
-            inspector_visible: true,
+            inspector: PanelIntent::Auto,
             inspector_width: Self::INSPECTOR_DEFAULT,
-            timeline_visible: true,
+            timeline: PanelIntent::Auto,
         }
     }
 }
@@ -233,6 +245,14 @@ impl AppState {
         }
     }
 
+    /// Sets whether a text input has focus; re-renders observers only on a change.
+    pub fn set_text_input_focused(&mut self, focused: bool, cx: &mut Context<Self>) {
+        if self.text_input_focused != focused {
+            self.text_input_focused = focused;
+            cx.notify();
+        }
+    }
+
     /// The toast queue (read-only).
     #[must_use]
     pub fn toasts(&self) -> &ToastQueue {
@@ -240,15 +260,184 @@ impl AppState {
     }
 }
 
+/// Whether keyboard focus is inside a text input: some element on the focused dispatch path has
+/// the `Input` key context (gpui-component's text input, `KeyContext::Input` in the registry).
+#[must_use]
+pub fn focus_is_in_text_input(window: &gpui::Window) -> bool {
+    window.context_stack().iter().any(|c| c.contains("Input"))
+}
+
+/// Per-view state for [`watch_text_input_focus`].
+#[derive(Debug, Default)]
+pub struct TextInputWatch {
+    rendered_before: bool,
+    /// Weak, so a dropped input's handle is not kept alive by the watch.
+    last_focus: Option<gpui::WeakFocusHandle>,
+}
+
+/// Keeps `AppState::text_input_focused` in step with the window's focus. Call from a view's
+/// `render`: the write is deferred, so it never notifies during a draw, and it only notifies
+/// when the flag changes.
+///
+/// The check reads the dispatch tree of the previous frame, so an input created and focused in
+/// the same update is not in it yet. Whenever the focused element changed since the last render
+/// the check is repeated in a deferred callback, which runs after the frame has drawn, when the
+/// tree is current; it writes
+/// only on a change, so there is no render loop.
+///
+/// The dispatch tree is empty during the window's very first draw, so that draw is skipped.
+pub fn watch_text_input_focus<V: 'static>(
+    state: &Entity<AppState>,
+    watch: &mut TextInputWatch,
+    window: &mut gpui::Window,
+    cx: &mut Context<V>,
+) {
+    if !std::mem::replace(&mut watch.rendered_before, true) {
+        watch.last_focus = window.focused(cx).map(|f| f.downgrade());
+        return;
+    }
+    let focus = window.focused(cx);
+    let moved = match (&watch.last_focus, &focus) {
+        (Some(was), Some(now)) => was != now,
+        (None, None) => false,
+        _ => true,
+    };
+    if !moved {
+        // Focus is where it was last frame, so the previous frame's tree is current.
+        let now = focus_is_in_text_input(window);
+        if state.read(cx).text_input_focused != now {
+            let state = state.clone();
+            cx.defer(move |cx| state.update(cx, |s, cx| s.set_text_input_focused(now, cx)));
+        }
+        return;
+    }
+    // Focus moved: the previous frame's tree may not hold the new element yet, so decide only
+    // after this frame has drawn (no stale intermediate write).
+    watch.last_focus = focus.map(|f| f.downgrade());
+    let state = state.clone();
+    window.defer(cx, move |window, cx| {
+        let now = focus_is_in_text_input(window);
+        if state.read(cx).text_input_focused != now {
+            state.update(cx, |s, cx| s.set_text_input_focused(now, cx));
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use cad_ui::model::ToastKind;
+    use gpui::{
+        FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+        TestAppContext, Window, div,
+    };
+
+    /// A window with one text-input-like element (key context `Input`) and one plain element.
+    struct Probe {
+        state: Entity<AppState>,
+        input: FocusHandle,
+        other: FocusHandle,
+        rendered: TextInputWatch,
+    }
+
+    impl Render for Probe {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            watch_text_input_focus(&self.state.clone(), &mut self.rendered, window, cx);
+            div()
+                .child(
+                    div()
+                        .id("input")
+                        .key_context("Input")
+                        .track_focus(&self.input),
+                )
+                .child(div().id("other").track_focus(&self.other))
+        }
+    }
+
+    /// Acceptance (2.18 review note): moving focus into and out of a text input toggles the flag.
+    #[gpui::test]
+    fn focus_in_and_out_of_a_text_input_toggles_the_flag(cx: &mut TestAppContext) {
+        let state = cx.new(|cx| AppState::new(SettingsHandle::default(), cx));
+        let probe_state = state.clone();
+        let (probe, vcx) = cx.add_window_view(move |_, cx| Probe {
+            state: probe_state,
+            input: cx.focus_handle(),
+            other: cx.focus_handle(),
+            rendered: TextInputWatch::default(),
+        });
+        let flag = |vcx: &mut gpui::VisualTestContext| {
+            vcx.run_until_parked();
+            state.read_with(vcx, |s, _| s.text_input_focused)
+        };
+        assert!(!flag(vcx), "nothing focused");
+        let (input, other) = probe.read_with(vcx, |p, _| (p.input.clone(), p.other.clone()));
+        vcx.update(|w, cx| input.focus(w, cx));
+        assert!(flag(vcx), "focus entered the input");
+        vcx.update(|w, cx| other.focus(w, cx));
+        assert!(!flag(vcx), "focus left the input");
+        vcx.update(|w, cx| input.focus(w, cx));
+        assert!(flag(vcx));
+        vcx.update(gpui::Window::blur);
+        assert!(!flag(vcx), "focus cleared");
+    }
+
+    /// A view whose text input only exists once `show` is set.
+    struct LateProbe {
+        state: Entity<AppState>,
+        input: FocusHandle,
+        show: bool,
+        watch: TextInputWatch,
+    }
+
+    impl Render for LateProbe {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            watch_text_input_focus(&self.state.clone(), &mut self.watch, window, cx);
+            let root = div();
+            if self.show {
+                root.child(
+                    div()
+                        .id("input")
+                        .key_context("Input")
+                        .track_focus(&self.input),
+                )
+            } else {
+                root
+            }
+        }
+    }
+
+    /// Review fix: an input created and focused in the same update is not in the previous
+    /// frame's dispatch tree, so the flag is re-checked once the frame has drawn.
+    #[gpui::test]
+    fn an_input_created_and_focused_in_one_update_sets_the_flag(cx: &mut TestAppContext) {
+        let state = cx.new(|cx| AppState::new(SettingsHandle::default(), cx));
+        let probe_state = state.clone();
+        let (probe, vcx) = cx.add_window_view(move |_, cx| LateProbe {
+            state: probe_state,
+            input: cx.focus_handle(),
+            show: false,
+            watch: TextInputWatch::default(),
+        });
+        vcx.run_until_parked();
+        let input = probe.read_with(vcx, |p, _| p.input.clone());
+        vcx.update(|w, cx| {
+            probe.update(cx, |p, cx| {
+                p.show = true;
+                cx.notify();
+            });
+            input.focus(w, cx);
+        });
+        vcx.run_until_parked();
+        assert!(state.read_with(vcx, |s, _| s.text_input_focused));
+    }
 
     #[test]
     fn panel_defaults_match_the_phase_plan() {
         let p = PanelLayout::default();
-        assert!(p.sidebar_visible && p.inspector_visible && p.timeline_visible);
+        assert_eq!(
+            (p.sidebar, p.inspector, p.timeline),
+            (PanelIntent::Auto, PanelIntent::Auto, PanelIntent::Auto)
+        );
         assert!((p.sidebar_width() - 240.0).abs() < f32::EPSILON);
         assert!((p.inspector_width() - 280.0).abs() < f32::EPSILON);
     }

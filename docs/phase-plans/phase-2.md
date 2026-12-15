@@ -263,7 +263,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance: the ADR 0008 invariant tests pass (unique IDs matching the pattern, no duplicate binding per context, every command titled, every menu and palette reference resolves), and `bindings_for_action` returns each default binding.
 
 ### E. Shell
-- [ ] **2.18 Window shell layout** (owner: ui-designer)
+- [x] **2.18 Window shell layout** (owner: ui-designer). SELFTEST passed on the first version; the review fixes still owe a SELFTEST run (screen locked, see below).
   - Review notes (2.17): set `AppState::text_input_focused` when focus enters or leaves a text input (the Doc-undo exception relies on it). Wire the window listeners for `view.*`, `window.*` and `edit.undo`/`edit.redo`. Add a test that moving focus into and out of a text input toggles the flag.
   - Review notes (2.13): move the remaining `px()` size, radius and font-size literals in `workspace.rs` and `viewport.rs` onto tokens.
   - Depends on: 2.10, 2.13, 2.15, 2.16
@@ -493,3 +493,21 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 | PLAN and PROGRESS stale lines, adr-review §6 items 1–24, BUILDING cached time | 2.1 |
 
 **Estimated duration:** about 15–18 working days. After 2.12, tracks D–G can run partly in parallel: the pure-Rust tasks (2.16, 2.17, 2.24, 2.33) alongside the UI tasks.
+
+## Judgment calls to report to the user at the end of the phase
+The user was away, so these were decided with engineering judgment (see memory `autonomy-when-away`). Report every item at phase close (2.43).
+- **Command IDs:** they may contain digits.
+- **Shortcuts:** ctrl-cmd-S toggles the sidebar, cmd-alt-I toggles the inspector, and the timeline has no shortcut.
+- **Visual details:** selected rows keep text.primary for the label and use the accent colour only for the glyph; corners are plain rounded corners, not squircles; Lucide icons keep their native stroke; dark-mode sidebar and toolbar alpha values were retuned.
+- **Reduce Motion:** it also makes fades instant.
+- **file.\* commands:** none are registered in Phase 2.
+- **Testing:** golden images are captured headlessly by default, tolerance is 0.1 %, and a local macOS version mismatch only warns. UI fixtures live in cad-ui.
+- **Bundle ID:** `io.github.dalva8711.cad`.
+- **Edit menu:** Cut, Copy, Paste, Select All, Undo and Redo use gpui-component's input actions, and are enabled only while a text field has focus.
+- **Inspector width range (2.18):** 240–400 pt (default 280). The plan named only the default.
+- **2.18 layout details:** at 960 wide with both panels open, panels shrink only as far as needed (sidebar 240, inspector 240, viewport 480); spec §11 was changed to say so. The title sits at the leading edge (spec §10.1 said centred). Clicking the gaps between toolbar buttons no longer drags the window. Collapsing the timeline while focus is in its body moves focus to the viewport.
+- **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
+
+## SELFTEST runs owed (screen was locked)
+Run `cargo build -p cad-app && SELFTEST=1 caffeinate -d -u ./target/debug/cad-app` on an unlocked screen and fix anything it finds before 2.42.
+- 2.18 review fixes (shell_check timeline tolerance, removed DBG block, viewport mouse-down focus).

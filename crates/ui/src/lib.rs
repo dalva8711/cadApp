@@ -6,6 +6,7 @@
 
 pub mod debug_states;
 pub mod model;
+pub mod shell;
 pub mod theme;
 pub mod tokens;
 pub mod widgets;

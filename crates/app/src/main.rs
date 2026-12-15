@@ -23,6 +23,7 @@ mod viewport;
 mod workspace;
 
 use cad_ui::Root;
+use cad_ui::tokens;
 use cad_ui::widgets;
 use gpui::{
     App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
@@ -43,15 +44,20 @@ fn main() {
     let app = gpui_platform::application().with_assets(widgets::AppAssets);
     app.run(|cx: &mut App| {
         widgets::init(cx);
+        commands::install(cx, &workspace::app_command_sink());
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Hello cube".into()),
+                    title: Some(app_state::AppState::UNTITLED.into()),
                     appears_transparent: true,
-                    traffic_light_position: Some(point(px(18.), px(19.))),
+                    traffic_light_position: Some(point(
+                        px(tokens::TRAFFIC_LIGHTS_X),
+                        px(tokens::TRAFFIC_LIGHTS_Y),
+                    )),
                 }),
+                window_min_size: Some(size(px(tokens::WINDOW_MIN.0), px(tokens::WINDOW_MIN.1))),
                 window_background: WindowBackgroundAppearance::Blurred,
                 ..Default::default()
             },

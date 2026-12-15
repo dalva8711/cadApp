@@ -92,9 +92,9 @@ fn fixture_states(cx: &mut App) -> Vec<(&'static str, gpui::Entity<AppState>)> {
     text.update(cx, |s, _| s.text_input_focused = true);
     let hidden = mk(cx);
     hidden.update(cx, |s, _| {
-        s.panels.sidebar_visible = false;
-        s.panels.inspector_visible = false;
-        s.panels.timeline_visible = false;
+        s.panels.sidebar = cad_ui::shell::PanelIntent::Closed;
+        s.panels.inspector = cad_ui::shell::PanelIntent::Closed;
+        s.panels.timeline = cad_ui::shell::PanelIntent::Closed;
     });
     let named = mk(cx);
     named.update(cx, |s, _| {
@@ -659,4 +659,32 @@ fn os_actions_are_on_edit_commands_only() {
             c.id
         );
     }
+}
+
+/// gpui-component binds `cmd-alt-i` with no context (its developer inspector); `install` unbinds
+/// it. If a gpui-component upgrade renames that action, the unbind silently stops working and the
+/// inspector would swallow `view.toggle_inspector`. In the Workspace context the keys must resolve
+/// to exactly one binding: the registry's.
+#[gpui::test]
+fn cmd_alt_i_resolves_only_to_view_toggle_inspector(cx: &mut TestAppContext) {
+    let (sink, _) = recording_sink();
+    cx.update(|cx| {
+        cad_ui::widgets::init(cx);
+        let errors = install(cx, &sink);
+        assert!(errors.is_empty(), "{errors:?}");
+        let Some(Resolved::Id(spec)) = resolve("view.toggle_inspector") else {
+            panic!("view.toggle_inspector is not registered");
+        };
+        let want = (spec.action)().name();
+        let keys = [Keystroke::parse("cmd-alt-i").unwrap()];
+        let stack = [gpui::KeyContext::parse("Workspace").unwrap()];
+        let (found, pending) = cx.key_bindings().borrow().bindings_for_input(&keys, &stack);
+        assert!(!pending);
+        let names: Vec<_> = found.iter().map(|b| b.action().name()).collect();
+        assert_eq!(
+            names,
+            vec![want],
+            "cmd-alt-i in Workspace resolves to {names:?}"
+        );
+    });
 }

@@ -11,9 +11,10 @@
 
 use crate::workspace::{ThemePref, Workspace};
 use cad_render::Command;
+use cad_ui::shell::{Panel, PanelIntent, Region};
 use cad_ui::theme;
-use cad_ui::tokens::Material;
-use gpui::{AsyncWindowContext, Bounds, Context, Pixels, WeakEntity, Window};
+use cad_ui::tokens::{self, Material};
+use gpui::{AsyncWindowContext, Bounds, Context, Focusable as _, Pixels, WeakEntity, Window};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{class, msg_send};
@@ -284,8 +285,9 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
 
     // 4. A drag over the side panel does not orbit (no input leak).
     let sidebar = ws
-        .read_with(cx, |w, _| w.sidebar_bounds.get())
-        .map_err(|e| e.to_string())?;
+        .read_with(cx, |w, _| w.region_bounds.get(Region::Sidebar))
+        .map_err(|e| e.to_string())?
+        .ok_or("the sidebar is not shown")?;
     drag(&ns, center(sidebar), 8, (8.0, 0.0));
     sleep(cx, 150).await;
     let leak = snap(cx, &ws)?;
@@ -320,6 +322,9 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     // 5b. Window material (task 2.11): blur view when translucent, opaque fallback when Reduce
     // Transparency is forced, and the viewport keeps rendering through both switches.
     material_check(&ns, &ws, cx).await?;
+
+    // 5c. Window shell (task 2.18): title, panel toggles, F6 and cmd-0 through the real keymap.
+    shell_check(&ws, cx).await?;
 
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
@@ -433,10 +438,6 @@ async fn resize_sweep(
     let start = window_frame(ns);
     let snap0 = snap(cx, ws)?;
     let dpr = f64::from(snap0.scale);
-    // The viewport's offset from the content view (panels around it), in points.
-    let c0 = content_size(ns);
-    let pad_w = c0.width - f64::from(f32::from(snap0.bounds.size.width));
-    let pad_h = c0.height - f64::from(f32::from(snap0.bounds.size.height));
     let mut worst_ms = 0.0f64;
     // Sampled check (presented vs layer pixel size when a new frame was seen). Strict in the
     // step-wait pass once a step has settled; informational in the burst pass, where one frame
@@ -464,12 +465,7 @@ async fn resize_sweep(
             unsafe {
                 let _: () = msg_send![&*ns.window, setFrame: frame, display: true, animate: false];
             }
-            let c = content_size(ns);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let target = (
-                ((c.width - pad_w) * dpr).round().max(0.0) as u32,
-                ((c.height - pad_h) * dpr).round().max(0.0) as u32,
-            );
+            let target = expected_viewport_px(ns, ws, cx, dpr)?;
             let began = std::time::Instant::now();
             let budget = if burst { 8.0 } else { 150.0 };
             let mut converged_ms = None;
@@ -523,12 +519,7 @@ async fn resize_sweep(
             }
         }
         // After the last step, the final size must settle within 2 frames.
-        let c = content_size(ns);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let target = (
-            ((c.width - pad_w) * dpr).round().max(0.0) as u32,
-            ((c.height - pad_h) * dpr).round().max(0.0) as u32,
-        );
+        let target = expected_viewport_px(ns, ws, cx, dpr)?;
         let began = std::time::Instant::now();
         let mut settled = None;
         while began.elapsed().as_millis() < 150 {
@@ -588,6 +579,29 @@ async fn resize_sweep(
         ));
     }
     Ok(())
+}
+
+/// The viewport's device-pixel size the shell layout predicts for the window's current content
+/// size (the collapse rules change the panels as the sweep crosses 1100 pt wide and 700 pt tall).
+fn expected_viewport_px(
+    ns: &Ns,
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+    dpr: f64,
+) -> Result<(u32, u32), String> {
+    let c = content_size(ns);
+    #[allow(clippy::cast_possible_truncation)]
+    let layout = ws
+        .read_with(cx, |w, cx| {
+            w.layout_for((c.width as f32, c.height as f32), cx)
+        })
+        .map_err(|e| e.to_string())?;
+    let (_, _, w, h) = layout.viewport_rect();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Ok((
+        (f64::from(w) * dpr).round().max(0.0) as u32,
+        (f64::from(h) * dpr).round().max(0.0) as u32,
+    ))
 }
 
 fn stale_presented(ws: &WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<u64, String> {
@@ -776,5 +790,180 @@ async fn material_check(
         return Err("Reduce Transparency notification did not reach the workspace".into());
     }
     println!("selftest: material switch: blur view when translucent, opaque fallback when forced");
+    Ok(())
+}
+
+/// Synthesizes a keystroke through the real keymap and key-context dispatch.
+fn key(cx: &mut AsyncWindowContext, keys: &'static str) -> Result<bool, String> {
+    let keystroke = gpui::Keystroke::parse(keys).map_err(|e| format!("{keys}: {e}"))?;
+    // Not through the workspace entity: the handlers the keystroke reaches update it.
+    cx.update(|window, cx| window.dispatch_keystroke(keystroke, cx))
+        .map_err(|e| e.to_string())
+}
+
+#[allow(clippy::too_many_lines)]
+async fn shell_check(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    let region = |cx: &mut AsyncWindowContext| {
+        ws.update_in(cx, |w, window, cx| w.focused_region(window, cx))
+            .map_err(|e| e.to_string())
+    };
+    // Title bound to AppState.
+    let title = ws
+        .read_with(cx, |w, cx| w.app.read(cx).document_name().to_owned())
+        .map_err(|e| e.to_string())?;
+    if title != "Untitled" {
+        return Err(format!("title is {title:?}, want \"Untitled\""));
+    }
+    // The default 1440x900 window shows every region.
+    let shown = |cx: &mut AsyncWindowContext, r: Region| {
+        ws.read_with(cx, |w, _| w.region_bounds.get(r).is_some())
+            .map_err(|e| e.to_string())
+    };
+    for r in Region::ORDER {
+        if !shown(cx, r)? {
+            return Err(format!("{r:?} is not painted in the default window"));
+        }
+    }
+    // Panel toggles: ctrl-cmd-s (sidebar), cmd-alt-i (inspector), and the timeline action.
+    for (keys, r) in [
+        ("ctrl-cmd-s", Region::Sidebar),
+        ("cmd-alt-i", Region::Inspector),
+    ] {
+        let handled = key(cx, keys)?;
+        sleep(cx, 250).await;
+        if !handled {
+            return Err(format!("{keys} was not handled"));
+        }
+        if shown(cx, r)? {
+            return Err(format!("{keys} did not hide the {r:?}"));
+        }
+        let a = snap(cx, ws)?;
+        key(cx, keys)?;
+        sleep(cx, 250).await;
+        if !shown(cx, r)? {
+            return Err(format!("{keys} did not show the {r:?} again"));
+        }
+        let b = snap(cx, ws)?;
+        println!(
+            "selftest: {keys} toggled the {r:?} (viewport {:?} -> {:?})",
+            a.size_px, b.size_px
+        );
+    }
+    let tl = |cx: &mut AsyncWindowContext| {
+        ws.read_with(cx, |w, _| w.region_bounds.get(Region::Timeline))
+            .map_err(|e| e.to_string())
+    };
+    let before = tl(cx)?.map(|b| f32::from(b.size.height));
+    cx.update(|window, cx| {
+        window.dispatch_action(Box::new(crate::commands::registry::ToggleTimeline), cx);
+    })
+    .map_err(|e| e.to_string())?;
+    sleep(cx, 250).await;
+    let after = tl(cx)?.map(|b| f32::from(b.size.height));
+    println!("selftest: timeline height {before:?} -> {after:?}");
+    if before.zip(after).is_none_or(|(b, a)| (b - a).abs() < 0.5)
+        || after.is_none_or(|h| (h - tokens::TIMELINE_HEIGHT_COLLAPSED).abs() > 0.5)
+    {
+        return Err("view.toggle_timeline did not collapse the timeline to 28 pt".into());
+    }
+    cx.update(|window, cx| {
+        window.dispatch_action(Box::new(crate::commands::registry::ToggleTimeline), cx);
+    })
+    .map_err(|e| e.to_string())?;
+    sleep(cx, 150).await;
+    // The viewport follows every layout change at the right pixel size.
+    let s = snap(cx, ws)?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let want = (
+        (f32::from(s.bounds.size.width) * s.scale).round() as u32,
+        (f32::from(s.bounds.size.height) * s.scale).round() as u32,
+    );
+    if s.size_px != want {
+        return Err(format!(
+            "after toggles the viewport is {:?}, want {want:?}",
+            s.size_px
+        ));
+    }
+
+    // F6 / shift-F6 walk the regions in order.
+    ws.update_in(cx, |w, window, cx| {
+        w.focus_region(Region::Toolbar, window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    sleep(cx, 100).await;
+    let mut seen = vec![region(cx)?];
+    for _ in 0..5 {
+        key(cx, "f6")?;
+        sleep(cx, 80).await;
+        seen.push(region(cx)?);
+    }
+    println!("selftest: F6 order {seen:?}");
+    let want: Vec<_> = [
+        Region::Toolbar,
+        Region::Sidebar,
+        Region::Viewport,
+        Region::Inspector,
+        Region::Timeline,
+        Region::Toolbar,
+    ]
+    .into_iter()
+    .map(Some)
+    .collect();
+    if seen != want {
+        return Err(format!("F6 order {seen:?}, want {want:?}"));
+    }
+    key(cx, "shift-f6")?;
+    sleep(cx, 80).await;
+    if region(cx)? != Some(Region::Timeline) {
+        return Err("shift-F6 from the toolbar did not reach the timeline".into());
+    }
+
+    // cmd-0 reaches the viewport only while it has focus (the Viewport key context).
+    let count = |cx: &mut AsyncWindowContext| {
+        ws.read_with(cx, |w, cx| w.viewport.read(cx).zoom_to_fit_count())
+            .map_err(|e| e.to_string())
+    };
+    let c0 = count(cx)?;
+    key(cx, "cmd-0")?;
+    sleep(cx, 80).await;
+    if count(cx)? != c0 {
+        return Err("cmd-0 ran while the viewport did not have focus".into());
+    }
+    ws.update_in(cx, |w, window, cx| {
+        w.focus_region(Region::Viewport, window, cx);
+    })
+    .map_err(|e| e.to_string())?;
+    sleep(cx, 80).await;
+    let a = snap(cx, ws)?;
+    key(cx, "cmd-0")?;
+    sleep(cx, 200).await;
+    let b = snap(cx, ws)?;
+    println!(
+        "selftest: cmd-0 with the viewport focused: zoom_to_fit {} -> {}, frames {}->{}",
+        c0,
+        count(cx)?,
+        a.frames,
+        b.frames
+    );
+    if count(cx)? != c0 + 1 || b.frames <= a.frames {
+        return Err("cmd-0 did not zoom to fit in the focused viewport".into());
+    }
+    // Leave the window as it was: panels back to the collapse rules, workspace focused.
+    ws.update(cx, |w, cx| {
+        w.app.update(cx, |a, cx| {
+            for p in [Panel::Sidebar, Panel::Inspector, Panel::Timeline] {
+                a.panels.set_intent(p, PanelIntent::Auto);
+            }
+            cx.notify();
+        });
+    })
+    .map_err(|e| e.to_string())?;
+    ws.update_in(cx, |w, window, cx| window.focus(&w.focus_handle(cx), cx))
+        .map_err(|e| e.to_string())?;
+    sleep(cx, 80).await;
+    println!("selftest: shell title, toggles, F6 and cmd-0 ok");
     Ok(())
 }

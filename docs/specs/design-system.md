@@ -164,6 +164,7 @@ Rules: sentence case everywhere ("Add sketch", not "Add Sketch"). Section header
 | `inspector.width` | 280 | Default (min 240, max 400) |
 | `timeline.height` | 96 | Default (min 64, collapsed 28) |
 | `window.min` | 960x600 | Minimum window size |
+| `title.width.max` | 360 | Document title truncates beyond this width |
 | `icon.size` | 16 | Default glyph size (20 in the toolbar) |
 | `focus.ring` | 2 | Ring width; offset 2 |
 
@@ -248,7 +249,7 @@ Components list these states in section 10. Golden tests cover default, hover, p
 Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, and accessibility (role and label rule). View models and events follow ADR 0007; components emit events and never read the document.
 
 ### 10.1 Window shell and title bar
-- **Anatomy:** native traffic lights, integrated title/toolbar band (`toolbar.height`), then sidebar, viewport, inspector, timeline. The title is the real document name (centered, `body.emphasis`) with an edited dot; "Untitled" when new.
+- **Anatomy:** native traffic lights, integrated title/toolbar band (`toolbar.height`), then sidebar, viewport, inspector, timeline. The title is the real document name (leading, `body.emphasis`, `space.4` after the traffic lights, truncated at `title.width.max`) with an edited dot; "Untitled" when new. The traffic lights sit at x 18, y 19 and take 78 pt from the leading edge; in native full screen they are gone and that space is not reserved. A press on empty band space or the title drags the window (double-click zooms); a press on a tool does not.
 - **Tokens:** `surface.toolbar`, `border.hairline`, `text.primary`.
 - **States:** active and inactive window; full screen.
 - **Keyboard:** standard window shortcuts (cmd-W, cmd-M, ctrl-cmd-F).
@@ -331,7 +332,7 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 
 Four regions in one window: left **sidebar**, center **viewport**, right **inspector**, bottom **timeline** (under the viewport, between the sidebar and inspector). The toolbar spans the top.
 
-- **Minimum window:** 960x600. At min size: sidebar 200, inspector 240, viewport at least 480 wide; timeline collapsed by default under 700 pt height. No element overlaps (layout test asserts non-intersecting bounds).
+- **Minimum window:** 960x600. At min size the sidebar and inspector shrink toward their minimums (200 and 240) only as far as needed to keep the viewport at least 480 wide; timeline collapsed by default under 700 pt height. No element overlaps (layout test asserts non-intersecting bounds).
 - **Collapse rules:** below 1100 pt width the inspector collapses first; below 1000 the sidebar collapses to hidden; both reopen from the toolbar toggles and the shortcuts in section 13. The sidebar and inspector minimums above are the widths used when the user reopens a panel; the collapse rules fire as the window shrinks toward the 960 minimum. Collapsing animates `motion.slow` ease-in-out and restores the previous sizes. Panel visibility and sizes persist in settings (one panels struct, ADR 0009), not per window.
 - **Resizing:** drag handles are 1 px hairlines with an 8 pt hit area; double-click resets the default width; cursor changes to resize.
 - **Focus order:** toolbar, sidebar, viewport, inspector, timeline. F6 / shift-F6 cycle regions; Tab moves within a region. A synthetic Tab test asserts the order.

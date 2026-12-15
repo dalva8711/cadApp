@@ -278,12 +278,26 @@ pub const TIMELINE_HEIGHT_MIN: f32 = 64.0;
 pub const TIMELINE_HEIGHT_COLLAPSED: f32 = 28.0;
 /// Default glyph size.
 pub const ICON_SIZE: f32 = 16.0;
+/// Glyph size in an empty-state panel (design-system.md section 10.14).
+pub const ICON_SIZE_EMPTY_STATE: f32 = 32.0;
 /// Glyph size in the toolbar.
 pub const ICON_SIZE_TOOLBAR: f32 = 20.0;
 /// `focus.ring`: ring width.
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 /// `focus.ring`: gap between the control and the ring.
 pub const FOCUS_RING_OFFSET: f32 = 2.0;
+/// Horizontal space the native traffic lights take from the leading edge of the title band,
+/// measured from a screenshot (task 2.18): the right edge of the green button, with
+/// [`TRAFFIC_LIGHTS_X`] as the first button's position. The title starts `space.4` after it
+/// (design-system.md section 10.1). Not reserved in native full screen.
+pub const TRAFFIC_LIGHTS_WIDTH: f32 = 78.0;
+/// Position of the traffic lights' leading edge in the title band (x, y), centered in
+/// `toolbar.height`.
+pub const TRAFFIC_LIGHTS_X: f32 = 18.0;
+/// See [`TRAFFIC_LIGHTS_X`].
+pub const TRAFFIC_LIGHTS_Y: f32 = 19.0;
+/// `title.width.max`: widest the document title grows in the title band before it truncates.
+pub const TITLE_MAX_WIDTH: f32 = 360.0;
 /// `window.min`: minimum window size (width, height).
 pub const WINDOW_MIN: (f32, f32) = (960.0, 600.0);
 
@@ -299,6 +313,7 @@ pub const LAYOUT: &[(&str, f32)] = &[
     ("timeline.height", TIMELINE_HEIGHT),
     ("timeline.height.min", TIMELINE_HEIGHT_MIN),
     ("timeline.height.collapsed", TIMELINE_HEIGHT_COLLAPSED),
+    ("title.width.max", TITLE_MAX_WIDTH),
     ("icon.size", ICON_SIZE),
     ("icon.size.toolbar", ICON_SIZE_TOOLBAR),
 ];

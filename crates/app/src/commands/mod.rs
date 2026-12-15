@@ -346,6 +346,14 @@ pub fn install(cx: &mut gpui::App, sink: &global::CommandSink) -> Vec<keymap::Bi
     }
     cx.set_global(Installed);
     let (bindings, errors) = keymap::key_bindings(cx);
+    // gpui-component binds `cmd-alt-i` with no key context (its developer inspector). GPUI ranks
+    // a context-free binding above a context-bound one for the same keys, so it would swallow
+    // `view.toggle_inspector`. Unbind it; the registry's binding then wins.
+    cx.bind_keys([gpui::KeyBinding::new(
+        "cmd-alt-i",
+        gpui::Unbind("inspector::ToggleInspector".into()),
+        None,
+    )]);
     cx.bind_keys(bindings);
     global::register(cx, sink);
     for e in &errors {

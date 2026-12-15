@@ -4,18 +4,20 @@
 //! GPUI is asked for a frame only when the UI changes. Orbit drags go straight to the render
 //! thread and never call `cx.notify()`, and the spinning box never causes a GPUI frame.
 
+use crate::commands::registry::ZoomToFit;
 use crate::geometry::{self, BOX_MM};
 use crate::native::{self, MetalLayerView};
 use crate::perf;
 use cad_render::{
     CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
 };
+use cad_ui::shell;
 use cad_ui::theme::{self, TypeStyle as _};
 use cad_ui::tokens::{self, Material};
 use gpui::{
-    App, Bounds, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    NativeView, ParentElement, Pixels, Point, Render, ScrollEvent, Styled, Window, canvas, div,
-    prelude::*, px,
+    App, Bounds, Context, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, NativeView, ParentElement, Pixels, Point, Render, ScrollEvent,
+    Styled, Window, canvas, div, prelude::*, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -37,6 +39,9 @@ fn viewport_background(dark: bool) -> impl Into<gpui::Hsla> {
     let [r, g, b] = viewport_theme(dark).clear;
     theme::rgb8([r, g, b])
 }
+
+/// Pixels a scroll "line" is worth for the wheel-zoom conversion (not a layout size).
+const SCROLL_LINE_PX: f32 = 16.0;
 
 /// Radians of orbit per pixel dragged.
 const ORBIT_RAD_PER_PX: f32 = 0.008;
@@ -60,6 +65,10 @@ pub struct Viewport {
     scale: Rc<Cell<f32>>,
     scale_override: Rc<Cell<Option<f32>>>,
     layer: Option<objc2::rc::Retained<objc2_quartz_core::CAMetalLayer>>,
+    /// The host's focus handle: a Tab stop with the `Viewport` key context, so `cmd-0` works
+    /// while it has focus (ADR 0008).
+    focus: FocusHandle,
+    zoom_to_fit_count: u32,
 }
 
 impl Viewport {
@@ -84,6 +93,8 @@ impl Viewport {
             scale: Rc::new(Cell::new(scale)),
             scale_override: Rc::new(Cell::new(None)),
             layer: None,
+            focus: cx.focus_handle(),
+            zoom_to_fit_count: 0,
         };
         match Self::start(dark, auto_rotate, process_start_ms, window, cx) {
             Ok((render, view, native)) => {
@@ -153,6 +164,21 @@ impl Viewport {
         if let Some(r) = &self.render {
             r.send(Command::Theme(viewport_theme(dark)));
         }
+    }
+
+    /// The host's focus handle (F6 and the shell focus it).
+    pub fn host_focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    /// How many times `view.zoom_to_fit` reached the viewport (SELFTEST).
+    pub fn zoom_to_fit_count(&self) -> u32 {
+        self.zoom_to_fit_count
+    }
+
+    fn zoom_to_fit(&mut self, _: &ZoomToFit, _: &mut Window, _: &mut Context<Self>) {
+        self.zoom_to_fit_count = self.zoom_to_fit_count.saturating_add(1);
+        self.send_camera(CameraCommand::Reframe);
     }
 
     pub fn is_dark(&self) -> bool {
@@ -272,8 +298,15 @@ impl Drop for Viewport {
     }
 }
 
+impl Focusable for Viewport {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
 impl Render for Viewport {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    #[allow(clippy::too_many_lines)]
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::colors(self.dark, Material::Translucent); // only chip/text tokens, same in both materials
         let reporter = Self::resize_reporter(
             self.render.as_ref().map(ViewportHandle::sender),
@@ -284,7 +317,16 @@ impl Render for Viewport {
             self.scale_override.clone(),
         );
         let (dx, dy, dz) = BOX_MM;
-        let mut root = div().relative().size_full();
+        let ring = shell::ring_visible(&self.focus, "region-viewport", window, cx);
+        let mut root = div()
+            .id("viewport-host")
+            .role(gpui::Role::Region)
+            .aria_label(shell::Region::Viewport.label())
+            .key_context("Viewport")
+            .track_focus(&shell::viewport_focus(&self.focus))
+            .on_action(cx.listener(Self::zoom_to_fit))
+            .relative()
+            .size_full();
         if let Some(view) = &self.view {
             root = root.child(view.clone());
         }
@@ -314,7 +356,8 @@ impl Render for Viewport {
                     .cursor_grab()
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|this, e: &MouseDownEvent, _, _| {
+                        cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                            window.focus(&this.focus, cx);
                             this.drag_from = Some(e.position);
                         }),
                     )
@@ -348,7 +391,7 @@ impl Render for Viewport {
                         this.drag_events += 1;
                     }))
                     .on_scroll(cx.listener(|this, e: &ScrollEvent, _, _| {
-                        let delta = e.delta.pixel_delta(px(16.));
+                        let delta = e.delta.pixel_delta(px(SCROLL_LINE_PX));
                         this.send_camera(CameraCommand::Zoom((f32::from(delta.y) * 0.004).exp()));
                     }))
                     .child(canvas(reporter, |_, (), _, _| {}).size_full()),
@@ -357,16 +400,18 @@ impl Render for Viewport {
                 // A GPUI overlay drawn above the native viewport (composition check).
                 div()
                     .absolute()
-                    .top(px(12.))
-                    .left(px(12.))
-                    .px(px(8.))
-                    .py(px(3.))
-                    .rounded(px(6.))
+                    .top(px(tokens::SPACE_3))
+                    .left(px(tokens::SPACE_3))
+                    .px(px(tokens::SPACE_2))
+                    .py(px(tokens::SPACE_1))
+                    .rounded(px(tokens::RADIUS_CARD))
+                    .shadow(theme::shadows(&tokens, tokens::ELEVATION_1))
                     .type_step(tokens::TYPE_CAPTION)
                     .bg(tokens.surface_overlay)
                     .text_color(tokens.text_secondary)
                     .child(format!("Perspective  ·  {dx:.0} × {dy:.0} × {dz:.0} mm")),
             )
+            .when(ring, |d| d.child(shell::focus_ring(&tokens)))
     }
 }
 

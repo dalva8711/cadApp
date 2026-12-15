@@ -34,7 +34,11 @@ gpui_kit_assets::icon_assets!(
         Box,
         Sun,
         Moon,
-        SunMoon
+        SunMoon,
+        Folder,
+        Layers,
+        ChevronRight,
+        ChevronDown
     ]
 );
 
@@ -55,6 +59,14 @@ pub enum Glyph {
     Dark,
     /// Follow the system appearance.
     System,
+    /// A grouping folder.
+    Folder,
+    /// A generic feature (a stack of layers).
+    Layers,
+    /// Disclosure arrow, collapsed.
+    ChevronRight,
+    /// Disclosure arrow, expanded.
+    ChevronDown,
 }
 
 impl Glyph {
@@ -67,6 +79,10 @@ impl Glyph {
             Self::Light => IconName::Sun,
             Self::Dark => IconName::Moon,
             Self::System => IconName::SunMoon,
+            Self::Folder => IconName::Folder,
+            Self::Layers => IconName::Layers,
+            Self::ChevronRight => IconName::ChevronRight,
+            Self::ChevronDown => IconName::ChevronDown,
         }
     }
 }
