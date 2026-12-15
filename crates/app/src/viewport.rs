@@ -5,7 +5,7 @@
 //! thread and never call `cx.notify()`, and the spinning box never causes a GPUI frame.
 
 use crate::geometry::{self, BOX_MM};
-use crate::native::MetalLayerView;
+use crate::native::{self, MetalLayerView};
 use crate::perf;
 use crate::ui::theme::{self, Tokens};
 use cad_render::{
@@ -37,7 +37,11 @@ pub struct Viewport {
     drag_from: Option<Point<Pixels>>,
     drag_events: u32,
     dark: bool,
-    scale: f32,
+    /// The scale the reporter last applied. A test hook can override it (see
+    /// [`Viewport::debug_override_scale`]).
+    scale: Rc<Cell<f32>>,
+    scale_override: Rc<Cell<Option<f32>>>,
+    layer: Option<objc2::rc::Retained<objc2_quartz_core::CAMetalLayer>>,
 }
 
 impl Viewport {
@@ -59,11 +63,14 @@ impl Viewport {
             drag_from: None,
             drag_events: 0,
             dark,
-            scale,
+            scale: Rc::new(Cell::new(scale)),
+            scale_override: Rc::new(Cell::new(None)),
+            layer: None,
         };
         match Self::start(dark, auto_rotate, process_start_ms, window, cx) {
             Ok((render, view, native)) => {
                 geometry::spawn_box_worker(render.sender());
+                this.layer = Some(native.layer());
                 this.render = Some(render);
                 this.view = Some(view);
                 this.native = Some(native);
@@ -147,7 +154,35 @@ impl Viewport {
     }
 
     pub fn device_scale(&self) -> f32 {
-        self.scale
+        self.scale.get()
+    }
+
+    /// **Test-only** hook for `SELFTEST`: pretend the backing scale is `scale` (`None` restores
+    /// the window's). It takes effect on the next paint, through the same path a real change
+    /// takes. It is a no-op unless the process runs with `SELFTEST=1`, so it cannot affect a
+    /// normal session.
+    #[doc(hidden)]
+    pub fn debug_override_scale(&self, scale: Option<f32>, cx: &mut Context<Self>) {
+        if std::env::var("SELFTEST").as_deref() != Ok("1") {
+            return;
+        }
+        self.scale_override.set(scale);
+        cx.notify();
+    }
+
+    /// The layer's `bounds × contentsScale`, what the compositor expects (main thread).
+    pub fn layer_pixel_size(&self) -> Option<(u32, u32)> {
+        self.layer.as_deref().map(native::layer_pixel_size)
+    }
+
+    /// The layer's `drawableSize` (main thread).
+    pub fn layer_drawable_size(&self) -> Option<(u32, u32)> {
+        self.layer.as_deref().map(native::layer_drawable_size)
+    }
+
+    /// The layer's `contentsScale` (main thread).
+    pub fn layer_contents_scale(&self) -> Option<f64> {
+        self.layer.as_deref().map(|l| l.contentsScale())
     }
 
     pub fn set_auto_rotate(&self, on: bool) {
@@ -174,10 +209,20 @@ impl Viewport {
         sender: Option<ViewportSender>,
         bounds_cell: Rc<Cell<Bounds<Pixels>>>,
         last: Rc<Cell<(u32, u32, u32)>>,
+        layer: Option<objc2::rc::Retained<objc2_quartz_core::CAMetalLayer>>,
+        scale_cell: Rc<Cell<f32>>,
+        scale_override: Rc<Cell<Option<f32>>>,
     ) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static {
         move |bounds, window, _cx| {
             bounds_cell.set(bounds);
-            let scale = window.scale_factor();
+            let scale = scale_override
+                .get()
+                .unwrap_or_else(|| window.scale_factor());
+            scale_cell.set(scale);
+            // N3: keep `contentsScale` in step with the backing scale, here on the main thread.
+            if let Some(l) = &layer {
+                native::sync_contents_scale(l, f64::from(scale));
+            }
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let (w, h) = (
                 (f32::from(bounds.size.width) * scale).round().max(0.0) as u32,
@@ -216,6 +261,9 @@ impl Render for Viewport {
             self.render.as_ref().map(ViewportHandle::sender),
             self.bounds.clone(),
             self.last_resize.clone(),
+            self.layer.clone(),
+            self.scale.clone(),
+            self.scale_override.clone(),
         );
         let (dx, dy, dz) = BOX_MM;
         let mut root = div().relative().size_full();

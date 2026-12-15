@@ -73,6 +73,14 @@ fn is_key(ns: &Ns) -> bool {
     unsafe { msg_send![&*ns.window, isKeyWindow] }
 }
 
+/// `NSWindowOcclusionStateVisible` (bit 1). An occluded window (display asleep or
+/// screen locked) gets no frames from GPUI, so every redraw-dependent step would stall.
+fn is_visible(ns: &Ns) -> bool {
+    // SAFETY: AppKit getter on a live window.
+    let state: usize = unsafe { msg_send![&*ns.window, occlusionState] };
+    state & 2 != 0
+}
+
 /// Deliver an event the way the run loop does. Must be called outside any GPUI borrow.
 fn deliver(ns: &Ns, event: &AnyObject) {
     // SAFETY: AppKit dispatch on the main thread; GPUI is not borrowed (we run between updates).
@@ -189,8 +197,29 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         let _: () = msg_send![app, activateIgnoringOtherApps: true];
         let _: () = msg_send![&*ns.window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
     }
-    sleep(cx, 300).await;
+    // Another app may hold focus; retry for up to 5 s (a non-key window may not redraw).
+    for _ in 0..25 {
+        sleep(cx, 200).await;
+        if is_key(&ns) {
+            break;
+        }
+        // SAFETY: AppKit calls on the main thread.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![app, activateIgnoringOtherApps: true];
+            let _: () =
+                msg_send![&*ns.window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
+        }
+    }
     println!("selftest: window #{} key={}", ns.number, is_key(&ns));
+    if !is_key(&ns) || !is_visible(&ns) {
+        return Err(format!(
+            "window not usable (key={}, visible={}): display asleep or locked, or another app \
+             has focus; run SELFTEST under `caffeinate -u`",
+            is_key(&ns),
+            is_visible(&ns)
+        ));
+    }
 
     // 1. The box auto-rotates: frames and yaw advance with no input.
     let a = snap(cx, &ws)?;
@@ -268,8 +297,15 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         let before = snap(cx, &ws)?;
         ws.update_in(cx, |w, window, cx| w.set_theme_pref(pref, window, cx))
             .map_err(|e| e.to_string())?;
-        sleep(cx, 300).await;
-        let now = snap(cx, &ws)?;
+        // Bounded wait (up to 2 s) for the re-render; a single fixed sleep was flaky.
+        let mut now = snap(cx, &ws)?;
+        for _ in 0..40 {
+            sleep(cx, 50).await;
+            now = snap(cx, &ws)?;
+            if now.dark == want_dark && now.frames > before.frames {
+                break;
+            }
+        }
         if now.dark != want_dark || now.frames <= before.frames {
             return Err(format!(
                 "theme {pref:?}: dark={} (want {want_dark}), frames {}->{}",
@@ -300,6 +336,13 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         return Err("resize did not reach the render thread".into());
     }
 
+    // 6b. Live resize (task 2.10, N3): 30 `setFrame` steps; at each, the drawable must reach
+    // view bounds x scale within 2 frames, and no frame may be presented at a stale size.
+    resize_sweep(&ns, &ws, cx).await?;
+
+    // 6c. A backing-scale change updates contentsScale and the drawable (N3).
+    scale_change(&ws, cx).await?;
+
     // 7. Picking: the ray through the viewport center hits the box.
     let (reply, hit) = std::sync::mpsc::channel();
     let (mid_x, mid_y) = (
@@ -329,5 +372,267 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         return Err(format!("{} wgpu validation errors", end.errors));
     }
     println!("selftest: no wgpu validation errors");
+    Ok(())
+}
+
+/// One sample of everything that has to agree during a resize.
+#[derive(Clone, Copy)]
+struct ResizeSample {
+    frames: u64,
+    presented: (u32, u32),
+    layer_px: (u32, u32),
+    drawable: (u32, u32),
+}
+
+fn resize_sample(
+    cx: &mut AsyncWindowContext,
+    ws: &WeakEntity<Workspace>,
+) -> Result<ResizeSample, String> {
+    ws.read_with(cx, |w, cx| {
+        let v = w.viewport.read(cx);
+        let h = v.handle().ok_or("no render thread")?;
+        Ok(ResizeSample {
+            frames: h.frames(),
+            presented: h.presented_size(),
+            layer_px: v.layer_pixel_size().ok_or("no layer")?,
+            drawable: v.layer_drawable_size().ok_or("no layer")?,
+        })
+    })
+    .map_err(|e| e.to_string())?
+}
+
+fn window_frame(ns: &Ns) -> CGRect {
+    // SAFETY: AppKit getter on a live window, main thread.
+    unsafe { msg_send![&*ns.window, frame] }
+}
+
+fn content_size(ns: &Ns) -> CGSize {
+    // SAFETY: AppKit getters on a live window, main thread.
+    unsafe {
+        let content: *mut AnyObject = msg_send![&*ns.window, contentView];
+        let frame: CGRect = msg_send![content, frame];
+        frame.size
+    }
+}
+
+const FRAME_MS: f64 = 1000.0 / 60.0;
+const MAX_LAG_FRAMES: f64 = 2.0;
+
+#[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
+async fn resize_sweep(
+    ns: &Ns,
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    let start = window_frame(ns);
+    let snap0 = snap(cx, ws)?;
+    let dpr = f64::from(snap0.scale);
+    // The viewport's offset from the content view (panels around it), in points.
+    let c0 = content_size(ns);
+    let pad_w = c0.width - f64::from(f32::from(snap0.bounds.size.width));
+    let pad_h = c0.height - f64::from(f32::from(snap0.bounds.size.height));
+    let mut worst_ms = 0.0f64;
+    // Sampled check (presented vs layer pixel size when a new frame was seen). Strict in the
+    // step-wait pass once a step has settled; informational in the burst pass, where one frame
+    // per `setFrame` can be in flight (the documented residual).
+    let mut settled_bad = 0u32;
+    let mut burst_bad = 0u32;
+    let mut mismatches = 0u32;
+    let presented_before = stale_presented(ws, cx)?;
+    for pass in ["step-wait", "burst"] {
+        let burst = pass == "burst";
+        let mut prev: Option<ResizeSample> = None;
+        let mut pass_worst = 0.0f64;
+        for i in 1..=30u32 {
+            let k = f64::from(i);
+            // Sweep width 1000..1290 and height 640..785, going up and down so both directions run.
+            let tri = if i <= 15 { k } else { 30.0 - k };
+            let frame = CGRect {
+                origin: start.origin,
+                size: CGSize {
+                    width: 1000.0 + tri * 20.0,
+                    height: 640.0 + tri * 10.0,
+                },
+            };
+            // SAFETY: AppKit call on the main thread with a valid frame.
+            unsafe {
+                let _: () = msg_send![&*ns.window, setFrame: frame, display: true, animate: false];
+            }
+            let c = content_size(ns);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let target = (
+                ((c.width - pad_w) * dpr).round().max(0.0) as u32,
+                ((c.height - pad_h) * dpr).round().max(0.0) as u32,
+            );
+            let began = std::time::Instant::now();
+            let budget = if burst { 8.0 } else { 150.0 };
+            let mut converged_ms = None;
+            loop {
+                let s = resize_sample(cx, ws)?;
+                let bad = prev.is_some_and(|p| s.frames > p.frames) && s.presented != s.layer_px;
+                if bad {
+                    println!(
+                        "selftest:   bad sample ({pass}, step {i}): frames {} presented {:?} layer_px {:?} drawable {:?} target {target:?}",
+                        s.frames, s.presented, s.layer_px, s.drawable
+                    );
+                    if burst {
+                        burst_bad += 1;
+                    }
+                }
+                prev = Some(s);
+                if s.drawable == target && s.presented == target && s.layer_px == target {
+                    converged_ms = Some(began.elapsed().as_secs_f64() * 1000.0);
+                    if !burst {
+                        break;
+                    }
+                }
+                if began.elapsed().as_secs_f64() * 1000.0 >= budget {
+                    break;
+                }
+                sleep(cx, 2).await;
+            }
+            if !burst {
+                // Settled: for the next 20 ms no newly seen frame may differ from the layer.
+                for _ in 0..10 {
+                    sleep(cx, 2).await;
+                    let s = resize_sample(cx, ws)?;
+                    if prev.is_some_and(|p| s.frames > p.frames) && s.presented != s.layer_px {
+                        settled_bad += 1;
+                        println!(
+                            "selftest:   bad settled sample (step {i}): frames {} presented {:?} layer_px {:?} drawable {:?}",
+                            s.frames, s.presented, s.layer_px, s.drawable
+                        );
+                    }
+                    prev = Some(s);
+                }
+                let ms = converged_ms.unwrap_or(f64::INFINITY);
+                pass_worst = pass_worst.max(ms);
+                if ms > MAX_LAG_FRAMES * FRAME_MS {
+                    mismatches += 1;
+                    println!(
+                        "selftest:   step {i}: target {target:?} reached after {ms:.1} ms ({:.1} frames)",
+                        ms / FRAME_MS
+                    );
+                }
+            }
+        }
+        // After the last step, the final size must settle within 2 frames.
+        let c = content_size(ns);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let target = (
+            ((c.width - pad_w) * dpr).round().max(0.0) as u32,
+            ((c.height - pad_h) * dpr).round().max(0.0) as u32,
+        );
+        let began = std::time::Instant::now();
+        let mut settled = None;
+        while began.elapsed().as_millis() < 150 {
+            let s = resize_sample(cx, ws)?;
+            if s.drawable == target && s.presented == target && s.layer_px == target {
+                settled = Some(began.elapsed().as_secs_f64() * 1000.0);
+                break;
+            }
+            sleep(cx, 2).await;
+        }
+        let settle_ms = settled.unwrap_or(f64::INFINITY);
+        let step_lag = if burst {
+            "n/a (steps are 8 ms apart)".to_string()
+        } else {
+            format!("{pass_worst:.1} ms")
+        };
+        println!(
+            "selftest: resize sweep ({pass}): worst step lag {step_lag}, final settle {settle_ms:.1} ms ({:.1} frames)",
+            settle_ms / FRAME_MS
+        );
+        worst_ms = worst_ms.max(pass_worst).max(settle_ms);
+        if settle_ms > MAX_LAG_FRAMES * FRAME_MS {
+            mismatches += 1;
+        }
+    }
+    let dropped = ws
+        .read_with(cx, |w, cx| {
+            w.viewport
+                .read(cx)
+                .handle()
+                .map_or(0, cad_render::ViewportHandle::stale_frames_dropped)
+        })
+        .map_err(|e| e.to_string())?;
+    let presented_stale = stale_presented(ws, cx)? - presented_before;
+    println!(
+        "selftest: resize sweep: worst lag {worst_ms:.1} ms ({:.1} frames); renderer: frames presented at a stale size {presented_stale}, dropped and redrawn {dropped}; sampled: bad after settling {settled_bad}, bad during burst {burst_bad} (allowed 30); steps over 2 frames {mismatches}",
+        worst_ms / FRAME_MS
+    );
+    if mismatches > 0 {
+        return Err(format!(
+            "drawable lagged view bounds x scale by more than 2 frames on {mismatches} steps"
+        ));
+    }
+    if presented_stale > 0 {
+        return Err(format!(
+            "the renderer presented {presented_stale} frames at a stale size"
+        ));
+    }
+    if settled_bad > 0 {
+        return Err(format!(
+            "{settled_bad} frames differed from the layer size after a step had settled"
+        ));
+    }
+    if burst_bad > 30 {
+        return Err(format!(
+            "{burst_bad} sampled frames differed from the layer size in the burst (allowed 30, one per step)"
+        ));
+    }
+    Ok(())
+}
+
+fn stale_presented(ws: &WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<u64, String> {
+    ws.read_with(cx, |w, cx| {
+        w.viewport
+            .read(cx)
+            .handle()
+            .map_or(0, cad_render::ViewportHandle::stale_frames_presented)
+    })
+    .map_err(|e| e.to_string())
+}
+
+async fn scale_change(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    let (orig, hook) = (snap(cx, ws)?.scale, 1.0f32);
+    let hook = if (orig - hook).abs() < 0.01 {
+        2.0
+    } else {
+        hook
+    };
+    // First force `hook`, then clear the override (`None`) and expect the real scale back.
+    for (over, want) in [(Some(hook), hook), (None, orig)] {
+        ws.update(cx, |w, cx| {
+            w.viewport
+                .update(cx, |v, cx| v.debug_override_scale(over, cx));
+        })
+        .map_err(|e| e.to_string())?;
+        sleep(cx, 400).await;
+        let (cs, s) = ws
+            .read_with(cx, |w, cx| {
+                let v = w.viewport.read(cx);
+                (v.layer_contents_scale(), v.layer_pixel_size())
+            })
+            .map_err(|e| e.to_string())?;
+        let now = snap(cx, ws)?;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let want_px = (
+            (f32::from(now.bounds.size.width) * want).round() as u32,
+            (f32::from(now.bounds.size.height) * want).round() as u32,
+        );
+        println!(
+            "selftest: scale hook {want}: contentsScale={cs:?} layer_px={s:?} presented={:?} want {want_px:?}",
+            now.size_px
+        );
+        let ok_scale = cs.is_some_and(|c| (c - f64::from(want)).abs() < 1e-6)
+            && (now.scale - want).abs() < 1e-6;
+        if !ok_scale || now.size_px != want_px || s != Some(want_px) {
+            return Err(format!("backing-scale change to {want} was not applied"));
+        }
+    }
     Ok(())
 }

@@ -100,7 +100,7 @@ Make the app feel like a polished Mac app before it can model anything. Every ch
 | `CAMetalLayer` lags or shows gaps during live resize; `contentsScale` goes stale (N3) | Medium | Medium | 2.10 synthetic resize spike before the shell layout is final; ADR 0002 mitigations (matching background, main-thread resize, `presentsWithTransaction`) |
 | Golden images are flaky (fonts, AA, OS version, GPU) | Medium | Medium | Pinned runner image, CI goldens canonical, perceptual tolerance, fixed 2× scale and clock, viewport masked, few goldens; local OS mismatch only warns |
 | `render_to_image` captures only GPUI's scene, not the `NativeView` viewport | Certain | Low | The viewport keeps its own offscreen goldens; the blind-score images composite the offscreen viewport render into the viewport rectangle (2.39) |
-| Restyling gpui-component to look like macOS costs more than expected | Medium | Medium | Tokens are mapped onto its `Theme` in one place; a fork-vs-wrap decision per component; only the segmented control and `NumberField` are custom by plan |
+| Restyling gpui-component to look like macOS costs more than expected | Medium | Medium | Tokens are mapped onto its `Theme` in one place; a fork-vs-wrap decision per component; the segmented control, `NumberField` and the sidebar tree are custom (the tree since task 2.9, for accessibility) |
 | Scope creep in `NumberField` (expressions) and the palette (fuzzy search, recents) | Medium | Medium | Expressions are out of scope (Phase 4/5); the palette has simple fuzzy ranking only; Settings is limited to Appearance |
 | CI time and macOS runner capacity grow with goldens, SELFTEST and the bundle | Medium | Low | `cad-ui` tests don't link OCCT; cached builds; one SELFTEST run; record the CI time in 2.41 |
 | Cold start regresses (fonts, icons, second window, settings I/O) | Low | High (exit check) | Per-task 30 ms budget; settings read is small, synchronous and bounded; the settings window is created lazily; async viewport readiness (N2) is held in reserve |
@@ -196,11 +196,11 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Render a small GPUI view with `VisualTestAppContext` at 2× in both themes, capture it with `capture_screenshot`, compare it with the tolerance, and run it twice for determinism.
   - Confirm the main-thread harness: `MacPlatform::new` requires the main thread, so the golden tests run in a `[[test]] harness = false` target whose `main` creates one platform on the main thread and runs the cases serially. Also check whether `HeadlessAppContext` + `current_headless_renderer` works off the main thread under the normal harness; if it does and is stable, it may become the default (ADR 0010 §2).
   - Acceptance: the capture is byte-stable across two runs on the M4 and on CI, or the measured noise is recorded and the ADR 0010 tolerance adjusted. The chosen capture context and harness shape are recorded. Findings are added to ADR 0010.
-- [ ] **2.9 Spike: accessibility-tree gallery** (owner: ui-designer, with test-engineer; time-box 4 h)
+- [x] **2.9 Spike: accessibility-tree gallery** (owner: ui-designer, with test-engineer; time-box 4 h)
   - Depends on: 2.5
   - Build a gallery with one of each planned primitive: button, radio group, tree, `NumberInput`, command list, notification, switch. Dump `debug_a11y_tree_json()`, walk `accessibilityChildren` in SELFTEST, and list the gaps (numeric value and range, segmented selected state, expanded state, live region).
   - Acceptance: a gap table with a chosen fallback for each gap, in `docs/specs/ui-spike/a11y-gaps.md`. Any gap with no fallback is escalated as the ADR 0002 revisit trigger before 2.12 starts.
-- [ ] **2.10 Spike: live-resize lag and stale `contentsScale` (N3)** (owner: graphics-engineer; time-box 4 h)
+- [x] **2.10 Spike: live-resize lag and stale `contentsScale` (N3)** (owner: graphics-engineer; time-box 4 h)
   - A SELFTEST step resizes the window through `setFrame` over 30 steps. At each step, the renderer reports its drawable size.
   - A test hook simulates a change of backing scale.
   - Acceptance:

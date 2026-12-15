@@ -4,6 +4,23 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 spikes 2.8–2.10 done
+- **2.8 golden capture:**
+  - `HeadlessAppContext` + `current_headless_renderer` is the default. It is byte-identical across runs, needs no window server, and pins scale at 2.0.
+  - `VisualTestAppContext` gives identical pixels and is kept as the fallback.
+  - [ADR 0010](decisions/0010-ui-verification.md) §2 is updated. The CI determinism check is deferred to 2.38.
+- **2.9 accessibility gallery:**
+  - Every gap has a fallback, so there is no ADR 0002 revisit. The table is in [a11y-gaps.md](specs/ui-spike/a11y-gaps.md).
+  - Custom builds: `NumberField` (SpinButton with value, unit and range), the segmented control (RadioGroup) and the sidebar tree (expanded state and level carried in the label). Toasts announce through `LiveRegion`.
+  - The native walk needs the display awake.
+- **2.10 live resize / N3:**
+  - Worst lag fell from 33–36 ms (2.0–2.2 frames) to 20–24 ms (1.2–1.5 frames). Zero frames were presented at a stale size.
+  - `contentsScale` now follows backing-scale changes.
+  - The renderer drops a stale frame only while a resize is pending, capped at 2 in a row.
+  - SELFTEST fails fast if the window is not key or not visible. Run it locally under `caffeinate -u`.
+  - Results are in [ADR 0002](decisions/0002-ui-framework.md).
+- **Reviews:** code-reviewer approved 2.8 and 2.9 (spikes) and 2.10 after one round of changes. Gates pass, and SELFTEST passed 4/4 on the final code.
+
 ## 2026-12-14: Phase 2 tasks 2.2–2.7 done (ADRs 0007–0010, design-system spec)
 - ADRs, all Accepted:
   - [0007](decisions/0007-ui-layer-structure.md): new `cad-ui` crate and view-model boundary

@@ -125,15 +125,64 @@ struct Shared {
     errors: AtomicU64,
     /// Last presented size: width in the high 32 bits, height in the low 32 bits.
     size: AtomicU64,
+    /// The newest size the shell asked for, packed like `size`; 0 until the first `Resize`.
+    /// Written synchronously by [`ViewportSender::send`] on the UI thread, ahead of the channel,
+    /// so the render thread can tell that a frame it is about to present is already stale.
+    latest_size: AtomicU64,
+    /// `Resize` commands posted but not yet applied by the render thread. Incremented in
+    /// [`ViewportSender::send`], decremented in `RenderThread::apply`.
+    pending_resizes: AtomicU32,
+    /// Frames dropped instead of presented because a newer `Resize` was already pending.
+    stale_dropped: AtomicU64,
+    /// Frames presented although their size differed from the newest requested size (the drop
+    /// cap was hit). The primary live-resize metric: it must stay 0 in normal use.
+    stale_presented: AtomicU64,
+}
+
+/// A frame is dropped and redrawn at most this many times in a row; then it is presented anyway
+/// (and counted in `stale_presented`) so a flood of resizes can never starve presentation.
+const MAX_CONSECUTIVE_DROPS: u32 = 2;
+
+/// Whether a rendered frame is stale: a `Resize` for a different size has been requested
+/// (`latest`, packed; 0 means none yet).
+fn is_stale(frame: (u32, u32), latest: u64) -> bool {
+    latest != 0 && latest != pack(frame)
+}
+
+/// Whether to drop a finished frame instead of presenting it. Only while a `Resize` that will
+/// change the size is still waiting in the channel (`pending > 0`), and never more than
+/// [`MAX_CONSECUTIVE_DROPS`] times in a row.
+fn should_drop(frame: (u32, u32), latest: u64, pending: u32, consecutive_drops: u32) -> bool {
+    is_stale(frame, latest) && pending > 0 && consecutive_drops < MAX_CONSECUTIVE_DROPS
+}
+
+fn pack(size: (u32, u32)) -> u64 {
+    (u64::from(size.0) << 32) | u64::from(size.1)
 }
 
 /// A cloneable, `Send` way to post [`Command`]s, for use from UI callbacks.
+///
+/// Stale-frame detection assumes a single producer of `Resize` commands (the UI thread's resize
+/// reporter): "the newest requested size" is the last one stored, so two threads posting
+/// different sizes concurrently would make that ambiguous (frames would still be correct, but
+/// could be dropped or counted stale needlessly).
 #[derive(Clone)]
-pub struct ViewportSender(Sender<Command>);
+pub struct ViewportSender(Sender<Command>, Arc<Shared>);
 
 impl ViewportSender {
     /// Post a command. A stopped render thread is ignored: there is nothing left to tell.
     pub fn send(&self, command: Command) {
+        if let Command::Resize {
+            width_px,
+            height_px,
+            ..
+        } = &command
+        {
+            self.1.pending_resizes.fetch_add(1, Ordering::AcqRel);
+            self.1
+                .latest_size
+                .store(pack((*width_px, *height_px)), Ordering::Release);
+        }
         let _ = self.0.send(command);
     }
 }
@@ -201,7 +250,7 @@ impl ViewportHandle {
             .map_err(|e| RenderError::Thread(e.to_string()))?;
         match ready_rx.recv() {
             Ok(Ok(())) => Ok(Self {
-                sender: ViewportSender(tx),
+                sender: ViewportSender(tx, shared.clone()),
                 join: Some(join),
                 shared,
             }),
@@ -232,7 +281,7 @@ impl ViewportHandle {
     /// Frames presented so far. Stays constant while the viewport is idle.
     #[must_use]
     pub fn frames(&self) -> u64 {
-        self.shared.frames.load(Ordering::Relaxed)
+        self.shared.frames.load(Ordering::Acquire)
     }
 
     /// The camera's current `(yaw, pitch)` in radians, as of the last rendered frame.
@@ -250,6 +299,19 @@ impl ViewportHandle {
         let packed = self.shared.size.load(Ordering::Relaxed);
         #[allow(clippy::cast_possible_truncation)]
         ((packed >> 32) as u32, packed as u32)
+    }
+
+    /// Frames the render thread discarded, not presented, because a newer `Resize` had already
+    /// been posted (they would have shown at a stale size).
+    #[must_use]
+    pub fn stale_frames_dropped(&self) -> u64 {
+        self.shared.stale_dropped.load(Ordering::Relaxed)
+    }
+
+    /// Frames presented at a size other than the newest requested one. Should stay 0.
+    #[must_use]
+    pub fn stale_frames_presented(&self) -> u64 {
+        self.shared.stale_presented.load(Ordering::Relaxed)
     }
 
     /// Wgpu validation errors seen so far.
@@ -302,6 +364,8 @@ struct RenderThread {
     window_start: Option<Instant>,
     samples: Vec<f32>,
     first_present: bool,
+    /// Frames dropped in a row because a newer `Resize` was pending.
+    consecutive_drops: u32,
     on_event: Option<EventSink>,
     shared: Arc<Shared>,
 }
@@ -369,6 +433,7 @@ impl RenderThread {
             window_start: None,
             samples: Vec::new(),
             first_present: false,
+            consecutive_drops: 0,
             on_event: config.on_event.clone(),
             shared,
         })
@@ -428,6 +493,10 @@ impl RenderThread {
                 height_px,
                 ..
             } => {
+                self.shared
+                    .pending_resizes
+                    .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+                    .ok();
                 self.size = (width_px, height_px);
                 self.dirty = true;
             }
@@ -560,6 +629,22 @@ impl RenderThread {
             self.dirty = false;
             return;
         }
+        // The shell may have resized since this frame's size was chosen (the `Resize` is still in
+        // the channel). Presenting it would show one frame at the wrong size, stretched by the
+        // compositor, so drop it and render again at the new size (ADR 0002, live resize).
+        let latest = self.shared.latest_size.load(Ordering::Acquire);
+        let pending = self.shared.pending_resizes.load(Ordering::Acquire);
+        if should_drop(self.size, latest, pending, self.consecutive_drops) {
+            drop(frame);
+            self.consecutive_drops += 1;
+            self.shared.stale_dropped.fetch_add(1, Ordering::Relaxed);
+            self.dirty = true;
+            return;
+        }
+        if is_stale(self.size, latest) {
+            self.shared.stale_presented.fetch_add(1, Ordering::Relaxed);
+        }
+        self.consecutive_drops = 0;
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
         self.dirty = false;
@@ -567,11 +652,13 @@ impl RenderThread {
     }
 
     fn after_present(&mut self, now: Instant) {
-        self.shared.frames.fetch_add(1, Ordering::Relaxed);
+        // Size first, then the counter with Release: a reader that sees the new frame count
+        // (Acquire) also sees that frame's size.
         self.shared.size.store(
             (u64::from(self.size.0) << 32) | u64::from(self.size.1),
             Ordering::Relaxed,
         );
+        self.shared.frames.fetch_add(1, Ordering::Release);
         self.shared
             .yaw_bits
             .store(self.camera.yaw.to_bits(), Ordering::Relaxed);
@@ -617,4 +704,36 @@ pub fn collecting_sink() -> (EventSink, Arc<Mutex<Vec<RenderEvent>>>) {
         }
     });
     (sink, log)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_only_when_a_different_size_was_requested() {
+        assert!(!is_stale((100, 50), 0), "no Resize yet");
+        assert!(!is_stale((100, 50), pack((100, 50))));
+        assert!(is_stale((100, 50), pack((101, 50))));
+        assert!(is_stale((100, 50), pack((100, 51))));
+    }
+
+    #[test]
+    fn drops_only_with_a_pending_resize() {
+        let latest = pack((200, 100));
+        assert!(should_drop((100, 50), latest, 1, 0));
+        // Nothing pending: dropping would loop forever, so present.
+        assert!(!should_drop((100, 50), latest, 0, 0));
+        // Not stale: present.
+        assert!(!should_drop((200, 100), latest, 3, 0));
+        assert!(!should_drop((100, 50), 0, 3, 0));
+    }
+
+    #[test]
+    fn drops_are_capped() {
+        let latest = pack((200, 100));
+        assert!(should_drop((100, 50), latest, 5, MAX_CONSECUTIVE_DROPS - 1));
+        assert!(!should_drop((100, 50), latest, 5, MAX_CONSECUTIVE_DROPS));
+        assert!(!should_drop((100, 50), latest, 5, u32::MAX));
+    }
 }

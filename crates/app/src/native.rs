@@ -32,6 +32,11 @@ impl MetalLayerView {
         Some(Self { view, layer })
     }
 
+    /// A retained handle to the layer, for the main-thread resize reporter (N3).
+    pub fn layer(&self) -> Retained<CAMetalLayer> {
+        self.layer.clone()
+    }
+
     /// The view, as the opaque pointer `gpui::NativeView::new` takes.
     pub fn view_ptr(&self) -> NonNull<c_void> {
         NonNull::from(&*self.view).cast()
@@ -41,4 +46,34 @@ impl MetalLayerView {
     pub fn layer_ptr(&self) -> NonNull<c_void> {
         NonNull::from(&*self.layer).cast()
     }
+}
+
+/// Set `contentsScale` when it differs from `scale` (N3: moving between Retina and non-Retina
+/// displays). Main thread only, which is where GPUI's paint callbacks run.
+pub fn sync_contents_scale(layer: &CAMetalLayer, scale: f64) {
+    if (layer.contentsScale() - scale).abs() > 1e-6 {
+        layer.setContentsScale(scale);
+    }
+}
+
+/// The layer's bounds times its `contentsScale`, in device pixels: what the compositor expects
+/// the drawable to be. Main thread only.
+pub fn layer_pixel_size(layer: &CAMetalLayer) -> (u32, u32) {
+    let b = layer.bounds();
+    let s = layer.contentsScale();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    (
+        (b.size.width * s).round().max(0.0) as u32,
+        (b.size.height * s).round().max(0.0) as u32,
+    )
+}
+
+/// The layer's current `drawableSize` (set by wgpu on `configure`), in device pixels.
+pub fn layer_drawable_size(layer: &CAMetalLayer) -> (u32, u32) {
+    let d = layer.drawableSize();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    (
+        d.width.round().max(0.0) as u32,
+        d.height.round().max(0.0) as u32,
+    )
 }
