@@ -1,11 +1,11 @@
+//! Placeholder semantic color tokens. The real token set is `docs/specs/design-system.md` section 2
+//! and lands in task 2.13 (which also makes this module pure data, with no GPUI type, per ADR 0007);
+//! until then only the values task 2.11 needs (the translucent/opaque sidebar, toolbar and window
+//! surfaces) follow the spec's table exactly. Screens read tokens by role (`toolbar`, `text`, ...)
+//! and never hard-code colors.
+
 #![allow(clippy::unreadable_literal)] // hex color literals read best unseparated
 
-//! Placeholder semantic color tokens. The real token set is `docs/specs/design-system.md` section 2
-//! and moves into `cad-ui` in task 2.13; until then only the values task 2.11 needs (the
-//! translucent/opaque sidebar, toolbar and window surfaces) follow the spec's table exactly.
-//! Screens read tokens by role (`toolbar`, `text`, ...) and never hard-code colors.
-
-use cad_render::Theme as ViewportTheme;
 use gpui::{Hsla, rgb, rgba};
 
 /// Whether the sidebar and toolbar are drawn over the window blur (design-system.md section 6).
@@ -23,20 +23,33 @@ pub struct Tokens {
     /// `surface.window`: the fill behind everything when the window is opaque. Fully transparent
     /// while translucent, so the blur shows through (no opaque ancestor behind a translucent region).
     pub window: Hsla,
+    /// `surface.toolbar`: the toolbar fill.
     pub toolbar: Hsla,
+    /// `surface.sidebar`: the sidebar fill.
     pub sidebar: Hsla,
+    /// `text.primary`.
     pub text: Hsla,
+    /// `text.secondary`.
     pub text_secondary: Hsla,
+    /// `text.tertiary`.
     pub text_tertiary: Hsla,
+    /// `border.hairline`: separators between regions.
     pub separator: Hsla,
+    /// `control.hover`: hover fills.
     pub hover: Hsla,
+    /// `accent.default`: selection, focus and primary actions.
     pub accent: Hsla,
+    /// The segmented control track.
     pub segment_track: Hsla,
+    /// The segmented control selected thumb.
     pub segment_thumb: Hsla,
+    /// The viewport overlay chip background (becomes `surface.overlay` in task 2.13).
     pub chip_background: Hsla,
 }
 
 impl Tokens {
+    /// The tokens for one appearance (`dark`) and surface material.
+    #[must_use]
     pub fn get(dark: bool, material: Material) -> Self {
         let opaque = material == Material::Opaque;
         let mut t = Self::base(dark);
@@ -82,20 +95,4 @@ impl Tokens {
             }
         }
     }
-}
-
-/// The 3D viewport's appearance for a theme. `cad-render` owns the clear colors, so the
-/// `NativeView` background and the renderer's clear color can never drift apart.
-pub fn viewport_theme(dark: bool) -> ViewportTheme {
-    if dark {
-        ViewportTheme::DARK
-    } else {
-        ViewportTheme::LIGHT
-    }
-}
-
-/// The viewport background as a GPUI color (for `NativeView::set_background`).
-pub fn viewport_background(dark: bool) -> gpui::Rgba {
-    let [r, g, b] = viewport_theme(dark).clear;
-    rgb((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
 }

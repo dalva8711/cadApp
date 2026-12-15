@@ -217,7 +217,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the conditional 2.40 stays parked unless 2.39 triggers it
 
 ### D. Foundations
-- [ ] **2.12 `cad-ui` crate and the widgets seam (N4)** (owner: rust-architect)
+- [x] **2.12 `cad-ui` crate and the widgets seam (N4)** (owner: rust-architect)
   - Depends on: 2.2, 2.9
   - Create `crates/ui`. Move `ui/theme.rs` and `ui/widgets.rs` into it. Re-export `Root` and add `is_dark(appearance)`.
   - Acceptance:

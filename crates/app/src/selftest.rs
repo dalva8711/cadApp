@@ -9,10 +9,10 @@
 //! reaches the render thread at the right pixel size; picking hits the box; no wgpu validation
 //! errors occurred.
 
-use crate::ui::theme::{Material, Tokens};
-use crate::ui::widgets;
 use crate::workspace::{ThemePref, Workspace};
 use cad_render::Command;
+use cad_ui::theme;
+use cad_ui::tokens::{Material, Tokens};
 use gpui::{AsyncWindowContext, Bounds, Context, Pixels, WeakEntity, Window};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
@@ -710,7 +710,7 @@ async fn material_check(
         };
         // The theme mapping: no opaque fill behind translucent regions.
         let (dark, bg) = ws
-            .update(cx, |w, cx| (w.is_dark(), widgets::window_background(cx)))
+            .update(cx, |w, cx| (w.is_dark(), theme::window_background(cx)))
             .map_err(|e| e.to_string())?;
         let opaque_tokens = Tokens::get(dark, Material::Opaque);
         let tr_tokens = Tokens::get(dark, Material::Translucent);

@@ -3,9 +3,10 @@
 use crate::native::{self, DisplayOptionsObserver};
 use crate::perf;
 use crate::selftest;
-use crate::ui::theme::{Material, Tokens};
-use crate::ui::widgets::{self, Glyph};
 use crate::viewport::Viewport;
+use cad_ui::theme;
+use cad_ui::tokens::{Material, Tokens};
+use cad_ui::widgets::{self, Glyph};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, IntoElement, MouseButton,
     ParentElement, Pixels, Render, Role, Styled, Window, WindowBackgroundAppearance, canvas, div,
@@ -143,7 +144,7 @@ impl Workspace {
         match pref {
             ThemePref::Light => false,
             ThemePref::Dark => true,
-            ThemePref::System => gpui_component::ThemeMode::from(window.appearance()).is_dark(),
+            ThemePref::System => cad_ui::is_dark(window.appearance()),
         }
     }
 
@@ -199,7 +200,7 @@ impl Workspace {
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dark = Self::resolve_dark(self.theme_pref, window);
         self.dark = dark;
-        widgets::apply_theme(dark, self.material, window, cx);
+        theme::apply_theme(dark, self.material, window, cx);
         self.viewport.update(cx, |v, cx| v.set_dark(dark, cx));
         cx.notify();
     }

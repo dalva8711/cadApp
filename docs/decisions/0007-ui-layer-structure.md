@@ -77,6 +77,8 @@ The `cargo tree --invert` CI checks gain one: `cargo tree -i gpui-component` lis
 ### Migration (task 2.12)
 Create `crates/ui`, move `crates/app/src/ui/{theme,widgets}.rs` into it, replace every `gpui_component` path in `cad-app` with a `cad_ui::widgets` re-export, and drop `gpui-component`, `gpui-base` and `gpui-kit-assets` from `crates/app/Cargo.toml`.
 
+As built (task 2.12): `cad_ui::{tokens, theme, widgets}`, with `cad_ui::Root` and `cad_ui::is_dark` re-exported at the crate root. `theme` reaches gpui-component's `Theme`, `ThemeMode` and `ActiveTheme` through a crate-private `widgets::component` re-export, so `widgets` stays the only module that names `gpui_component`. `Tokens` still holds `gpui::Hsla` values until task 2.13 makes `tokens` pure data. The `cad_render::Theme` selection (`viewport_theme`, `viewport_background`) moved from the old `ui/theme.rs` into `cad-app`'s `viewport.rs`, because `cad-ui` may not depend on `cad-render`. ADR 0001 needed no further change.
+
 ## Consequences
 **Easier:**
 - Component tests build and link without OCCT, so they're fast and runnable on any Mac.

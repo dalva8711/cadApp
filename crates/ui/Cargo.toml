@@ -1,0 +1,21 @@
+[package]
+name = "cad-ui"
+description = "cadApp design system: tokens, theme mapping, the gpui-component seam, and reusable components."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "cad_ui"
+
+# ADR 0007: depends on no `cad-*` crate and on no `objc2*` crate. The only crate in the workspace
+# that may depend on gpui-component, gpui-base and gpui-kit-assets.
+[dependencies]
+gpui.workspace = true
+gpui-component.workspace = true
+gpui-base.workspace = true
+gpui-kit-assets.workspace = true
+
+[lints]
+workspace = true

@@ -11,11 +11,9 @@ cad-doc.workspace = true
 cad-kernel.workspace = true
 cad-render.workspace = true
 cad-ai.workspace = true
+cad-ui.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
-gpui-component.workspace = true
-gpui-base.workspace = true
-gpui-kit-assets.workspace = true
 futures.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

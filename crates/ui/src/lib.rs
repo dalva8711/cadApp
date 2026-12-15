@@ -1,0 +1,15 @@
+//! cadApp's UI layer (ADR 0007): design tokens, the theme mapping, the `widgets` seam over
+//! gpui-component, and (from Phase 2 on) the reusable components and their view models.
+//!
+//! Depends on no `cad-*` crate and makes no `AppKit` calls: platform facts (appearance, Reduce
+//! Transparency, Reduce Motion) are queried by `cad-app` and passed in as plain values.
+
+pub mod theme;
+pub mod tokens;
+pub mod widgets;
+
+pub use theme::is_dark;
+pub use widgets::Root;
+
+/// Name of this crate, used for startup diagnostics.
+pub const NAME: &str = env!("CARGO_PKG_NAME");

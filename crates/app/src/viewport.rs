@@ -7,10 +7,10 @@
 use crate::geometry::{self, BOX_MM};
 use crate::native::{self, MetalLayerView};
 use crate::perf;
-use crate::ui::theme::{self, Material, Tokens};
 use cad_render::{
     CameraCommand, Command, FrameStats, RenderEvent, ViewportConfig, ViewportHandle, ViewportSender,
 };
+use cad_ui::tokens::{Material, Tokens};
 use gpui::{
     App, Bounds, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     NativeView, ParentElement, Pixels, Point, Render, ScrollEvent, Styled, Window, canvas, div,
@@ -19,6 +19,23 @@ use gpui::{
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// The 3D viewport's appearance for a theme. `cad-render` owns the clear colors, so the
+/// `NativeView` background and the renderer's clear color can never drift apart. (Task 2.13 builds
+/// this from the `viewport.*` tokens instead, ADR 0007.)
+fn viewport_theme(dark: bool) -> cad_render::Theme {
+    if dark {
+        cad_render::Theme::DARK
+    } else {
+        cad_render::Theme::LIGHT
+    }
+}
+
+/// The viewport background as a GPUI color (for `NativeView::set_background`).
+fn viewport_background(dark: bool) -> gpui::Rgba {
+    let [r, g, b] = viewport_theme(dark).clear;
+    gpui::rgb((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
+}
 
 /// Radians of orbit per pixel dragged.
 const ORBIT_RAD_PER_PX: f32 = 0.008;
@@ -99,7 +116,7 @@ impl Viewport {
         let view = unsafe { NativeView::new(native.view_ptr(), window, cx) }
             .map_err(|e| format!("NativeView: {e}"))?;
         let config = ViewportConfig {
-            theme: theme::viewport_theme(dark),
+            theme: viewport_theme(dark),
             auto_rotate,
             on_event: Some(Arc::new(move |event| match event {
                 RenderEvent::FirstPresent => {
@@ -125,7 +142,7 @@ impl Viewport {
 
     fn apply_background(&self, cx: &mut App) {
         if let Some(view) = &self.view {
-            view.set_background(theme::viewport_background(self.dark), cx);
+            view.set_background(viewport_background(self.dark), cx);
         }
     }
 
@@ -133,7 +150,7 @@ impl Viewport {
         self.dark = dark;
         self.apply_background(cx);
         if let Some(r) = &self.render {
-            r.send(Command::Theme(theme::viewport_theme(dark)));
+            r.send(Command::Theme(viewport_theme(dark)));
         }
     }
 

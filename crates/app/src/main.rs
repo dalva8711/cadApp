@@ -16,26 +16,26 @@ mod geometry;
 mod native;
 mod perf;
 mod selftest;
-mod ui;
 mod viewport;
 mod workspace;
 
+use cad_ui::Root;
+use cad_ui::widgets;
 use gpui::{
     App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
     WindowOptions, point, px, size,
 };
-use gpui_component::Root;
-use ui::widgets;
 use workspace::Workspace;
 
 fn main() {
     eprintln!(
-        "cadApp {} (crates: {}, {}, {}, {})",
+        "cadApp {} (crates: {}, {}, {}, {}, {})",
         env!("CARGO_PKG_VERSION"),
         cad_doc::NAME,
         cad_kernel::NAME,
         cad_render::NAME,
         cad_ai::NAME,
+        cad_ui::NAME,
     );
     let app = gpui_platform::application().with_assets(widgets::AppAssets);
     app.run(|cx: &mut App| {

@@ -4,6 +4,12 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-14: Phase 2 task 2.12 done (`cad-ui` crate, N4)
+- New `crates/ui` (`cad-ui`) with `tokens`, `theme` and `widgets` modules. `gpui-component`, `gpui-base` and `gpui-kit-assets` are now `cad-ui`-only; `cargo tree -i gpui-component` lists only `cad-ui`.
+- `cad-app` keeps the viewport-theme conversion, as ADR 0007 requires.
+- Cold start is unchanged (median 137 ms vs 143 ms before, under load), and the binary grew by 17 KB.
+- code-reviewer approved. Follow-up for 2.21/2.22: `tool_button` and `segment_button` should return `impl IntoElement` or a wrapper, not gpui-component's `Button`.
+
 ## 2026-12-14: Phase 2 task 2.11 done (window blur check): GO
 - Blurred window background (`NSVisualEffectView`), translucent sidebar and toolbar tokens, and the opaque fallback driven by Reduce Transparency, with a live `NSWorkspace` notification observer.
 - New SELFTEST step 5b checks, for forced on, forced off and following the OS:
