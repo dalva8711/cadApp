@@ -1,0 +1,28 @@
+[package]
+name = "spike-golden-capture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone project: not part of the main workspace (spikes/README.md). Versions are the root
+# Cargo.toml's pins; keep them in step.
+[workspace]
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["font-kit", "test-support"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "runtime_shaders", "test-support"] }
+gpui-component = { version = "=0.13.0" }
+gpui-base = { version = "=0.13.0" }
+gpui-kit-assets = { version = "=0.13.0" }
+# Real macOS text system for the HeadlessAppContext path (avoids MacPlatform::new, which is main-thread only).
+gpui_apple = { package = "gpui-pre-apple", version = "=0.3.16", default-features = false, features = ["font-kit"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+# (a) VisualTestAppContext on the main thread, custom main.
+[[test]]
+name = "visual_main_thread"
+harness = false
+
+# (b) HeadlessAppContext under the normal libtest harness (worker threads).
+[[test]]
+name = "headless_libtest"

@@ -14,6 +14,7 @@ Each spike is its own Cargo project, with an empty `[workspace]` table in its `C
 | `ui/` | UI bake-off mock screens plus measurement scripts. `ui/tools/shot.sh <pid> <out.png>` captures a single app window. | 1.11–1.13 |
 | `solver/` | Sketch solver bake-off S1–S5 | 1.15–1.16 |
 | `file-format/` | Project file format prototype | 1.18 |
+| `golden-capture/` | Golden-image capture: `VisualTestAppContext` (`harness = false`, main thread) vs `HeadlessAppContext` (normal harness), byte-determinism and timing. **Both PASS on the M4; headless chosen** (ADR 0010, spike findings). Run `cargo test --test visual_main_thread` and `cargo test --test headless_libtest -- --nocapture`; PNGs land in `target/golden-spike/` (`TAG=<name>` labels a run). CI check deferred to 2.38. | 2.8 |
 
 ## Running
 ```sh

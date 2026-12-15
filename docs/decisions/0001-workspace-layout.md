@@ -47,6 +47,7 @@ Shared settings (edition, lints, and versions) live in the root `Cargo.toml` thr
 | `gpui` (`gpui-pre =0.3.16`) | `cad-ui`, `cad-app` | UI types stay in the UI crates; `cad-render`, `cad-doc`, `cad-ai`, `cad-kernel` and `cad-sketch` must contain no `gpui*` crate | 0002, 0007 |
 | `gpui_platform` (`gpui-pre-platform =0.3.16`, `runtime_shaders`) | `cad-app` (also as a `test-support` dev-dependency); dev-dependency of `cad-ui` (with `test-support`, ADR 0010) | Platform bootstrap belongs to the binary; tests need a platform and a headless renderer | 0002, 0007 |
 | `gpui-component`, `gpui-base`, `gpui-kit-assets` (`=0.13.0`) | **`cad-ui` only** | The ADR 0002 wrapper seam (`cad_ui::widgets`); CI checks `cargo tree -i gpui-component` | 0002, 0007 |
+| `gpui_apple` (`gpui-pre-apple =0.3.16`) | dev-dependency of `cad-ui` only | Text system for headless golden capture (task 2.8). Already in `Cargo.lock` through gpui-pre | 0010 |
 | `test-support` feature of `gpui` / `gpui_platform` | dev-dependencies of `cad-ui` and `cad-app` only, never in a normal dependency | Test contexts for goldens, accessibility-tree and command-registry tests; keeps test code out of the release binary; CI checks the release feature tree | 0007, 0010 |
 | `objc2`, `objc2-app-kit`, `objc2-quartz-core` | `cad-app` only (macOS target table) | The `NSView` + `CAMetalLayer` glue lives in the shell | 0002 |
 | `bytemuck` (1.x) | `cad-render` only | Safe casts of vertex and uniform data into GPU buffers | 0002 |

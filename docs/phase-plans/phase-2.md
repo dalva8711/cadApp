@@ -191,7 +191,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance: every PLAN.md Phase 2 component has a catalog entry, and the checklist is what 2.42 signs against.
 
 ### C. De-risk spikes (time-boxed; each ends in a written finding in the phase plan or ADR)
-- [ ] **2.8 Spike: golden capture** (owner: test-engineer; time-box 4 h)
+- [x] **2.8 Spike: golden capture** (owner: test-engineer; time-box 4 h)
   - Depends on: 2.5
   - Render a small GPUI view with `VisualTestAppContext` at 2× in both themes, capture it with `capture_screenshot`, compare it with the tolerance, and run it twice for determinism.
   - Confirm the main-thread harness: `MacPlatform::new` requires the main thread, so the golden tests run in a `[[test]] harness = false` target whose `main` creates one platform on the main thread and runs the cases serially. Also check whether `HeadlessAppContext` + `current_headless_renderer` works off the main thread under the normal harness; if it does and is stable, it may become the default (ADR 0010 §2).

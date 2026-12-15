@@ -39,10 +39,11 @@ Constraints: no Screen Recording or Accessibility permission on CI or on the dev
 In `cad-ui`, no window: WCAG contrast of every declared text/surface pair in both themes (≥ 4.5:1, or ≥ 3:1 for large text, glyphs and the focus ring), every token defined in both themes, spacing on the 4 pt grid, the spec-sync test against `design-system.md`, and the token lint (task 2.14). Layout assertions (no overlap at 960×600, hit targets ≥ 28 pt) use element bounds, not pixels.
 
 ### 2. Pixel goldens (`cad-ui` integration tests)
-- **Capture:** `VisualTestAppContext::with_asset_source` + `capture_screenshot` is the default.
-- **Harness:** because the Mac platform must be created on the main thread, the golden tests live in a separate `[[test]]` target with `harness = false`. Its own `main` creates **one** platform on the main thread and runs the cases **serially**, reporting each case by name and exiting non-zero on any failure. `cargo test --workspace` still runs it.
-- **Fallback, and possible default:** `HeadlessAppContext` + `current_headless_renderer` (no window server). If task 2.8 shows it doesn't need the main thread and is stable, it may become the default, which would allow ordinary `#[test]` functions. Use it also if `VisualTestAppContext` is flaky on CI (for example, window-server timing in the VM). The comparison and storage rules don't change.
-- **Task 2.8 must confirm:** the main-thread harness works on the M4 and on CI, which context is chosen, and the measured noise.
+- **Capture (default, decided by task 2.8):** `HeadlessAppContext::with_platform(AppleTextSystem, AppAssets, gpui_platform::current_headless_renderer)` + `capture_screenshot`. It needs no window server, the scale is pinned at 2.0, and it runs under the normal `#[test]` harness, in parallel. Before capturing, call `run_until_parked()` and then force a redraw (`window.draw(cx).clear(cx)`), especially after a theme change. Goldens always use the app's own asset source, and a test fails if an icon is missing.
+- **Harness:** ordinary `#[test]` functions. No `harness = false` target is needed for goldens.
+- **Fallback and cross-check:** `VisualTestAppContext::with_asset_source` in a `[[test]] harness = false` target whose `main` creates one `MacPlatform` on the main thread and runs the cases serially. Task 2.8 measured byte-identical pixels from both paths, so switching doesn't require regenerating goldens.
+- **Extra dev-dependency:** `gpui-pre-apple =0.3.16` (renamed `gpui_apple`), used by `cad-ui` for the headless text system. It is already in `Cargo.lock` through gpui-pre (ADR 0001 row).
+- **Settled by task 2.8 (M4):** the headless context is chosen and measured noise is zero. **Still open, deferred to task 2.38:** determinism on the CI runner (`macos-26`).
 - **Dependencies:** `gpui` and `gpui_platform` with `features = ["test-support"]` as **`[dev-dependencies]` of `cad-ui` and `cad-app`** (`cad-app` needs them for its accessibility-tree and command-registry tests), and `image` (`default-features = false, features = ["png"]`) as a dev-dependency of `cad-ui` only (ADR 0001 rows). With resolver 3, dev-dependency features never reach `cargo build --release -p cad-app`.
 - **Determinism:** fixed window size, 2× scale, fixture data, motion settled through `advance_clock`, the **opaque material step** (blur depends on what's behind the window), `SEED` unset, and forced visual states (hover, pressed, focus, disabled) through a debug override, not a real pointer.
 - **Storage:** `docs/specs/screenshots/golden/<group>/<name>-<light|dark>.png`, plus `golden/META.txt` recording the runner image, macOS version and GPU that produced them.
@@ -71,7 +72,33 @@ SELFTEST walks `accessibilityChildren` from the window's content view in-process
 - **Every UI task's acceptance** includes goldens in both themes and an accessibility-tree assertion (phase-2.md).
 
 ### Spike findings
-*(Filled in by tasks 2.8 and 2.9: measured capture noise on the M4 and on CI, the chosen capture context and harness shape (main-thread `harness = false` target, or `HeadlessAppContext` under the normal harness), and the accessibility gap table in `docs/specs/ui-spike/a11y-gaps.md`.)*
+Task 2.8 (spike in `spikes/golden-capture/`; run with `cd spikes/golden-capture && TAG=x cargo test --test visual_main_thread && TAG=x cargo test --test headless_libtest -- --nocapture`). Measured on the M4 (macOS 27.2.1) in a debug build, view = text, an icon button (Lucide Search), a primary button and a switch in a 360x160 pt window, `gpui-component` 0.13.0, real Lucide assets. The accessibility part of this section is added by task 2.9.
+
+**Both paths work and both are byte-stable on the M4.**
+
+| | (a) `VisualTestAppContext`, `harness = false`, `main` on the main thread | (b) `HeadlessAppContext` + `current_headless_renderer`, normal `#[test]` harness |
+|---|---|---|
+| Works | yes | yes, with tests on worker threads, two run in parallel |
+| Platform | real `MacPlatform` (created once, 61 ms) | `TestPlatform` + `MetalHeadlessRenderer`; no window server, no main thread |
+| Scale | follows the screen the off-screen window lands on (2x here, **not pinned**) | fixed 2.0 in `TestWindow` |
+| Image | 720x320, light 246 colors, dark 240 | 720x320, identical pixels to (a) |
+| Cold cost | first window 472 ms (shaders/fonts), later windows 16 ms | context 4 ms, first capture ~15 ms |
+| Capture time | 12-20 ms | 12-16 ms |
+| Whole test binary | 2.5 s wall including process start | 1.4 s wall for both themes, both captures, plus a fresh-context capture |
+| Needs | `gpui` and `gpui_platform` with `test-support` | the same, plus a text system: `gpui_apple::AppleTextSystem::new()` (crate `gpui-pre-apple =0.3.16`, no main-thread requirement) |
+
+**Determinism (M4).** Per theme: two captures in the same window, and for (b) also a capture from a fresh context, were all byte-identical (0 differing pixels, max channel delta 0). Across 4 separate process runs of each path (8 invocations) the light PNGs all hash to one SHA-1 and the dark PNGs to another, and **(a) and (b) produce the same bytes**. So measured noise is zero, and the CI-side noise check is the open item below. **No tolerance change** is made (2 per channel, 0.1 % of pixels stays; it is now headroom for cross-machine drift, not for same-machine noise).
+
+**Chosen: (b) `HeadlessAppContext` + `current_headless_renderer` as the default, under the normal harness.** Reasons: no `harness = false` target and no main-thread plumbing, tests run in parallel and are individually named by libtest, the scale factor is pinned at 2.0 by construction (so goldens don't depend on the display or the runner's screen), no window server or off-screen window is involved (a likely CI-VM weak point), and it produces the same pixels as the real-platform path. (a) stays as the documented fallback and as a cross-check: if a golden ever differs between the two contexts, that is a bug in one of them. Because pixels are identical, the choice can change later without regenerating goldens. §2 was updated to match (2026-12-14).
+
+**Facts learned (add to the 2.15 helper):**
+- Call `window.draw(cx).clear(cx)` inside `update_window` after `run_until_parked()` and before `capture_screenshot`: the context draws once at window open only, so a theme change needs an explicit redraw.
+- Theme: `gpui_component::init(cx)` then `Theme::change(ThemeMode::{Light,Dark}, None, cx)`; wrap the view in `Root::new` and paint an explicit background (the root is otherwise transparent).
+- `gpui_kit_assets::Assets` alone does not contain every Lucide icon the app uses (the `Box` icon rendered as nothing with no error); goldens must use the app's own asset source (`AppAssets` with `ExtraIcons`), and a test should fail on a missing icon path.
+- Dev-dependency delta for `cad-ui`: add `gpui-pre-apple =0.3.16` (`font-kit`) next to `gpui`/`gpui_platform` with `test-support` (ADR 0001 row added 2026-12-14). `gpui_platform::bench_text_system()` is not an alternative: on macOS it calls `current_platform(true)`, which needs the main thread.
+- `cargo test` in the spike builds in about 1m50s cold (full `gpui-component` tree).
+
+**Not yet confirmed (deferred to task 2.38).** The spike could not be run on CI (no CI access from this task, and `.github/workflows/spikes.yml` only builds a spike, it does not run its tests). The `macos-26` runner's cross-run noise, and whether its output matches the M4's bytes, are unknown. Task 2.38 must run `cargo test --test headless_libtest` (and `visual_main_thread` once) on `macos-26` twice and compare PNG hashes, then record the result here. Expect that CI bytes may differ from the M4's (different GPU/font stack: "Apple Paravirtual device"), which is why CI goldens stay canonical and the local comparison is a warning when the machine differs. If CI noise is nonzero, record it here and adjust the tolerance once.
 
 ## Consequences
 **Easier:**
