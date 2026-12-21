@@ -364,7 +364,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - an `advance_clock` test for auto-dismiss
     - the live region is present in the accessibility tree
     - an injected geometry error produces exactly one error toast, with no panic
-- [ ] **2.30 Command palette (⌘K)** (owner: ui-designer)
+- [x] **2.30 Command palette (⌘K)** (owner: ui-designer). We built our own palette instead of wrapping `command` (see the judgment calls). The SELFTEST palette steps pass on a live screen.
   - Depends on: 2.17, 2.21
   - Wrap `command`. Simple fuzzy ranking over titles and keywords, shortcuts shown with `kbd`, and disabled commands shown with their reason.
   - Acceptance:
@@ -562,6 +562,18 @@ The user was away, so these were decided with engineering judgment (see memory `
   - **Edits survive:** typed text is committed (or dropped with a reason if invalid) when the selection changes or the row goes away.
   - **Preview end:** a live scrub preview ends with an explicit `PreviewEnd` event.
   - **Owed (2.28 and later):** "Name" is read-only (renaming belongs to the tree), advanced sections have no disclosure yet, and long choices have no menu fallback.
+- **2.30 command palette:**
+  - **Own component, not the stock `command`:** gpui-component's `CommandState` uses its own theme keys and ranking, can't show a disabled command's reason, and has no a11y roles. Ours is the text engine plus our own list.
+  - **Ranking:** whole text, then prefix, word start, substring and title-only subsequence. Titles beat keywords; ties keep registry order.
+  - **Empty-query order:** View, Appearance, Window, Edit, App, then unbuilt commands. This stands in for "recent first", which needs a command history.
+  - **Dimmed rows:** they show their reason and can't run. Edit commands say "Select a text field first".
+  - **Search keywords:** shortcut text is part of each command's search keywords.
+  - **Help:** Help > Keyboard Shortcuts (a new `app.keyboard_shortcuts` command) opens the palette as an interim shortcuts list.
+  - **Focus and keys:**
+    - Tab and F6 can't leave the open palette, and Escape restores focus (to the viewport if the old region was hidden).
+    - ⌘K from another window brings the main window forward instead of closing the palette.
+    - Workspace chords such as ⌃⌘S and ⌘0 still work while it's open, like menu key equivalents.
+  - **Motion:** a fade and 4 pt rise on open, and an instant close.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
@@ -572,4 +584,5 @@ The checks below need new SELFTEST steps. They go into the 2.37 suite:
 - 2.21: add SELFTEST checks that clicking toolbar buttons (and Return/Space on a focused one) works; that a toolbar click leaves viewport focus, so cmd-0 still works; that the panel toggles collapse and reopen and show their state; that tooltips show shortcuts; that dragging the empty band moves the window but a button press doesn't; and that the Tab order and arrows work through the toolbar.
 - 2.31: make the Window > Zoom step skip with a note when the window already fills the visible frame (small displays).
 - 2.26: click and Space on a switch in the native tree; a Tab walk through the inspector; a live scrub that updates the inspector state.
+- Goldens: `UPDATE_GOLDENS=1` must always overwrite. A change under the 0.1 % tolerance left stale goldens twice (2.23, 2.30). Fix this in 2.37 or 2.38.
 - 2.25: native a11y increment and decrement (`accessibilityPerformIncrement`) drive the wired actions; the AXIncrementor value reads "40 millimeters" with min and max; NSCursor is hidden during a live drag and restored on release, Escape and deactivation; VoiceOver announces the messages and the description; a real click places the caret; Option-arrow steps; `tnum` is applied.

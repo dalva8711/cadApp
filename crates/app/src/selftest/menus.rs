@@ -441,13 +441,22 @@ async fn rekey(ns: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String> {
 /// A real ⌘-key press (`keyDown` then `keyUp`) through `-[NSApplication sendEvent:]`, the path
 /// hardware key events take: the window's key-equivalent handling first, then the menu bar.
 fn cmd_key(ns: &Ns, chars: &str, key_code: u16) {
+    key_event(ns, chars, key_code, COMMAND_FLAG);
+}
+
+/// A key press with no modifiers (typing, Return, Escape).
+fn plain_key(ns: &Ns, chars: &str, key_code: u16) {
+    key_event(ns, chars, key_code, 0);
+}
+
+fn key_event(ns: &Ns, chars: &str, key_code: u16, flags: u64) {
     let s = NSString::from_str(chars);
     for kind in [KEY_DOWN, KEY_UP] {
         // SAFETY: NSEvent factory with valid arguments on the main thread; returns an
         // autoreleased event we retain.
         let event: Option<Retained<AnyObject>> = unsafe {
             msg_send![class!(NSEvent), keyEventWithType: kind, location: CGPoint { x: 0.0, y: 0.0 },
-                modifierFlags: COMMAND_FLAG, timestamp: uptime(), windowNumber: ns.number,
+                modifierFlags: flags, timestamp: uptime(), windowNumber: ns.number,
                 context: std::ptr::null_mut::<AnyObject>(), characters: &*s,
                 charactersIgnoringModifiers: &*s, isARepeat: false, keyCode: key_code]
         };
@@ -792,10 +801,183 @@ async fn window_zoom_check(
     Ok(())
 }
 
+/// The state of the command palette: whether it is open, which row is highlighted, how many rows
+/// it lists, and whether the search field has keyboard focus.
+struct PaletteSnap {
+    open: bool,
+    rows: usize,
+    selected: Option<String>,
+    field_focused: bool,
+    query: String,
+}
+
+fn palette_snap(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<PaletteSnap, String> {
+    ws.update_in(cx, |w, window, cx| {
+        let open = w.palette_open();
+        match w.palette() {
+            Some(p) => {
+                let field_focused = p.read(cx).input_focus(cx).is_focused(window);
+                let p = p.read(cx);
+                PaletteSnap {
+                    open,
+                    rows: p.visible_ids().len(),
+                    selected: p.selected_id().map(|s| s.to_string()),
+                    field_focused,
+                    query: p.query().to_owned(),
+                }
+            }
+            None => PaletteSnap {
+                open,
+                rows: 0,
+                selected: None,
+                field_focused: false,
+                query: String::new(),
+            },
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Waits up to 1.5 s for the palette to be open (or closed).
+async fn wait_palette(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+    open: bool,
+    what: &str,
+) -> Result<PaletteSnap, String> {
+    for _ in 0..30 {
+        sleep(cx, 50).await;
+        let s = palette_snap(ws, cx)?;
+        if s.open == open {
+            sleep(cx, 100).await;
+            return palette_snap(ws, cx);
+        }
+    }
+    Err(format!(
+        "{what}: the palette did not {}",
+        if open { "open" } else { "close" }
+    ))
+}
+
+/// The command palette (task 2.30): View > Command Palette and a real ⌘K open it with the search
+/// field focused; the menu item toggles it closed; Escape closes it and focus returns to the
+/// region that had it; typing "dark" and Return runs `app.theme_dark`; Help > Keyboard
+/// Shortcuts opens it too.
+async fn palette_check(
+    main: &Ns,
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
+    focus(ws, cx, Region::Sidebar)?;
+    sleep(cx, 100).await;
+    let first_pref = ws
+        .read_with(cx, |w, _| w.theme_pref())
+        .map_err(|e| e.to_string())?;
+
+    // View > Command Palette opens it, with the search field focused and rows listed.
+    global_item(
+        cx,
+        &*top(Category::View)?,
+        "Command Palette",
+        "app.command_palette",
+    )
+    .await?;
+    let s = wait_palette(ws, cx, true, "View > Command Palette").await?;
+    if !s.field_focused || s.rows == 0 || s.selected.is_none() {
+        return Err(format!(
+            "View > Command Palette opened without a focused field and rows (focused {}, {} rows)",
+            s.field_focused, s.rows
+        ));
+    }
+    println!(
+        "selftest: View > Command Palette opened the palette ({} rows, search field focused)",
+        s.rows
+    );
+    // The same item closes it again (cmd-K toggles).
+    perform(&*top(Category::View)?, "Command Palette")?;
+    wait_palette(ws, cx, false, "View > Command Palette (toggle)").await?;
+
+    // A real ⌘K, then Escape: closes, and focus is back on the sidebar.
+    cmd_key(main, "k", 40);
+    let s = wait_palette(ws, cx, true, "⌘K").await?;
+    if !s.field_focused {
+        return Err("⌘K opened the palette but the search field is not focused".into());
+    }
+    plain_key(main, "\u{1b}", 53);
+    wait_palette(ws, cx, false, "Escape").await?;
+    sleep(cx, 100).await;
+    let region = ws
+        .update_in(cx, |w, window, cx| w.focused_region(window, cx))
+        .map_err(|e| e.to_string())?;
+    if region != Some(Region::Sidebar) {
+        return Err(format!(
+            "Escape closed the palette but focus is on {region:?}, want the sidebar"
+        ));
+    }
+    println!(
+        "selftest: real ⌘K opened the palette, Escape closed it and focus returned to the sidebar"
+    );
+
+    // Typing "dark" then Return runs app.theme_dark.
+    cmd_key(main, "k", 40);
+    wait_palette(ws, cx, true, "⌘K (typing)").await?;
+    for (ch, code) in [("d", 2), ("a", 0), ("r", 15), ("k", 40)] {
+        plain_key(main, ch, code);
+        sleep(cx, 40).await;
+    }
+    sleep(cx, 120).await;
+    let s = palette_snap(ws, cx)?;
+    if s.query != "dark" || s.selected.as_deref() != Some("app.theme_dark") {
+        return Err(format!(
+            "typing \"dark\": query {:?}, highlighted {:?}, want app.theme_dark",
+            s.query, s.selected
+        ));
+    }
+    let before = command_log(cx)?;
+    plain_key(main, "\r", 36);
+    wait_palette(ws, cx, false, "Return").await?;
+    sleep(cx, 250).await;
+    let after = command_log(cx)?;
+    let pref = ws
+        .read_with(cx, |w, _| w.theme_pref())
+        .map_err(|e| e.to_string())?;
+    if after.last.map(crate::commands::CommandId::as_str) != Some("app.theme_dark")
+        || after.runs != before.runs + 1
+        || pref != ThemePref::Dark
+    {
+        return Err(format!(
+            "palette \"dark\" + Return: log {after:?}, theme {pref:?}, want app.theme_dark and Dark"
+        ));
+    }
+    println!(
+        "selftest: palette: typing \"dark\" and Return ran app.theme_dark and the theme is Dark"
+    );
+    ws.update_in(cx, |w, window, cx| w.set_theme_pref(first_pref, window, cx))
+        .map_err(|e| e.to_string())?;
+    sleep(cx, 150).await;
+
+    // Help > Keyboard Shortcuts opens the palette too.
+    let help = top(Category::Help)?;
+    expect_enabled(&help, "Keyboard Shortcuts", true, "the main window is key")?;
+    global_item(cx, &help, "Keyboard Shortcuts", "app.keyboard_shortcuts").await?;
+    wait_palette(ws, cx, true, "Help > Keyboard Shortcuts").await?;
+    plain_key(main, "\u{1b}", 53);
+    wait_palette(ws, cx, false, "Escape (Help)").await?;
+    println!("selftest: Help > Keyboard Shortcuts opened the palette; Escape closed it");
+    Ok(())
+}
+
 /// App menu: About shows the standard panel, which File > Close Window closes; Settings and the
-/// palette reach their global listeners (their windows arrive with 2.34 and 2.30); the system
-/// items are present and enabled but never performed.
-async fn app_check(main: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String> {
+/// reaches its global listener (its window arrives with 2.34); the palette is checked by
+/// [`palette_check`]; the system items are present and enabled but never performed.
+async fn app_check(
+    main: &Ns,
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<(), String> {
     let app = top(Category::App)?;
     for title in [
         "About cadApp",
@@ -822,16 +1004,8 @@ async fn app_check(main: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String>
         "the main window is key",
     )?;
     global_item(cx, &app, "Settings…", "app.settings").await?;
-    global_item(
-        cx,
-        &*top(Category::View)?,
-        "Command Palette",
-        "app.command_palette",
-    )
-    .await?;
-    println!(
-        "selftest: App > Settings… and View > Command Palette reached their listeners (effects owed to 2.34 and 2.30)"
-    );
+    println!("selftest: App > Settings… reached its listener (the window is owed to 2.34)");
+    palette_check(main, ws, cx).await?;
 
     global_item(cx, &app, "About cadApp", "app.about").await?;
     let mut panel = None;
@@ -932,7 +1106,7 @@ pub async fn menu_check(
     theme_check(ws, cx).await?;
     view_check(main, ws, cx).await?;
     window_zoom_check(ws, cx).await?;
-    app_check(main, cx).await?;
+    app_check(main, ws, cx).await?;
     let saved = PasteboardSnapshot::take();
     let edit = edit_check(main, cx).await;
     match saved.restore() {

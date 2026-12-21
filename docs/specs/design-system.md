@@ -325,9 +325,9 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 
 ### 10.11 Command palette (cmd-K)
 - **Anatomy:** centered `surface.overlay` panel, 560 pt wide, `radius.popover`, `elevation.3`, search field (`size.control.large`) over a result list of rows with icon, title, optional category in `text.secondary`, and shortcut as a `kbd` chip. Backdrop is `surface.scrim`. Appears with fade and 4 pt rise `motion.base`.
-- **Behavior:** fuzzy ranking over the command registry (ADR 0008); unavailable commands are shown dimmed with the reason ("Available in a later version"); recent commands first when the query is empty; empty results show "No commands match".
+- **Behavior:** fuzzy ranking over the command registry (ADR 0008); unavailable commands are shown dimmed with the reason ("Available in a later version"); recent commands first when the query is empty (not built in Phase 2: the interim order is by usefulness, View panels and Zoom to fit first, then Appearance, Window, Edit, App, and the not-yet-built modeling commands last, so the first highlighted row is a command a beginner wants; ties keep registry order); empty results show "No commands match". A row that can run shows its group in an 88 pt right-aligned column and its shortcut chip in a 72 pt right-aligned column, so both line up down the list; a dimmed row shows its reason (`caption`, `text.tertiary`, at most 200 pt wide) at the trailing edge and is skipped by the arrows. The query text starts at the same x as the row titles. The shortcut text ("⌘K") is also a search keyword. Help > Keyboard Shortcuts opening the palette is interim: a dedicated shortcuts sheet may replace it, and the palette leaves that command and the palette command itself out of its rows. The shortcut chip is `control.fill` with `footnote` text. The query is `body`; the panel sits 80 pt below the top of the window.
 - **Keyboard:** cmd-K opens and toggles; Up/Down move the highlight; Return runs; Escape closes and restores focus; cmd-1..9 optional later.
-- **A11y:** combobox plus listbox pattern; the highlighted row is announced with its title, category, and shortcut; the result count is announced as it changes **[spike R3]**.
+- **A11y:** combobox plus listbox pattern; the highlighted row is announced with its title, category, and shortcut; the result count and the highlighted command are announced through a polite live region (GPUI can't report an active descendant outside the focused node's subtree).
 
 ### 10.12 Settings window
 - Separate window opened by cmd-comma, Phase 2 scope: **Appearance** only (Theme: System, Light, Dark as a segmented control with a live preview; no accent option; Units shows "Millimeters" as fixed text). Page uses `surface.window`, groups on `surface.raised`, `title2` page title.
@@ -368,6 +368,7 @@ Tone: short, plain words, active voice, no jargon (say "shape" or "part" before 
 | Settings from a newer version | Toast (info) | "Your settings were saved by a newer version of cadApp. Changes you make now won't be saved." |
 | Settings could not be saved | Toast (error, once until a save succeeds) | "cadApp couldn't save your settings. Changes will last until you quit." |
 | Feature not built yet | Palette, menus | Item dimmed; help text "Available in a later version" |
+| Text-editing command with no text field focused (cut, copy, paste, select all, undo, redo) | Palette, menus | Item dimmed; help text "Select a text field first" |
 
 Loading: an inline 16 pt spinner for operations over 300 ms and a skeleton row (`gpui-component` `skeleton`, tinted `control.fill`) for lists; nothing blocks the window.
 
@@ -389,6 +390,7 @@ Keyboard map. The command registry (ADR 0008) is authoritative; menus, the palet
 | `app.settings` | `cmd-,` (native) | none (global) |
 | `app.theme_system`, `app.theme_light`, `app.theme_dark` | none (View > Appearance menu with a check mark, palette, Settings window) | none (global) |
 | `app.about` | none (App menu) | none (global) |
+| `app.keyboard_shortcuts` | none (Help menu: opens the palette) | none (global) |
 | `view.toggle_sidebar` | `ctrl-cmd-s` (menu: Show/Hide Sidebar) | Workspace |
 | `view.toggle_inspector` | `cmd-alt-i` (menu: Show/Hide Inspector) | Workspace |
 | `view.toggle_timeline` | none for now (menu: Show/Hide Timeline; palette) | Workspace |

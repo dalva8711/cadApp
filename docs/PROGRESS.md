@@ -4,6 +4,19 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-20: Phase 2 task 2.30 done (command palette ⌘K)
+- `cad_ui::palette::CommandPalette` is our own overlay: a search field built on the input engine, plus a list with icon, title, group, shortcut chip or the reason a row is unavailable. Ranking is pure (`palette/rank.rs`). Motion is a fade and rise; a11y covers Dialog, ListBox and options, plus a polite live region.
+- `cad-app`:
+  - `commands/palette.rs` builds the rows from the registry.
+  - The workspace opens the palette from ⌘K, View > Command Palette or Help > Keyboard Shortcuts (a new `app.keyboard_shortcuts`), restores focus when it closes, re-checks availability, and runs commands through the same dispatch as the menus.
+- Tests:
+  - Ranking unit tests and proptests; 12+ palette interaction tests; 4 goldens in both themes.
+  - Real-workspace tests: "dark" and Return switches the theme, F6 and Tab stay in the palette, the restore falls back to the viewport, ⌘K from another window, and disabled commands never run.
+  - SELFTEST checks the menu item, a real ⌘K and the Help item. Mutation-checked.
+- Reviews: code-reviewer and ui-designer approved after one fix round.
+  - Blocker fixed: F6 left a stranded palette.
+  - Also fixed: the Tab trap never worked; typed text was bold; Edit rows gave the wrong reason; About was the default row.
+
 ## 2026-12-15: Phase 2 task 2.26 done (inspector panel)
 - `cad_ui::inspector::InspectorPanel` renders `InspectorModel` sections: number rows (keyed `NumberField` entities kept across renders, settled before they are dropped), a new `cad_ui::switch::Switch`, segmented choice rows (`.fill()`), static text rows ("Unavailable" for bad values), and the empty state. `RowFrame` is reusable for the Phase 6 specs panel.
 - `InspectorEvent::PreviewEnd` makes the end of a preview explicit (ADR 0007 note).

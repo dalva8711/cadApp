@@ -9,6 +9,7 @@ pub mod inspector;
 pub mod model;
 pub mod motion;
 pub mod number_field;
+pub mod palette;
 pub mod segmented;
 pub mod shell;
 pub mod switch;

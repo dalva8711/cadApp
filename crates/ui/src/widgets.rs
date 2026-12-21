@@ -124,6 +124,8 @@ pub enum Glyph {
     Fillet,
     /// Export to a file for the slicer.
     Export,
+    /// A magnifying glass (search fields).
+    Search,
 }
 
 impl Glyph {
@@ -154,6 +156,7 @@ impl Glyph {
             Self::Revolve => IconName::Rotate3d,
             Self::Fillet => IconName::SquareRoundCorner,
             Self::Export => IconName::Share,
+            Self::Search => IconName::Search,
         }
     }
 }
@@ -181,6 +184,7 @@ impl gpui::AssetSource for AppAssets {
 /// Initialise the component library. Call once at startup.
 pub fn init(cx: &mut gpui::App) {
     gpui_component::init(cx);
+    crate::palette::bind_keys(cx);
 }
 
 /// The text of the live key binding of `action`, such as `⌃⌘S`, read from the app's keymap (so
@@ -248,6 +252,15 @@ pub fn tooltip(
 /// A new single-line input state (text engine, caret, selection, undo) for a field of our own.
 pub fn new_input_state(window: &mut Window, cx: &mut gpui::Context<InputState>) -> InputState {
     InputState::new(window, cx)
+}
+
+/// A new single-line input state that shows `placeholder` while empty (a search field).
+pub fn new_search_state(
+    placeholder: &'static str,
+    window: &mut Window,
+    cx: &mut gpui::Context<InputState>,
+) -> InputState {
+    InputState::new(window, cx).placeholder(placeholder)
 }
 
 /// The bare text element of an input: no frame, border, fill, padding or focus ring (the owner

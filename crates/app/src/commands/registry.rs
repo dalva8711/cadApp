@@ -9,7 +9,7 @@ use gpui::{Action, OsAction};
 
 use super::{
     Availability, Binding, BindingSource, Category, CommandId, CommandKind, CommandSpec,
-    KeyContext, LATER_VERSION,
+    KeyContext, LATER_VERSION, NEEDS_TEXT_FIELD,
 };
 use crate::app_state::AppState;
 
@@ -25,6 +25,7 @@ gpui::actions!(
         ThemeLight,
         ThemeDark,
         About,
+        KeyboardShortcuts,
         ToggleSidebar,
         ToggleInspector,
         ToggleTimeline,
@@ -64,7 +65,7 @@ fn text_input_only(state: &AppState) -> Availability {
     if state.text_input_focused {
         Availability::Enabled
     } else {
-        Availability::Disabled(LATER_VERSION)
+        Availability::Disabled(NEEDS_TEXT_FIELD)
     }
 }
 
@@ -145,6 +146,17 @@ pub static COMMANDS: &[CommandSpec] = &[
             Category::View,
             CommandKind::Ui,
             act::<CommandPalette>,
+        )
+    },
+    // Help. Opens the command palette, which lists every command with its shortcut (task 2.30).
+    CommandSpec {
+        keywords: &["keys", "hotkeys", "bindings", "keyboard"],
+        ..row(
+            "app.keyboard_shortcuts",
+            "Keyboard shortcuts",
+            Category::Help,
+            CommandKind::Ui,
+            act::<KeyboardShortcuts>,
         )
     },
     // Edit.

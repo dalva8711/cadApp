@@ -100,7 +100,7 @@ fn command_nodes(
 
 /// Builds the menu tree, in [`Category::MENU_ORDER`]. Commands for which `visible` is false
 /// (availability `Hidden`) are left out; `Category::None` commands are never in the menu bar.
-/// Every menu appears; Help is empty in Phase 2 (macOS adds its search field).
+/// Every menu appears; Help holds Keyboard Shortcuts (macOS adds its search field).
 pub fn menu_tree(visible: impl Fn(&CommandSpec) -> bool) -> Vec<MenuModel> {
     use NativeItem::{CloseWindow, HideApp, HideOthers, Minimize, Quit, ShowAll, Zoom};
     let natives = |items: &[NativeItem]| items.iter().map(|&n| MenuNode::Native(n)).collect();

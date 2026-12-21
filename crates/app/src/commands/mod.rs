@@ -8,6 +8,7 @@
 //! - [`registry`]: the table, the GPUI action types and the retired IDs.
 //! - [`keymap`]: `KeyBinding`s built from each `default_binding`.
 //! - [`menu`]: the menu-bar model and its conversion to `gpui::Menu` (task 2.31).
+//! - [`palette`]: the command palette's rows (task 2.30).
 //! - [`native_items`]: the standard macOS items that aren't registry commands (Hide, Quit, ...).
 //! - [`global`]: the `app.*` global listeners.
 //! - [`surfaces`]: command references held by other surfaces (toolbar, context menus).
@@ -23,6 +24,7 @@ pub mod global;
 pub mod keymap;
 pub mod menu;
 pub mod native_items;
+pub mod palette;
 pub mod registry;
 pub mod surfaces;
 
@@ -192,6 +194,9 @@ pub enum Availability {
 
 /// The reason shown for commands that arrive in a later phase.
 pub const LATER_VERSION: &str = "Available in a later version";
+
+/// The reason shown for the text-editing commands while no text field has focus.
+pub const NEEDS_TEXT_FIELD: &str = "Select a text field first";
 
 /// How a command runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

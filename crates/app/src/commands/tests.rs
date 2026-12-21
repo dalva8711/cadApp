@@ -412,7 +412,7 @@ fn menu_tree_order_and_grouping() {
                 "Focus Previous Region",
             ],
         ),
-        ("Help", vec![]),
+        ("Help", vec!["Keyboard Shortcuts"]),
     ];
     let got: Vec<(&str, Vec<&str>)> = got
         .iter()
@@ -658,12 +658,12 @@ fn inv08_doc_commands_disabled_in_phase_2(cx: &mut TestAppContext) {
                 if ui || (input_routed && s.text_input_focused) {
                     assert_eq!(a, Availability::Enabled, "`{}` in {name}", c.id);
                 } else {
-                    assert_eq!(
-                        a,
-                        Availability::Disabled(LATER_VERSION),
-                        "`{}` in {name}",
-                        c.id
-                    );
+                    let reason = if input_routed {
+                        NEEDS_TEXT_FIELD
+                    } else {
+                        LATER_VERSION
+                    };
+                    assert_eq!(a, Availability::Disabled(reason), "`{}` in {name}", c.id);
                 }
             }
         }
@@ -1149,4 +1149,381 @@ fn edit_and_view_validation_in_the_real_workspace(cx: &mut TestAppContext) {
             );
         }
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The command palette (task 2.30), in the real workspace
+
+/// Installs the registry with the real sink, so `app.*` commands reach the workspace.
+fn install_real(cx: &mut App) {
+    cad_ui::widgets::init(cx);
+    install(cx, &crate::workspace::app_command_sink());
+    crate::settings::app::install(
+        &std::env::temp_dir().join(format!("cadapp-palette-test-{}", std::process::id())),
+        cx,
+    );
+}
+
+struct Open<'a> {
+    ws: gpui::Entity<crate::workspace::Workspace>,
+    vcx: &'a mut gpui::VisualTestContext,
+}
+
+fn open_workspace(cx: &mut TestAppContext) -> Open<'_> {
+    cx.update(install_real);
+    let slot = Rc::new(RefCell::new(None));
+    let out = Rc::clone(&slot);
+    let window = cx.add_window(move |window, cx| {
+        let ws = cx.new(|cx| crate::workspace::Workspace::new(window, cx));
+        *out.borrow_mut() = Some(ws.clone());
+        cad_ui::Root::new(ws, window, cx)
+    });
+    let vcx = gpui::VisualTestContext::from_window(window.into(), cx).into_mut();
+    vcx.run_until_parked();
+    let ws = slot.borrow_mut().take().expect("workspace");
+    vcx.update(|window, cx| {
+        window.activate_window();
+        let _ = cx;
+    });
+    vcx.run_until_parked();
+    Open { ws, vcx }
+}
+
+impl Open<'_> {
+    fn palette_open(&self) -> bool {
+        self.ws.read_with(&*self.vcx, |w, _| w.palette_open())
+    }
+
+    fn keys(&mut self, keys: &str) {
+        self.vcx.simulate_keystrokes(keys);
+        self.vcx.run_until_parked();
+    }
+
+    fn theme(&self) -> crate::settings::ThemePref {
+        self.ws.read_with(&*self.vcx, |w, _| w.theme_pref())
+    }
+
+    fn last_command(&mut self) -> Option<&'static str> {
+        self.vcx.update(|_, cx| {
+            cx.try_global::<crate::workspace::AppCommandLog>()
+                .and_then(|l| l.last)
+                .map(CommandId::as_str)
+        })
+    }
+
+    fn focused_region(&mut self) -> Option<cad_ui::shell::Region> {
+        let ws = self.ws.clone();
+        self.vcx
+            .update(|window, cx| ws.read(cx).focused_region(window, cx))
+    }
+
+    fn visible(&self) -> Vec<String> {
+        self.ws.read_with(&*self.vcx, |w, cx| {
+            w.palette().map_or_else(Vec::new, |p| {
+                p.read(cx)
+                    .visible_ids()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            })
+        })
+    }
+}
+
+/// Acceptance (task 2.30): a synthetic cmd-K opens the palette; typing "dark" then Enter runs
+/// `app.theme_dark`, and the theme changes; the palette is closed afterwards.
+#[gpui::test]
+fn cmd_k_then_dark_then_enter_switches_to_the_dark_theme(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    assert!(!o.palette_open());
+    o.keys("cmd-k");
+    assert!(o.palette_open(), "cmd-k opens the palette");
+    o.vcx.simulate_input("dark");
+    o.vcx.run_until_parked();
+    assert_eq!(
+        o.visible().first().map(String::as_str),
+        Some("app.theme_dark")
+    );
+    o.keys("enter");
+    assert!(!o.palette_open(), "running a command closes the palette");
+    assert_eq!(o.last_command(), Some("app.theme_dark"));
+    assert_eq!(o.theme(), crate::settings::ThemePref::Dark);
+    assert!(o.ws.read_with(&*o.vcx, |w, _| w.is_dark()));
+}
+
+/// cmd-K toggles; Escape closes and focus goes back to the region that had it.
+#[gpui::test]
+fn escape_and_cmd_k_close_the_palette_and_restore_focus(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    let ws = o.ws.clone();
+    o.vcx.update(|window, cx| {
+        ws.update(cx, |w, cx| {
+            w.focus_region(cad_ui::shell::Region::Sidebar, window, cx);
+        });
+    });
+    o.vcx.run_until_parked();
+    assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
+    o.keys("cmd-k");
+    assert!(o.palette_open());
+    assert_eq!(o.focused_region(), None, "focus is in the palette's field");
+    o.keys("escape");
+    assert!(!o.palette_open());
+    assert_eq!(
+        o.focused_region(),
+        Some(cad_ui::shell::Region::Sidebar),
+        "focus returns to where it was"
+    );
+    // cmd-K toggles.
+    o.keys("cmd-k");
+    assert!(o.palette_open());
+    o.keys("cmd-k");
+    assert!(!o.palette_open());
+    assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
+}
+
+/// Help > Keyboard Shortcuts opens the palette (and does not toggle it shut).
+#[gpui::test]
+fn keyboard_shortcuts_opens_the_palette(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    let action = || (get("app.keyboard_shortcuts").unwrap().action)();
+    o.vcx
+        .update(|window, cx| window.dispatch_action(action(), cx));
+    o.vcx.run_until_parked();
+    assert!(o.palette_open());
+    o.vcx
+        .update(|window, cx| window.dispatch_action(action(), cx));
+    o.vcx.run_until_parked();
+    assert!(
+        o.palette_open(),
+        "a second Keyboard Shortcuts keeps it open"
+    );
+    assert_eq!(o.last_command(), Some("app.keyboard_shortcuts"));
+}
+
+/// A view command run from the palette reaches the workspace's own listener (focus is restored
+/// first, then the action is dispatched like a keystroke's).
+#[gpui::test]
+fn a_view_command_runs_from_the_palette(cx: &mut TestAppContext) {
+    use cad_ui::shell::Panel;
+    let mut o = open_workspace(cx);
+    let sidebar_open = |o: &mut Open<'_>| {
+        let ws = o.ws.clone();
+        o.vcx
+            .update(|window, cx| ws.read(cx).layout(window, cx).is_open(Panel::Sidebar))
+    };
+    assert!(sidebar_open(&mut o));
+    o.keys("cmd-k");
+    o.vcx.simulate_input("toggle sidebar");
+    o.vcx.run_until_parked();
+    assert_eq!(
+        o.visible().first().map(String::as_str),
+        Some("view.toggle_sidebar")
+    );
+    o.keys("enter");
+    assert!(!o.palette_open());
+    assert!(!sidebar_open(&mut o), "the sidebar closed");
+}
+
+/// A command that can't run is listed with its reason, never highlighted, and does nothing on
+/// Enter. A global listener for its action proves it is never dispatched, even for a row that
+/// went stale (the workspace checks availability again).
+#[gpui::test]
+fn a_disabled_command_cannot_run(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    let fired = Rc::new(std::cell::Cell::new(0_u32));
+    let count = Rc::clone(&fired);
+    o.vcx.update(|_, cx| {
+        cx.on_action(move |_: &registry::Extrude, _| count.set(count.get() + 1));
+    });
+    // The listener is live: dispatching the action reaches it.
+    o.vcx.update(|window, cx| {
+        window.dispatch_action((get("feature.extrude").unwrap().action)(), cx);
+    });
+    o.vcx.run_until_parked();
+    assert_eq!(fired.get(), 1, "the probe listener works");
+    fired.set(0);
+
+    o.keys("cmd-k");
+    o.vcx.simulate_input("extrude");
+    o.vcx.run_until_parked();
+    assert_eq!(o.visible(), ["feature.extrude"]);
+    o.keys("enter");
+    assert!(
+        o.palette_open(),
+        "Enter on a dimmed row leaves the palette open"
+    );
+    assert_eq!(fired.get(), 0, "Enter on a dimmed row dispatched it");
+    // The workspace's own check, for a row that went stale.
+    let ws = o.ws.clone();
+    o.vcx.update(|window, cx| {
+        ws.update(cx, |w, cx| {
+            w.run_palette_command("feature.extrude", window, cx);
+        });
+    });
+    o.vcx.run_until_parked();
+    assert!(!o.palette_open());
+    assert_eq!(fired.get(), 0, "a stale row dispatched it");
+}
+
+/// F6 and Shift-F6 (region cycling), Tab and Shift-Tab do nothing while the palette is open: it
+/// stays open with the search field focused.
+#[gpui::test]
+fn focus_keys_do_not_leave_the_open_palette(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    o.keys("cmd-k");
+    for key in ["f6", "shift-f6", "tab", "shift-tab"] {
+        o.keys(key);
+        assert!(o.palette_open(), "{key} closed the palette");
+        assert_eq!(o.focused_region(), None, "{key} moved focus to a region");
+        let ws = o.ws.clone();
+        let in_field = o.vcx.update(|window, cx| {
+            let palette = ws.read(cx).palette().cloned();
+            palette.is_some_and(|p| p.read(cx).input_focus(cx).is_focused(window))
+        });
+        assert!(in_field, "{key} took focus out of the search field");
+    }
+}
+
+/// A panel toggled while the palette is open: if focus was on it, closing falls back to the
+/// viewport instead of a region that is no longer drawn.
+#[gpui::test]
+fn closing_restores_to_the_viewport_when_the_old_region_went(cx: &mut TestAppContext) {
+    use cad_ui::shell::Region;
+    let mut o = open_workspace(cx);
+    let ws = o.ws.clone();
+    o.vcx.update(|window, cx| {
+        ws.update(cx, |w, cx| w.focus_region(Region::Sidebar, window, cx));
+    });
+    o.vcx.run_until_parked();
+    o.keys("cmd-k");
+    o.keys("ctrl-cmd-s");
+    assert!(o.palette_open(), "the shortcut doesn't close the palette");
+    o.keys("escape");
+    assert!(!o.palette_open());
+    assert_eq!(o.focused_region(), Some(Region::Viewport));
+}
+
+/// cmd-K from another window (Settings) brings the main window forward with the palette open
+/// and the field focused; it toggles shut only when the main window is the active one.
+#[gpui::test]
+fn cmd_k_from_another_window_does_not_close_the_palette(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    o.keys("cmd-k");
+    assert!(o.palette_open());
+    o.vcx.deactivate_window();
+    let other = o.vcx.cx.add_empty_window();
+    other.update(|window, cx| {
+        window.dispatch_action((get("app.command_palette").unwrap().action)(), cx);
+    });
+    other.run_until_parked();
+    assert!(
+        o.palette_open(),
+        "cmd-K from another window doesn't close the palette"
+    );
+    let ws = o.ws.clone();
+    let active_in_field = o.vcx.update(|window, cx| {
+        let palette = ws.read(cx).palette().cloned();
+        window.is_window_active()
+            && palette.is_some_and(|p| p.read(cx).input_focus(cx).is_focused(window))
+    });
+    assert!(
+        active_in_field,
+        "the main window is forward with the field focused"
+    );
+    // Now it is active, cmd-K toggles it shut.
+    o.keys("cmd-k");
+    assert!(!o.palette_open());
+}
+
+/// A click outside the panel closes it, and focus is restored.
+#[gpui::test]
+fn a_click_outside_closes_the_palette(cx: &mut TestAppContext) {
+    let mut o = open_workspace(cx);
+    o.keys("cmd-k");
+    assert!(o.palette_open());
+    o.vcx.simulate_click(
+        gpui::point(gpui::px(8.0), gpui::px(700.0)),
+        Modifiers::none(),
+    );
+    o.vcx.run_until_parked();
+    assert!(!o.palette_open());
+}
+
+/// The rows come from the registry: every command except the two that only open the palette, in
+/// the order of an empty query (what a beginner reaches for first), with the reason when disabled
+/// and the live shortcut (which also finds the command).
+#[gpui::test]
+fn palette_rows_mirror_the_registry(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        install_real(cx);
+        let state = cx.new(|cx| AppState::new(SettingsHandle::global(cx), cx));
+        let items = palette::items(state.read(cx), cx);
+        let got: Vec<&str> = items.iter().map(|i| i.id.as_ref()).collect();
+        assert_eq!(
+            got,
+            [
+                "view.toggle_sidebar",
+                "view.toggle_inspector",
+                "view.toggle_timeline",
+                "view.zoom_to_fit",
+                "app.theme_system",
+                "app.theme_light",
+                "app.theme_dark",
+                "window.focus_next_region",
+                "window.focus_prev_region",
+                "edit.undo",
+                "edit.redo",
+                "edit.cut",
+                "edit.copy",
+                "edit.paste",
+                "edit.select_all",
+                "app.about",
+                "app.settings",
+                "sketch.new",
+                "feature.extrude",
+                "feature.revolve",
+                "feature.fillet",
+                "export.stl",
+                "export.3mf",
+            ]
+        );
+        let expected: HashSet<&str> = all()
+            .iter()
+            .map(|c| c.id.as_str())
+            .filter(|id| !palette::LEFT_OUT.contains(id))
+            .collect();
+        assert_eq!(got.iter().copied().collect::<HashSet<_>>(), expected);
+        let by_id = |id: &str| items.iter().find(|i| i.id == id).expect(id);
+        assert_eq!(
+            by_id("feature.extrude").unavailable.as_deref(),
+            Some(LATER_VERSION)
+        );
+        assert_eq!(
+            by_id("edit.cut").unavailable.as_deref(),
+            Some(NEEDS_TEXT_FIELD),
+            "a text-editing command needs a text field, not a later version"
+        );
+        assert_eq!(by_id("app.theme_dark").unavailable, None);
+        assert_eq!(by_id("view.zoom_to_fit").shortcut.as_deref(), Some("⌘0"));
+        assert!(
+            by_id("view.zoom_to_fit")
+                .keywords
+                .iter()
+                .any(|k| k.as_ref() == "⌘0"),
+            "the shortcut is a search keyword"
+        );
+        assert_eq!(by_id("app.theme_dark").group, "Appearance");
+        assert_eq!(by_id("sketch.new").group, "Model");
+        assert_eq!(by_id("export.stl").group, "Export");
+        // Titles stay sentence case in the palette.
+        assert_eq!(by_id("view.zoom_to_fit").title, "Zoom to fit");
+    });
+}
+
+/// Every command has a group label for the palette's trailing column.
+#[test]
+fn the_palette_group_covers_every_command() {
+    for c in all() {
+        assert!(!palette::group(c).is_empty(), "`{}`", c.id);
+    }
 }

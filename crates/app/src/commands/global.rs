@@ -9,7 +9,9 @@ use std::rc::Rc;
 
 use gpui::{Action, App};
 
-use super::registry::{About, CommandPalette, Settings, ThemeDark, ThemeLight, ThemeSystem};
+use super::registry::{
+    About, CommandPalette, KeyboardShortcuts, Settings, ThemeDark, ThemeLight, ThemeSystem,
+};
 use super::{CommandId, for_type};
 
 /// Runs an app-global command. Receives the command's ID; never sees GPUI action types.
@@ -24,6 +26,7 @@ const LISTENERS: &[fn(&mut App, &CommandSink)] = &[
     listen::<ThemeLight>,
     listen::<ThemeDark>,
     listen::<About>,
+    listen::<KeyboardShortcuts>,
 ];
 
 /// Resolves the command once, at registration, so dispatch neither boxes nor searches.

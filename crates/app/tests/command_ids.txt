@@ -3,6 +3,7 @@
 # Changing this file needs code-review sign-off.
 app.about live
 app.command_palette live
+app.keyboard_shortcuts live
 app.settings live
 app.theme_dark live
 app.theme_light live

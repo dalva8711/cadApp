@@ -13,6 +13,7 @@ use crate::toolbar;
 use crate::viewport::Viewport;
 use cad_ui::inspector::InspectorPanel;
 use cad_ui::model::{InspectorEvent, TreeEvent, fixtures::Fixture};
+use cad_ui::palette::{CommandPalette, PaletteEvent};
 use cad_ui::shell::{
     self, Layout, LayoutRequest, Panel, PanelIntent, Region, RegionBounds, Shell, ShellEvent,
     ShellFocus,
@@ -57,12 +58,24 @@ pub struct Workspace {
     /// What the menu bar was last built from; it is rebuilt when this changes.
     menu_inputs: Option<MenuInputs>,
     _app_subscription: Subscription,
+    /// The open command palette, if any (task 2.30).
+    palette: Option<OpenPalette>,
     /// The inspector view (it keeps the number fields between frames).
     inspector: Entity<InspectorPanel>,
     /// What the inspector shows and the user's edits to it (a UI fixture in Phase 2).
     inspector_state: InspectorState,
     _selection_subscription: Subscription,
     _inspector_subscription: Subscription,
+}
+
+/// An open command palette and where focus goes when it closes.
+struct OpenPalette {
+    view: Entity<CommandPalette>,
+    restore_focus: Option<gpui::WeakFocusHandle>,
+    /// The region that held focus, so a region that has gone by the time the palette closes
+    /// isn't focused.
+    restore_region: Option<Region>,
+    _subscription: Subscription,
 }
 
 /// The main window's workspace, so `app.*` commands (global listeners) can reach it.
@@ -111,9 +124,18 @@ pub fn theme_command(pref: ThemePref) -> &'static str {
     }
 }
 
+/// What an `app.*` command does to the main window.
+enum WindowEffect {
+    Theme(ThemePref),
+    /// Open the palette; `toggle` closes it when it is already open (cmd-K, not Help).
+    Palette {
+        toggle: bool,
+    },
+}
+
 /// The sink for the `app.*` global commands (ADR 0008). The theme commands change the main
-/// window's theme and About shows the standard panel; the palette and settings commands arrive
-/// with tasks 2.30 and 2.34.
+/// window's theme, About shows the standard panel, and the palette commands open or close the
+/// command palette; the settings command arrives with task 2.34.
 pub fn app_command_sink() -> crate::commands::global::CommandSink {
     Rc::new(|id, cx| {
         {
@@ -121,10 +143,12 @@ pub fn app_command_sink() -> crate::commands::global::CommandSink {
             log.last = Some(id);
             log.runs = log.runs.saturating_add(1);
         }
-        let pref = match id.as_str() {
-            "app.theme_system" => ThemePref::System,
-            "app.theme_light" => ThemePref::Light,
-            "app.theme_dark" => ThemePref::Dark,
+        let effect = match id.as_str() {
+            "app.theme_system" => WindowEffect::Theme(ThemePref::System),
+            "app.theme_light" => WindowEffect::Theme(ThemePref::Light),
+            "app.theme_dark" => WindowEffect::Theme(ThemePref::Dark),
+            "app.command_palette" => WindowEffect::Palette { toggle: true },
+            "app.keyboard_shortcuts" => WindowEffect::Palette { toggle: false },
             "app.about" => {
                 // Outside the app borrow, like the other AppKit window calls (ADR 0008 note).
                 cx.spawn(async move |_| {
@@ -145,7 +169,10 @@ pub fn app_command_sink() -> crate::commands::global::CommandSink {
         // updating the key window, and updating that same window here would fail (silently).
         cx.defer(move |cx| {
             let updated = handle.update(cx, |_, window, cx| {
-                ws.update(cx, |w, cx| w.set_theme_pref(pref, window, cx))
+                ws.update(cx, |w, cx| match effect {
+                    WindowEffect::Theme(pref) => w.set_theme_pref(pref, window, cx),
+                    WindowEffect::Palette { toggle } => w.open_palette(toggle, window, cx),
+                })
             });
             if let Err(e) = updated.and_then(|inner| inner) {
                 eprintln!("`{id}`: the main window could not be updated: {e}");
@@ -252,6 +279,7 @@ impl Workspace {
             last_window_title: String::new(),
             text_input_watch: app_state::TextInputWatch::default(),
             menu_inputs: None,
+            palette: None,
             _app_subscription: app_subscription,
             inspector,
             inspector_state: InspectorState::new(fixture.inspector()),
@@ -304,6 +332,106 @@ impl Workspace {
         self.apply_theme(window, cx);
         // The menu bar's check mark follows on the next render (`sync_menus`).
         cx.notify();
+    }
+
+    /// Whether the command palette is open.
+    pub fn palette_open(&self) -> bool {
+        self.palette.is_some()
+    }
+
+    /// The open command palette (tests and SELFTEST read it).
+    pub fn palette(&self) -> Option<&Entity<CommandPalette>> {
+        self.palette.as_ref().map(|p| &p.view)
+    }
+
+    /// `app.command_palette` (`toggle`) and `app.keyboard_shortcuts`: opens the palette over the
+    /// window, remembering where focus was. When it is already open, `toggle` closes it only if
+    /// this window is the active one; from another window (Settings) it brings this window
+    /// forward with the search field focused. Without `toggle` it never closes.
+    pub fn open_palette(&mut self, toggle: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let was_active = window.is_window_active();
+        if let Some(open) = &self.palette {
+            if toggle && was_active {
+                self.close_palette(window, cx);
+            } else {
+                let view = open.view.clone();
+                window.activate_window();
+                view.update(cx, |p, cx| p.focus_input(window, cx));
+            }
+            return;
+        }
+        // The Settings window may be key (the command is global): the palette is in this one.
+        window.activate_window();
+        let restore_focus = window.focused(cx).map(|f| f.downgrade());
+        let restore_region = self.focused_region(window, cx);
+        let items = crate::commands::palette::items(self.app.read(cx), cx);
+        let colors = theme::colors(self.dark, self.material);
+        let view = cx.new(|cx| CommandPalette::new(items, colors, window, cx));
+        let subscription = cx.subscribe_in(
+            &view,
+            window,
+            |this, _, event: &PaletteEvent, window, cx| match event {
+                PaletteEvent::Run(id) => this.run_palette_command(id, window, cx),
+                PaletteEvent::Dismiss => this.close_palette(window, cx),
+            },
+        );
+        view.update(cx, |p, cx| p.focus_input(window, cx));
+        self.palette = Some(OpenPalette {
+            view,
+            restore_focus,
+            restore_region,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    /// Closes the palette and puts focus back where it was. If that region has gone meanwhile
+    /// (a panel was toggled while the palette was open) focus goes to the viewport; if nothing
+    /// was focused, to the window.
+    pub fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.palette.take() else {
+            return;
+        };
+        let gone = open
+            .restore_region
+            .is_some_and(|r| !self.layout(window, cx).is_visible(r));
+        if gone {
+            self.focus_region(Region::Viewport, window, cx);
+        } else if let Some(handle) = open.restore_focus.and_then(|weak| weak.upgrade()) {
+            window.focus(&handle, cx);
+        } else {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The palette chose a command: close it, then dispatch the command's action the way the
+    /// menu bar and a keystroke do (so the same listeners run), after the palette's own event
+    /// handling has finished.
+    pub(crate) fn run_palette_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let spec = crate::commands::get(id);
+        // The palette dims commands that can't run and ignores them, so this only matters for a
+        // row that went stale while the palette was open (the command's availability changed).
+        // It runs while the palette's own field still has focus, so `edit.*` commands pass here
+        // even if the restored target isn't a text field; those rows were already dimmed with
+        // the "needs a text field" reason when the palette opened, so they can't be chosen.
+        let runnable = spec.is_some_and(|spec| {
+            !matches!(
+                (spec.availability)(self.app.read(cx)),
+                crate::commands::Availability::Disabled(_) | crate::commands::Availability::Hidden
+            )
+        });
+        self.close_palette(window, cx);
+        if let (Some(spec), true) = (spec, runnable) {
+            window.defer(cx, move |window, cx| {
+                window.dispatch_action((spec.action)(), cx);
+            });
+        }
     }
 
     /// The appearance the user chose (View > Appearance shows it checked).
@@ -428,6 +556,11 @@ impl Workspace {
         theme::apply_theme_colors(follow.dark, self.material, follow.colors, window, cx);
         self.viewport
             .update(cx, |v, cx| v.set_dark(follow.dark, cx));
+        if let Some(open) = &self.palette {
+            open.view.update(cx, |p, cx| {
+                p.set_colors(theme::colors(follow.dark, self.material), cx);
+            });
+        }
         cx.notify();
     }
 
@@ -582,6 +715,10 @@ impl Workspace {
 
     /// `window.focus_next_region` / `window.focus_prev_region` (F6, shift-F6).
     fn cycle_focus(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // The palette keeps focus until it closes.
+        if self.palette.is_some() {
+            return;
+        }
         let layout = self.layout(window, cx);
         let current = self.focused_region(window, cx);
         if let Some(next) = shell::cycle_region(current, forward, |r| layout.is_visible(r)) {
@@ -647,6 +784,7 @@ impl Render for Workspace {
         self.inspector
             .update(cx, |p, cx| p.set_model(inspector_model, tokens, window, cx));
         let timeline = shell::timeline_content(&tokens, &Fixture::Empty.timeline());
+        let palette = self.palette.as_ref().map(|p| p.view.clone());
         div()
             .id("workspace")
             .key_context("Workspace")
@@ -698,5 +836,6 @@ impl Render for Workspace {
                 .inspector(self.inspector.clone())
                 .timeline(timeline),
             )
+            .children(palette)
     }
 }
