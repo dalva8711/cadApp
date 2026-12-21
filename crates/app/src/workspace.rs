@@ -10,7 +10,7 @@ use crate::perf;
 use crate::selftest;
 use crate::theme_follow::{self, ThemeFollow};
 use crate::toolbar;
-use crate::viewport::Viewport;
+use crate::viewport::{Viewport, ViewportEvent};
 use cad_ui::inspector::InspectorPanel;
 use cad_ui::model::{InspectorEvent, TreeEvent, fixtures::Fixture};
 use cad_ui::palette::{CommandPalette, PaletteEvent};
@@ -20,13 +20,14 @@ use cad_ui::shell::{
 };
 use cad_ui::theme;
 use cad_ui::theme::TypeStyle as _;
+use cad_ui::toast::{self, ToastEvent, ToastStack};
 use cad_ui::tokens::{self, Material};
 use cad_ui::toolbar::ToolbarNav;
 use cad_ui::tree::Tree;
 use cad_ui::widgets;
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render,
-    Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, div, prelude::*,
+    Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, div, prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -66,6 +67,10 @@ pub struct Workspace {
     inspector_state: InspectorState,
     _selection_subscription: Subscription,
     _inspector_subscription: Subscription,
+    /// The toast stack, fed from the app state's queue on every frame.
+    toasts: Entity<ToastStack>,
+    _toast_subscription: Subscription,
+    _viewport_subscription: Subscription,
 }
 
 /// An open command palette and where focus goes when it closes.
@@ -182,6 +187,18 @@ pub fn app_command_sink() -> crate::commands::global::CommandSink {
 }
 
 impl Workspace {
+    /// Test hook: the toast stack, to check that it re-synced with the queue.
+    #[cfg(test)]
+    pub(crate) fn toast_stack(&self) -> Entity<ToastStack> {
+        self.toasts.clone()
+    }
+
+    /// Test hook: the sidebar's focus handle (anything but the viewport will do).
+    #[cfg(test)]
+    pub(crate) fn sidebar_focus(&self) -> FocusHandle {
+        self.shell_focus.sidebar.clone()
+    }
+
     #[allow(clippy::too_many_lines)]
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let theme_pref = match std::env::var("THEME").as_deref() {
@@ -256,6 +273,25 @@ impl Workspace {
                 }
             },
         );
+        let toasts = cx.new(|_| ToastStack::new(theme::colors(dark, Material::Translucent)));
+        let toast_subscription = cx.subscribe(&toasts, |this, _, event: &ToastEvent, cx| {
+            // Phase 2 toasts have no actions; the stack only asks to dismiss.
+            if let ToastEvent::Dismiss(id) = event {
+                let id = *id;
+                this.app.update(cx, |app, cx| app.dismiss_toast(id, cx));
+            }
+        });
+        // A failed geometry build becomes the "model build failed" error toast.
+        let viewport_subscription = cx.subscribe(
+            &viewport,
+            |this, _, event: &ViewportEvent, cx| match event {
+                ViewportEvent::GeometryFailed { .. } => {
+                    this.app.update(cx, |app, cx| {
+                        app.report_geometry_failure(cx);
+                    });
+                }
+            },
+        );
         let mut this = Self {
             toolbar_nav: ToolbarNav::new(),
             focus: cx.focus_handle(),
@@ -285,6 +321,9 @@ impl Workspace {
             inspector_state: InspectorState::new(fixture.inspector()),
             _selection_subscription: selection_subscription,
             _inspector_subscription: inspector_subscription,
+            toasts,
+            _toast_subscription: toast_subscription,
+            _viewport_subscription: viewport_subscription,
         };
         cx.set_global(MainWindow {
             handle: window.window_handle(),
@@ -734,6 +773,7 @@ impl Focusable for Workspace {
 }
 
 impl Render for Workspace {
+    #[allow(clippy::too_many_lines)]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         app_state::watch_text_input_focus(&self.app, &mut self.text_input_watch, window, cx);
         let tokens = theme::colors(self.dark, self.material);
@@ -785,8 +825,17 @@ impl Render for Workspace {
             .update(cx, |p, cx| p.set_model(inspector_model, tokens, window, cx));
         let timeline = shell::timeline_content(&tokens, &Fixture::Empty.timeline());
         let palette = self.palette.as_ref().map(|p| p.view.clone());
+        let shown_toasts = self.app.read(cx).toasts().shown();
+        let viewport_focus = self.viewport.read(cx).focus_handle(cx);
+        self.toasts.update(cx, |t, cx| {
+            t.set_restore_focus(viewport_focus);
+            t.set_toasts(shown_toasts, tokens, cx);
+        });
+        // The toasts sit at the bottom-centre of the viewport area, above the native view.
+        let (vx, vy, vw, vh) = layout.viewport_rect();
         div()
             .id("workspace")
+            .relative()
             .key_context("Workspace")
             .track_focus(&self.focus)
             .size_full()
@@ -835,6 +884,22 @@ impl Render for Workspace {
                 .sidebar(sidebar_tree)
                 .inspector(self.inspector.clone())
                 .timeline(timeline),
+            )
+            // The overlay itself has no handlers and no background, so it never hears the pointer:
+            // only the cards (which occlude) do, and a press anywhere else reaches the viewport.
+            .child(
+                div()
+                    .absolute()
+                    .left(px(vx))
+                    .top(px(vy))
+                    .w(px(vw))
+                    .h(px(vh))
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .items_center()
+                    .pb(px(toast::BOTTOM_MARGIN))
+                    .child(self.toasts.clone()),
             )
             .children(palette)
     }

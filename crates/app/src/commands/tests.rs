@@ -1104,6 +1104,177 @@ fn panel_toggles_have_show_and_hide_titles() {
     assert_eq!(menu::toggle_title(zoom.id, true), None);
 }
 
+/// A real workspace in a `Root`, with its viewport, app state and toast stack.
+struct ToastWorkspace<'a> {
+    vcx: &'a mut gpui::VisualTestContext,
+    viewport: gpui::Entity<crate::viewport::Viewport>,
+    app: gpui::Entity<crate::app_state::AppState>,
+    stack: gpui::Entity<cad_ui::toast::ToastStack>,
+    workspace: gpui::Entity<crate::workspace::Workspace>,
+}
+
+fn open_toast_workspace(cx: &mut TestAppContext) -> ToastWorkspace<'_> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    // A folder of its own, so no two tests (or runs) share settings.
+    let dir = std::env::temp_dir().join(format!(
+        "cadapp-toast-test-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    cx.update(|cx| {
+        install_all(cx);
+        crate::settings::app::install(&dir, cx);
+    });
+    let (root, vcx) = cx.add_window_view(|window, cx| {
+        let ws = cx.new(|cx| crate::workspace::Workspace::new(window, cx));
+        cad_ui::Root::new(ws, window, cx)
+    });
+    vcx.run_until_parked();
+    let found = root
+        .read_with(&*vcx, |root, cx| {
+            let ws = root
+                .view()
+                .clone()
+                .downcast::<crate::workspace::Workspace>()
+                .ok()?;
+            let r = ws.read(cx);
+            Some((r.viewport.clone(), r.app.clone(), r.toast_stack(), ws))
+        })
+        .expect("workspace");
+    ToastWorkspace {
+        vcx,
+        viewport: found.0,
+        app: found.1,
+        stack: found.2,
+        workspace: found.3,
+    }
+}
+
+fn error_toasts(o: &mut ToastWorkspace) -> usize {
+    o.app.read_with(&*o.vcx, |a, _| {
+        a.toasts()
+            .iter()
+            .filter(|(_, t)| t.kind == cad_ui::model::ToastKind::Error)
+            .count()
+    })
+}
+
+/// Acceptance (2.29): an injected geometry error, reported the way the worker reports it, reaches
+/// the real workspace as exactly one error toast, which the stack then shows, announces and
+/// removes.
+#[gpui::test]
+fn an_injected_geometry_error_shows_exactly_one_error_toast(cx: &mut TestAppContext) {
+    let mut o = open_toast_workspace(cx);
+    assert_eq!(error_toasts(&mut o), 0);
+    let sink = o.viewport.read_with(&*o.vcx, |v, _| v.failure_sink());
+    sink.unbounded_send(crate::geometry::GeometryFailure {
+        reason: "injected".to_owned(),
+    })
+    .expect("listening");
+    o.vcx.run_until_parked();
+    assert_eq!(error_toasts(&mut o), 1, "exactly one error toast, no panic");
+    assert_eq!(
+        o.stack.read_with(&*o.vcx, |s, _| s.items().len()),
+        1,
+        "the stack re-synced with the queue"
+    );
+    o.vcx.simulate_accessibility_activation();
+    o.vcx.run_until_parked();
+    o.vcx.update(|w, _| w.refresh());
+    o.vcx.run_until_parked();
+    let tree = o
+        .vcx
+        .update(|w, _| w.debug_a11y_tree_json())
+        .expect("a11y tree");
+    assert!(
+        tree.contains("Couldn't build your part."),
+        "the toast is drawn and announced"
+    );
+    // The close button removes it, and the stack follows.
+    let at = o
+        .vcx
+        .debug_bounds("toast-close-0")
+        .expect("close button")
+        .center();
+    o.vcx.simulate_click(at, gpui::Modifiers::none());
+    o.vcx.run_until_parked();
+    assert_eq!(error_toasts(&mut o), 0);
+    assert_eq!(o.stack.read_with(&*o.vcx, |s, _| s.items().len()), 0);
+}
+
+/// Review B1 (2.29): a card takes the pointer. A press or scroll on a toast never reaches the
+/// viewport (no focus, no camera), a click on the close button leaves focus where it was, and a
+/// click on the overlay's empty part still reaches the viewport.
+#[gpui::test]
+fn toasts_occlude_the_viewport_but_the_empty_overlay_does_not(cx: &mut TestAppContext) {
+    use gpui::{Focusable as _, Modifiers, ScrollDelta, ScrollEvent, TouchPhase, point, px};
+    let mut o = open_toast_workspace(cx);
+    o.app.update(&mut *o.vcx, |a, cx| {
+        a.notify(
+            cad_ui::model::Toast::new(cad_ui::model::ToastKind::Error, "Couldn't build."),
+            cx,
+        );
+        a.notify(
+            cad_ui::model::Toast::new(cad_ui::model::ToastKind::Info, "Autosave is on."),
+            cx,
+        );
+    });
+    o.vcx.run_until_parked();
+    // Focus is on the sidebar, not the viewport.
+    let workspace = o.workspace.clone();
+    let sidebar = workspace.read_with(&*o.vcx, |w, _| w.sidebar_focus());
+    o.vcx.update(|w, cx| sidebar.focus(w, cx));
+    let viewport_focused = |o: &mut ToastWorkspace| {
+        let vp = o.viewport.clone();
+        o.vcx
+            .update(|w, cx| vp.read(cx).focus_handle(cx).is_focused(w))
+    };
+    assert!(!viewport_focused(&mut o));
+    let counts = |o: &mut ToastWorkspace| {
+        o.viewport
+            .read_with(&*o.vcx, |v, _| (v.gesture_events(), v.drag_events()))
+    };
+    let before = counts(&mut o);
+
+    // A point inside the first card, left of its close button.
+    let close = o.vcx.debug_bounds("toast-close-0").expect("close button");
+    let on_card = point(close.center().x - px(120.0), close.center().y);
+    o.vcx.simulate_event(ScrollEvent {
+        position: on_card,
+        delta: ScrollDelta::Pixels(point(px(8.0), px(4.0))),
+        touch_phase: TouchPhase::Moved,
+        ..ScrollEvent::default()
+    });
+    o.vcx.simulate_click(on_card, Modifiers::none());
+    o.vcx.run_until_parked();
+    assert_eq!(counts(&mut o), before, "nothing reached the camera");
+    assert!(
+        !viewport_focused(&mut o),
+        "a press on a card does not focus the viewport"
+    );
+
+    // The close button does not move focus either.
+    o.vcx.simulate_click(close.center(), Modifiers::none());
+    o.vcx.run_until_parked();
+    assert_eq!(error_toasts(&mut o), 0, "it dismissed the error");
+    assert!(!viewport_focused(&mut o), "focus stayed where it was");
+
+    // The empty part of the overlay (the middle of the viewport) still reaches the viewport.
+    let bounds = o.vcx.update(|w, _| w.bounds());
+    let middle = point(bounds.size.width * 0.5, bounds.size.height * 0.4);
+    o.vcx.simulate_event(ScrollEvent {
+        position: middle,
+        delta: ScrollDelta::Pixels(point(px(8.0), px(4.0))),
+        touch_phase: TouchPhase::Moved,
+        ..ScrollEvent::default()
+    });
+    o.vcx.simulate_click(middle, Modifiers::none());
+    o.vcx.run_until_parked();
+    assert!(counts(&mut o).0 > before.0, "the scroll reached the camera");
+    assert!(viewport_focused(&mut o), "the click focused the viewport");
+}
+
 /// N7 (task 2.31 review): with the real workspace (inside `Root`, as in the app) and no text field
 /// focused, Cut, Paste, Select all, Undo and Redo are unavailable to menu validation, Copy is
 /// available (gpui-base's `Root` copies selected static text), and Zoom to fit is available

@@ -14,6 +14,7 @@ pub mod segmented;
 pub mod shell;
 pub mod switch;
 pub mod theme;
+pub mod toast;
 pub mod tokens;
 pub mod toolbar;
 pub mod tree;

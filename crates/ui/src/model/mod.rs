@@ -33,7 +33,7 @@ pub use number::{
     StepDirection, StepModifiers,
 };
 pub use timeline::{TimelineEvent, TimelineModel, TimelineStep};
-pub use toast::{Toast, ToastKind};
+pub use toast::{AUTO_DISMISS, MAX_VISIBLE, ShownToast, Toast, ToastId, ToastKind, ToastQueue};
 pub use tree::{DropPosition, NavKey, SelectMode, TreeEvent, TreeModel, TreeModelError, TreeRow};
 
 /// Opaque identifier of a row, step or property, assigned by `cad-app`.
