@@ -13,6 +13,7 @@
 //!
 //! Menu titles are Title Case (HIG); everything else, including the palette, stays sentence case.
 
+use cad_ui::shell::Panel;
 use gpui::{Action, Keymap, Menu, MenuItem, SystemMenuType};
 
 use super::native_items::NativeItem;
@@ -199,6 +200,17 @@ pub fn toggle_title(id: CommandId, shown: bool) -> Option<&'static str> {
         ("view.toggle_inspector", false) => "Show Inspector",
         ("view.toggle_timeline", true) => "Hide Timeline",
         ("view.toggle_timeline", false) => "Show Timeline",
+        _ => return None,
+    })
+}
+
+/// The panel a Show/Hide command toggles.
+#[must_use]
+pub fn toggled_panel(id: CommandId) -> Option<Panel> {
+    Some(match id.as_str() {
+        "view.toggle_sidebar" => Panel::Sidebar,
+        "view.toggle_inspector" => Panel::Inspector,
+        "view.toggle_timeline" => Panel::Timeline,
         _ => return None,
     })
 }

@@ -113,7 +113,7 @@ fn rollback_bar(colors: &Colors, at_end: bool) -> AnyElement {
                 .w(px(tokens::FOCUS_RING_WIDTH))
                 .h(px(CHIP_HEIGHT))
                 .rounded_full()
-                .bg(colors.accent_default),
+                .bg(colors.border_focus),
         )
         .into_any_element()
 }
@@ -122,7 +122,7 @@ fn chip(colors: &Colors, model: &TimelineModel, index: usize, step: &TimelineSte
     let rolled_back = model.is_rolled_back(index);
     let suppressed = matches!(step.state, crate::model::RowState::Suppressed);
     let (label_color, glyph_color) = if rolled_back {
-        (colors.text_disabled, colors.text_disabled)
+        (colors.text_tertiary, colors.text_tertiary)
     } else if suppressed {
         (colors.text_secondary, colors.text_secondary)
     } else {
@@ -143,6 +143,7 @@ fn chip(colors: &Colors, model: &TimelineModel, index: usize, step: &TimelineSte
     div()
         .id(SharedString::from(format!("step-{}", step.key)))
         .role(Role::ListItem)
+        .debug_selector(move || format!("timeline-step-{index}"))
         .aria_label(SharedString::from(model.accessibility_label(index)))
         .when_some(message, StatefulInteractiveElement::aria_description)
         .flex_none()

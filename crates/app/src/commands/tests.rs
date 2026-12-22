@@ -1794,6 +1794,12 @@ fn shift_f10_opens_the_primary_rows_menu_and_escape_returns_to_the_sidebar(
             "view.toggle_inspector"
         ]
     );
+    // Named for what it will do, like the menu bar.
+    let last = o.ws.read_with(&*o.vcx, |w, cx| {
+        let menu = w.menu()?.read(cx);
+        Some(menu.entries().last()?.item()?.title.to_string())
+    });
+    assert_eq!(last.as_deref(), Some("Hide inspector"));
     // F6 and Tab can't leave it.
     o.keys("f6 tab");
     assert!(o.menu_ids().is_some());
@@ -1845,5 +1851,38 @@ fn the_palette_closes_an_open_menu(cx: &mut TestAppContext) {
     assert!(o.menu_ids().is_none());
     assert!(o.palette_open());
     o.keys("escape");
+    assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
+}
+
+/// Hiding the sidebar closes its row menu, and focus goes to the viewport, not to a region that
+/// is no longer drawn: commands keep working.
+#[gpui::test]
+fn hiding_the_sidebar_closes_its_menu_and_focus_moves_on(cx: &mut TestAppContext) {
+    use cad_ui::shell::Region;
+    let mut o = open_with_rows(cx);
+    o.keys("shift-f10");
+    o.keys("ctrl-cmd-s");
+    assert!(o.menu_ids().is_none());
+    assert_eq!(o.focused_region(), Some(Region::Viewport));
+    o.keys("ctrl-cmd-s");
+    let ws = o.ws.clone();
+    let open = o.vcx.update(|w, cx| {
+        ws.read(cx)
+            .layout(w, cx)
+            .is_open(cad_ui::shell::Panel::Sidebar)
+    });
+    assert!(open, "the shortcut still reaches the workspace");
+}
+
+/// Going to another window closes the menu, and focus is back on the sidebar.
+#[gpui::test]
+fn leaving_the_window_closes_the_row_menu(cx: &mut TestAppContext) {
+    let mut o = open_with_rows(cx);
+    o.keys("shift-f10");
+    o.vcx.deactivate_window();
+    o.vcx.run_until_parked();
+    assert!(o.menu_ids().is_none());
+    o.vcx.update(|w, _| w.activate_window());
+    o.vcx.run_until_parked();
     assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
 }

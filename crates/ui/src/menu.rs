@@ -80,7 +80,9 @@ pub enum MenuEntry {
 }
 
 impl MenuEntry {
-    fn item(&self) -> Option<&MenuItem> {
+    /// The item, unless this is a separator.
+    #[must_use]
+    pub fn item(&self) -> Option<&MenuItem> {
         match self {
             Self::Item(item) => Some(item),
             Self::Separator => None,
@@ -251,7 +253,12 @@ impl ContextMenu {
             "home" => self.select(first_enabled(&flags), cx),
             "end" => self.select(flags.iter().rposition(|e| *e), cx),
             // Part of a title being typed ("zoom to"), else Space runs the item like Return.
-            "space" if self.typing(now) => self.type_text(" ", now, cx),
+            "space"
+                if self.typing(now)
+                    && type_ahead(&self.entries, &format!("{} ", self.typed)).is_some() =>
+            {
+                self.type_text(" ", now, cx);
+            }
             "enter" | "space" => self.run(self.selected, cx),
             "escape" => self.dismiss(cx),
             _ => {
@@ -343,7 +350,7 @@ impl Render for ContextMenu {
             })
             .collect();
         let weak = cx.weak_entity();
-        let panel = popover::surface(&c)
+        let panel = popover::surface(&c, window)
             .id("context-menu")
             .debug_selector(|| "context-menu".to_owned())
             .key_context(CONTEXT)

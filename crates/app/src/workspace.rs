@@ -87,20 +87,25 @@ pub struct Workspace {
     _viewport_subscription: Subscription,
 }
 
+/// Where focus was when the palette or a context menu took it.
+struct ReturnFocus {
+    /// `None`: nothing was focused.
+    handle: Option<gpui::WeakFocusHandle>,
+    /// The region that held focus, so a region that has gone meanwhile isn't focused.
+    region: Option<Region>,
+}
+
 /// An open context menu and where focus goes when it closes.
 struct OpenMenu {
     view: Entity<ContextMenu>,
-    restore_focus: Option<gpui::WeakFocusHandle>,
+    return_focus: ReturnFocus,
     _subscription: Subscription,
 }
 
 /// An open command palette and where focus goes when it closes.
 struct OpenPalette {
     view: Entity<CommandPalette>,
-    restore_focus: Option<gpui::WeakFocusHandle>,
-    /// The region that held focus, so a region that has gone by the time the palette closes
-    /// isn't focused.
-    restore_region: Option<Region>,
+    return_focus: ReturnFocus,
     _subscription: Subscription,
 }
 
@@ -529,8 +534,7 @@ impl Workspace {
         self.close_menu(window, cx);
         // The Settings window may be key (the command is global): the palette is in this one.
         window.activate_window();
-        let restore_focus = window.focused(cx).map(|f| f.downgrade());
-        let restore_region = self.focused_region(window, cx);
+        let return_focus = self.return_focus(window, cx);
         let items = crate::commands::palette::items(self.app.read(cx), cx);
         let colors = theme::colors(self.dark, self.material);
         let view = cx.new(|cx| CommandPalette::new(items, colors, window, cx));
@@ -545,29 +549,38 @@ impl Workspace {
         view.update(cx, |p, cx| p.focus_input(window, cx));
         self.palette = Some(OpenPalette {
             view,
-            restore_focus,
-            restore_region,
+            return_focus,
             _subscription: subscription,
         });
         cx.notify();
     }
 
-    /// Closes the palette and puts focus back where it was. If that region has gone meanwhile
-    /// (a panel was toggled while the palette was open) focus goes to the viewport; if nothing
-    /// was focused, to the window.
+    fn return_focus(&self, window: &Window, cx: &App) -> ReturnFocus {
+        ReturnFocus {
+            handle: window.focused(cx).map(|f| f.downgrade()),
+            region: self.focused_region(window, cx),
+        }
+    }
+
+    /// Puts focus back where it was. If that has gone meanwhile (a hidden panel, a toast that
+    /// timed out) focus goes to the viewport; if nothing was focused, to the window.
+    fn restore_focus(&mut self, to: ReturnFocus, window: &mut Window, cx: &mut Context<Self>) {
+        let gone = to
+            .region
+            .is_some_and(|r| !self.layout(window, cx).is_visible(r));
+        match (gone, to.handle.map(|weak| weak.upgrade())) {
+            (false, None) => self.focus.focus(window, cx),
+            (false, Some(Some(handle))) => window.focus(&handle, cx),
+            _ => self.focus_region(Region::Viewport, window, cx),
+        }
+    }
+
+    /// Closes the palette and puts focus back where it was.
     pub fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = self.palette.take() else {
             return;
         };
-        let gone = open
-            .restore_region
-            .is_some_and(|r| !self.layout(window, cx).is_visible(r));
-        match (gone, open.restore_focus.map(|weak| weak.upgrade())) {
-            (false, None) => self.focus.focus(window, cx),
-            (false, Some(Some(handle))) => window.focus(&handle, cx),
-            // What had focus is gone (a hidden region, a toast that timed out).
-            _ => self.focus_region(Region::Viewport, window, cx),
-        }
+        self.restore_focus(open.return_focus, window, cx);
         cx.notify();
     }
 
@@ -633,8 +646,20 @@ impl Workspace {
             };
             self.handle_tree_event(&select, cx);
         }
-        let entries = crate::commands::context_menu::entries(row.icon, self.app.read(cx), cx);
-        let restore_focus = window.focused(cx).map(|f| f.downgrade());
+        let layout = self.layout(window, cx);
+        let shown = |id: crate::commands::CommandId| {
+            crate::commands::menu::toggled_panel(id).map(|p| layout.is_open(p))
+        };
+        let entries =
+            crate::commands::context_menu::entries(row.icon, shown, self.app.read(cx), cx);
+        // The primary row may be scrolled out of sight: keep the menu beside the sidebar.
+        let position = match self.region_bounds.get(Region::Sidebar) {
+            Some(b) if from_keyboard => {
+                Point::new(position.x, position.y.max(b.top()).min(b.bottom()))
+            }
+            _ => position,
+        };
+        let return_focus = self.return_focus(window, cx);
         let colors = theme::colors(self.dark, self.material);
         let view = cx.new(|cx| {
             ContextMenu::new(
@@ -662,7 +687,7 @@ impl Workspace {
             });
         self.menu = Some(OpenMenu {
             view,
-            restore_focus,
+            return_focus,
             _subscription: subscription,
         });
         cx.notify();
@@ -673,10 +698,19 @@ impl Workspace {
         let Some(open) = self.menu.take() else {
             return;
         };
-        match open.restore_focus.and_then(|weak| weak.upgrade()) {
-            Some(handle) => window.focus(&handle, cx),
-            None => self.focus_region(Region::Viewport, window, cx),
-        }
+        self.restore_focus(open.return_focus, window, cx);
+        cx.notify();
+    }
+
+    /// SELFTEST hook: shows a UI fixture in the sidebar, the inspector and the timeline, as
+    /// `SIDEBAR_FIXTURE` does at launch.
+    pub fn show_fixture(&mut self, fixture: Fixture, cx: &mut Context<Self>) {
+        self.app.update(cx, |app, cx| {
+            app.sidebar = crate::sidebar::SidebarState::new(fixture.tree());
+            cx.notify();
+        });
+        self.inspector_state = InspectorState::new(fixture.inspector());
+        self.timeline = fixture.timeline();
         cx.notify();
     }
 
@@ -906,6 +940,9 @@ impl Workspace {
     /// `view.toggle_sidebar`, `view.toggle_inspector`, `view.toggle_timeline`: flip the panel's
     /// effective state. Hiding a panel that holds focus moves focus to the viewport.
     pub fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        // A row's menu would be left over nothing; its focus goes back first, then moves on
+        // with the panel.
+        self.close_menu(window, cx);
         let layout = self.layout(window, cx);
         let intent = PanelIntent::toggled(layout.is_open(panel));
         self.app.update(cx, |a, cx| {

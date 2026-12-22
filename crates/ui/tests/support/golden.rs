@@ -334,11 +334,10 @@ pub fn check_golden(
 ) -> Result<(), String> {
     let path = golden_path(group, name, scheme);
     if update_mode() {
-        // Keep an existing golden that still matches within tolerance: no churn in the diff.
-        if let Ok(old) = image::open(&path) {
-            if compare(&old.to_rgba8(), actual).passes(max_fraction) {
-                return Ok(());
-            }
+        // Skip only an identical image. One that merely passes the tolerance is still rewritten,
+        // or a small intended change would leave a stale golden behind.
+        if image::open(&path).is_ok_and(|old| old.to_rgba8() == *actual) {
+            return Ok(());
         }
         std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))
             .map_err(|e| e.to_string())?;

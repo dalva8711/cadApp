@@ -46,7 +46,7 @@ fn entries() -> Vec<MenuEntry> {
         item("view.zoom_to_fit", "Zoom to fit", Some("⌘0"), false),
         item(
             "view.toggle_inspector",
-            "Toggle inspector",
+            "Hide inspector",
             Some("⌥⌘I"),
             false,
         ),
@@ -320,11 +320,19 @@ fn the_keyboard_moves_over_items_that_can_run_and_runs_one(cx: &mut TestAppConte
     assert_eq!(o.selected().as_deref(), Some(INSPECTOR));
     o.keys("home");
     assert_eq!(o.selected().as_deref(), Some(ZOOM));
-    o.keys("t");
+    o.keys("h");
     assert_eq!(o.selected().as_deref(), Some(INSPECTOR), "type-ahead");
     o.keys("tab shift-tab");
     assert_eq!(o.selected().as_deref(), Some(INSPECTOR), "Tab stays");
     o.keys("enter");
+    assert_eq!(o.log(), [MenuEvent::Run(INSPECTOR.into())]);
+}
+
+#[gpui::test]
+fn space_runs_the_item_unless_it_continues_a_title(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    o.menu(true);
+    o.keys("h i space");
     assert_eq!(o.log(), [MenuEvent::Run(INSPECTOR.into())]);
 }
 
@@ -463,4 +471,29 @@ fn the_popover_sits_below_its_trigger_or_flips_above(cx: &mut TestAppContext) {
     let b = o.vcx.debug_bounds("popover").expect("popover");
     let gap = f32::from(low.top()) - f32::from(b.bottom());
     assert!((gap - GAP).abs() < 1.0, "flipped, gap {gap}");
+}
+
+/// The user looks at another app: the popover is still open, with focus, when they return.
+#[gpui::test]
+fn leaving_the_window_keeps_the_popover_and_its_focus(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    o.popover(trigger_bounds());
+    o.keys("tab");
+    o.vcx.deactivate_window();
+    o.settle();
+    assert!(o.host.read_with(&*o.vcx, |h, _| h.popover.is_some()));
+    o.vcx.update(|w, _| w.activate_window());
+    o.settle();
+    assert_eq!(a11y::tree(o.vcx).focus().as_deref(), Some("Button:Field"));
+    o.keys("escape");
+    assert!(o.trigger_focused());
+}
+
+#[gpui::test]
+fn leaving_the_window_dismisses_a_menu_once(cx: &mut TestAppContext) {
+    let mut o = open(cx);
+    o.menu(true);
+    o.vcx.deactivate_window();
+    o.settle();
+    assert_eq!(o.log(), [MenuEvent::Dismiss]);
 }

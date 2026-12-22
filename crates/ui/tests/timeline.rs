@@ -124,7 +124,7 @@ fn the_strip_is_a_named_list_whose_steps_say_their_state(cx: &mut TestAppContext
     a11y::assert_a11y(&tree, "List", "Features", &State::default());
     for label in [
         "Sketch 1",
-        "Extrude 1",
+        "Extrude 1, failed to build",
         "Sketch 2, made by Claude",
         "Fillet 1, failed to build",
         "Chamfer 1, suppressed, rolled back",
@@ -161,4 +161,48 @@ fn a_cursor_out_of_range_is_harmless(cx: &mut TestAppContext) {
     model.cursor = usize::MAX;
     let (_, vcx) = window(cx, model);
     assert!(a11y::tree(vcx).find("ListItem", "Extrude 1").is_some());
+}
+
+/// The strip goes to the cursor when the cursor moves, and leaves the user's own scrolling alone
+/// on any other redraw.
+#[gpui::test]
+fn it_follows_the_cursor_but_not_other_redraws(cx: &mut TestAppContext) {
+    // The test window opens wide and is then made narrow, so move the cursor once at this width.
+    let mut start = TimelineModel::at_end(many(40));
+    start.cursor = 0;
+    let (view, vcx) = window(cx, start);
+    view.update(vcx, |fx, cx| {
+        fx.model.cursor = 40;
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    vcx.update(|w, _| w.refresh());
+    vcx.run_until_parked();
+    let left = |vcx: &mut VisualTestContext, i: usize| {
+        let name: &'static str = Box::leak(format!("timeline-step-{i}").into_boxed_str());
+        f32::from(vcx.debug_bounds(name).expect("a step").left())
+    };
+    let at_end = left(vcx, 39);
+    assert!(at_end < SIZE.0, "opens at the cursor, {at_end}");
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(px(300.0), px(12.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(500.0), px(0.0))),
+        ..Default::default()
+    });
+    vcx.run_until_parked();
+    let scrolled = left(vcx, 39);
+    assert!(scrolled > at_end + 400.0, "{at_end} -> {scrolled}");
+    view.update(vcx, |_, cx| cx.notify());
+    vcx.run_until_parked();
+    assert!((left(vcx, 39) - scrolled).abs() < 0.5, "a redraw keeps it");
+    view.update(vcx, |fx, cx| {
+        fx.model.cursor = 1;
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    vcx.update(|w, _| w.refresh());
+    vcx.run_until_parked();
+    // The bar sits just before step 1.
+    let next = left(vcx, 1);
+    assert!((0.0..SIZE.0).contains(&next), "back at the cursor, {next}");
 }

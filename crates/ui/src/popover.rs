@@ -29,13 +29,18 @@ pub const WINDOW_MARGIN: f32 = tokens::SPACE_2;
 /// How far the panel rises while it fades in.
 pub const RISE: f32 = tokens::SPACE_1;
 
+/// One device pixel, the width of every hairline (section 5).
+pub(crate) fn hairline(window: &Window) -> Pixels {
+    px(1.0 / window.scale_factor().max(1.0))
+}
+
 /// The panel popovers and menus are drawn on: overlay surface, hairline, corners and shadow.
-pub(crate) fn surface(colors: &Colors) -> gpui::Div {
+pub(crate) fn surface(colors: &Colors, window: &Window) -> gpui::Div {
     div()
         .flex()
         .flex_col()
         .bg(colors.surface_overlay)
-        .border_1()
+        .border(hairline(window))
         .border_color(colors.border_hairline)
         .rounded(px(tokens::RADIUS_POPOVER))
         .shadow(theme::shadows(colors, tokens::ELEVATION_2))
@@ -118,8 +123,13 @@ impl Popover {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         // Focus went elsewhere by itself (F6, a click handled by someone else): close, and leave
-        // focus where the user put it.
-        let focus_out = cx.on_focus_out(&focus, window, |this, _, _, cx| this.finish(cx));
+        // focus where the user put it. An inactive window also reports focus as lost, but the
+        // popover still has it: it stays open while the user is in another app.
+        let focus_out = cx.on_focus_out(&focus, window, |this, _, window, cx| {
+            if !this.focus.contains_focused(window, cx) {
+                this.finish(cx);
+            }
+        });
         Self {
             label: label.into(),
             trigger_bounds,
@@ -161,9 +171,9 @@ impl Focusable for Popover {
 }
 
 impl Render for Popover {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let weak = cx.weak_entity();
-        let panel = surface(&self.colors)
+        let panel = surface(&self.colors, window)
             .id("popover")
             .debug_selector(|| "popover".to_owned())
             .role(Role::Dialog)

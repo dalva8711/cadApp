@@ -201,8 +201,10 @@ fn timeline_typical() -> TimelineModel {
 fn timeline_error() -> TimelineModel {
     let mut steps = timeline_steps();
     for step in &mut steps {
-        if step.key.as_str() == "fillet-1" {
-            step.state = RowState::Error(FILLET_ERROR.to_owned());
+        match step.key.as_str() {
+            "extrude-1" => step.state = RowState::Error(EXTRUDE_ERROR.to_owned()),
+            "fillet-1" => step.state = RowState::Error(FILLET_ERROR.to_owned()),
+            _ => {}
         }
     }
     // Rolled back to just after the failing fillet.
@@ -316,7 +318,7 @@ mod tests {
         assert_eq!(error.cursor, 4);
         assert!(error.is_rolled_back(4));
         assert!(!error.is_rolled_back(3));
-        assert_eq!(error.steps.iter().filter(|s| s.state.is_error()).count(), 1);
+        assert_eq!(error.steps.iter().filter(|s| s.state.is_error()).count(), 2);
     }
 
     #[test]

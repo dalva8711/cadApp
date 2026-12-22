@@ -562,13 +562,14 @@ fn toast_card(
     if let Some(label) = toast.action.clone() {
         body = body.child(
             div()
-                .mt(px(tokens::SPACE_0_5))
+                .mt(px(tokens::SPACE_1))
                 .mb(px(-ACTION_OVERHANG))
                 .flex()
                 .child(action_button(
                     &c,
                     id,
                     label,
+                    toast.message.clone(),
                     action_focus.as_ref(),
                     window,
                     cx,
@@ -596,7 +597,7 @@ fn toast_card(
         .gap(px(tokens::SPACE_3))
         .p(px(tokens::SPACE_3))
         .bg(c.surface_overlay)
-        .border_1()
+        .border(crate::popover::hairline(window))
         .border_color(c.border_hairline)
         .rounded(px(tokens::RADIUS_POPOVER))
         .shadow(theme::shadows(&c, tokens::ELEVATION_2))
@@ -673,6 +674,7 @@ fn action_button(
     c: &Colors,
     id: ToastId,
     label: String,
+    message: String,
     focus: Option<&FocusHandle>,
     window: &mut Window,
     cx: &mut Context<ToastStack>,
@@ -693,7 +695,12 @@ fn action_button(
     div()
         .debug_selector(move || selector)
         .id(key)
-        .when(live, |d| d.role(Role::Button).aria_label(name.clone()))
+        .when(live, |d| {
+            // Which toast: two can each offer "Undo".
+            d.role(Role::Button)
+                .aria_label(name.clone())
+                .aria_description(SharedString::from(message))
+        })
         .relative()
         .flex_none()
         .h(px(tokens::SIZE_CONTROL_REGULAR))
