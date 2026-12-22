@@ -30,7 +30,7 @@ Make the app feel like a polished Mac app before it can model anything. Every ch
 
 **Exit check (measurable):**
 - [ ] **ui-designer sign-off against the spec.** `docs/specs/reviews/phase-2-ui.md` says APPROVE, with every item in the review checklist of `docs/specs/design-system.md` passing and no blockers.
-- [ ] **Blind look re-score of at least 4.0**, using the 1.13 rubric, done by a ui-designer in a clean context working only from the images. A score below 3.5 reopens ADR 0002, as its "Revisit if" section says.
+- [x] **Not met, accepted by the user (2026-12-22): 3.5, scored again at the end of Phase 3.** Blind look re-score of at least 4.0, using the 1.13 rubric, done by a ui-designer in a clean context working only from the images. A score below 3.5 reopens ADR 0002, as its "Revisit if" section says.
 - [ ] **Both themes correct:**
   - shell and component-gallery goldens pass in light and dark
   - the WCAG contrast test passes for every text/surface pair in both themes
@@ -450,17 +450,17 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance: CI green on `main`, and a deliberately broken golden turns it red (shown once on a branch).
 
 ### J. Close-out
-- [ ] **2.39 Blind look re-score** (owner: ui-designer, in a fresh context). Scored 3.4, then 3.5. The acceptance of 4.0 is not met; waiting for the user.
+- [x] **2.39 Blind look re-score** (owner: ui-designer, in a fresh context). Scored 3.4, then 3.5. The acceptance of 4.0 is not met; the user accepted 3.5 for Phase 2 (2026-12-22), with a new score at the end of Phase 3.
   - Depends on: 2.37
   - Score the 1.13 rubric from images only: the shell goldens, with the offscreen `cad-render` viewport composited into the viewport rectangle, at 1440×900 in both themes, plus the component gallery.
   - Acceptance: a score of at least 4.0 is recorded in `docs/specs/ui-spike/design-scoring.md`.
     - Between 3.5 and 4.0: run 2.40 (if the material is named as a cause) and one styling pass, then re-score once.
     - Still below 4.0: report to the user.
     - Below 3.5: reopen ADR 0002.
-- [ ] **2.40 (Conditional) Per-region sidebar vibrancy and one styling pass** (owner: graphics-engineer for the `NSVisualEffectView` in a `NativeView`, ui-designer for styling; time-box 1 day)
-  - Runs only if 2.39 triggers it. **Open, for the user:** the second scorer named the opaque surfaces fifth, so the condition is arguably met. The score images always use the opaque fallback, so this can't change the score. Recommendation: skip it.
+- [x] **Skipped by user decision (2026-12-22): 2.40 (Conditional) Per-region sidebar vibrancy and one styling pass** (owner: graphics-engineer for the `NSVisualEffectView` in a `NativeView`, ui-designer for styling; time-box 1 day)
+  - Runs only if 2.39 triggers it. The second scorer named the opaque surfaces fifth, so the condition is arguably met. The score images always use the opaque fallback, so this can't change the score. The styling pass was done under 2.39.
   - Acceptance: no hit-testing or z-order regressions in SELFTEST, and the 2.39 re-score is rerun.
-- [ ] **2.41 Performance audit** (owner: performance-auditor). Done locally, all targets met. Open: the CI time and the CI cold-start median.
+- [ ] **2.41 Performance audit** (owner: performance-auditor). Done locally, all targets met; the user accepted the numbers as the new baseline (2026-12-22). Open: the CI time and the CI cold-start median.
   - Depends on: 2.38
   - Measure cold start (median of 10, bundled), binary size, idle CPU, fps at 1440×900 in both themes, peak RSS, clean and incremental build times (with `cad-ui`), and the CI time.
   - Acceptance: a `perf-log.md` entry that meets the targets (cold start under 1 s and under 2× baseline, idle 0 %, 60 fps), or that blocks with a named regression.
@@ -585,7 +585,7 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **2.37 SELFTEST:** controls are found by name in the real accessibility tree and clicked where it says they are. AppKit can't synthesize a true right press or a window drag in-process, so those stay covered by the headless tests.
 - **2.39 look score:** 3.4, then 3.5 after one styling pass; the target of 4.0 is **not met** (design-scoring.md §7). Both scorers put the empty viewport first, which is Phase 3 scope. Read-only numbers lost their box but can still be focused and copied. The theme switch stays in the toolbar.
 - **2.42 design review, deferred:** writing the viewport's failure reason to a log a Finder launch keeps (Phase 3); the loading state (Phase 4); tooltips on keyboard focus, one shared easing, panel collapse, hover fade and chevron rotation (Phase 3); Sidebar Return, Space, Delete and type-ahead, toolbar undo/redo and the "More" menu (with the document); segment labels that are too tight at the narrowest inspector with three long labels (the labels are fixtures; settle it with the real ones in Phase 4); goldens for a focused read-only field and the toolbar and inspector rings, plus a real window capture of the viewport ring over the native view (Phase 3).
-- **2.41 performance:** the +89 % cold start, +23 % binary and +50 % incremental build against Phase 1 are flagged in `perf-log.md` and need the user's explicit accept as the new reference. All targets are met, but cold start is only 2 to 5 % under the 231 ms local limit. Rebuilt and alternated on the same day, it is 1.56x Phase 1, so part of the +89 % is the machine or the day. The cause of the slower incremental build was not measured.
+- **2.41 performance:** the +89 % cold start, +23 % binary and +50 % incremental build against Phase 1 were flagged in `perf-log.md`; the user accepted them as the new reference (2026-12-22). The 231 ms local cold-start limit is unchanged. All targets are met, but cold start is only 2 to 5 % under the 231 ms local limit. Rebuilt and alternated on the same day, it is 1.56x Phase 1, so part of the +89 % is the machine or the day. The cause of the slower incremental build was not measured.
 - **2.38 CI:** `FIRST_PRESENT_MS` now means the shell and the viewport are both on screen, so it isn't comparable one to one with the Phase 1 number. The cold-start gate doesn't count the first launch, when macOS scans a new bundle.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 

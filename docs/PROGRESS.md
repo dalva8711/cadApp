@@ -10,7 +10,9 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 - **2.41:** cold start 219 ms, idle 0 %, 60 fps, 27.2 MB (`perf-log.md`).
 - **2.37:** review fixes. SELFTEST proves the palette opens and closes, and quitting early is a failure.
 - **2.42:** the design review asked for changes; its two blockers (no focus ring on the timeline toggle, read-only numbers not announced) and the small findings are fixed. Deferred items are under "Judgment calls" in the plan.
-- **Open:** the user's decisions on the score, on running or skipping 2.40, and on the new performance baseline; a push to prove CI; the rest of 2.42 (CI evidence); then 2.43.
+- **User decisions:** look score 3.5 accepted, with a new score at the end of Phase 3; 2.40 skipped; the performance numbers are the new baseline.
+- **2.38:** pushed; the goldens now come from CI and a mismatch there always fails. SELFTEST was fixed for CI's small 1x display.
+- **Open:** a green CI run and the broken-golden proof; the rest of 2.42 (CI evidence); then 2.43.
 
 ## 2026-12-22: Phase 2 tasks 2.27, 2.28, 2.29 and 2.34 built and reviewed; 2.37 and 2.38 built
 - **2.27 timeline strip:** `cad_ui::timeline::Timeline` shows the feature steps as chips with their state and the rollback bar.

@@ -89,7 +89,7 @@ The goal is an app that already feels like a polished Mac app before it can mode
 - Add an infinite grid, origin axes and planes, and a build-plate overlay sized to the printer.
 - Add selection and picking of faces, edges, vertices, and bodies, with hover and selected highlights.
 
-**Exit check:** 60+ fps on a 500k-triangle model, and picking is accurate to the pixel.
+**Exit check:** 60+ fps on a 500k-triangle model, and picking is accurate to the pixel. Also carried over from Phase 2 (user decision, 2026-12-22): the blind look score is taken again with the real viewport, against the same target of 4.0.
 
 ---
 

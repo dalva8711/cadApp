@@ -211,3 +211,4 @@ Issues that lower the score, in the new scorer's order: (1) the viewport has no 
 - **ADR 0002:** its "Revisit if" says "stays below 3.5 after the styling items". 3.5 is exactly on the line, so it isn't triggered, and neither is the plan's "Below 3.5" rule, which the first score did meet. There is no margin.
 - **Task 2.40:** the opaque surfaces are named (fifth), so its condition is arguably met. The images always use the opaque fallback, though, so they can't show a material: a vibrancy spike could not move this score as it is measured.
 - The plan allows one re-score, so there was no third.
+- **Decided by the user (2026-12-22):** 3.5 is accepted for Phase 2, 2.40 is skipped, and the look is scored again at the end of Phase 3 against the same 4.0.
