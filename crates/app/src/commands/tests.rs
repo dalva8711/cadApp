@@ -1886,3 +1886,42 @@ fn leaving_the_window_closes_the_row_menu(cx: &mut TestAppContext) {
     o.vcx.run_until_parked();
     assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
 }
+
+/// The primary row is scrolled out of sight: its menu still opens beside the sidebar.
+#[gpui::test]
+fn shift_f10_on_a_scrolled_away_row_keeps_the_menu_beside_the_sidebar(cx: &mut TestAppContext) {
+    use cad_ui::model::{ItemIcon, TreeModel, TreeRow};
+    let mut o = open_with_rows(cx);
+    let ws = o.ws.clone();
+    o.vcx.update(|_, cx| {
+        ws.update(cx, |w, cx| {
+            w.app.update(cx, |a, cx| {
+                a.sidebar = crate::sidebar::SidebarState::new(TreeModel {
+                    rows: (0..200)
+                        .map(|i| {
+                            TreeRow::leaf(format!("s-{i}"), 0, format!("S {i}"), ItemIcon::Sketch)
+                        })
+                        .collect(),
+                    primary: None,
+                });
+                cx.notify();
+            });
+        });
+    });
+    o.vcx.run_until_parked();
+    o.keys("home");
+    assert_eq!(o.primary().as_deref(), Some("s-0"));
+    o.vcx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(120.0), gpui::px(400.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-2000.0))),
+        ..Default::default()
+    });
+    o.vcx.run_until_parked();
+    o.keys("shift-f10");
+    assert!(o.menu_ids().is_some());
+    let top = o.vcx.debug_bounds("context-menu").expect("the menu").top();
+    assert!(
+        f32::from(top) >= cad_ui::tokens::TOOLBAR_HEIGHT,
+        "the menu is over the title bar, at {top:?}"
+    );
+}

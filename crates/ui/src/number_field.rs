@@ -698,9 +698,11 @@ pub fn field_look(c: &Colors, state: FieldState) -> FieldLook {
         };
     }
     // An editable field rests on `border.hairline` (its fill marks it as editable) and takes
-    // `border.control` on hover and focus; read-only has no fill.
+    // `border.control` on hover and focus; read-only has no box until it is focused.
     let border = if state.invalid {
         c.status_danger
+    } else if state.read_only && !state.focused {
+        c.border_hairline.opacity(0.0)
     } else if state.read_only || !(state.hover || state.focused || state.scrubbing) {
         c.border_hairline
     } else {
@@ -1136,7 +1138,17 @@ mod tests {
                 },
             );
             assert_eq!(ro.fill, None);
-            assert_eq!(ro.border, c.border_hairline);
+            assert_eq!(ro.border, c.border_hairline.opacity(0.0), "no box at rest");
+            let ro_focus = field_look(
+                &c,
+                FieldState {
+                    read_only: true,
+                    focused: true,
+                    ..FieldState::default()
+                },
+            );
+            assert_eq!(ro_focus.border, c.border_hairline);
+            assert!(ro_focus.ring, "its value can be focused and copied");
         }
     }
 

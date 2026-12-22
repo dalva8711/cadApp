@@ -44,7 +44,7 @@ pub const TOOLBAR_LEADING: &[ToolbarGroup] = &[
         id: "group-tools",
         label: "Modeling tools",
         select_first: true,
-        divider_before: false,
+        divider_before: true,
         ids: &[
             "sketch.new",
             "feature.extrude",

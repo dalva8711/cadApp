@@ -30,7 +30,7 @@ use objc2_app_kit::{
     NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem, NSPasteboard, NSPasteboardItem,
     NSPasteboardWriting,
 };
-use objc2_core_foundation::CGPoint;
+use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_foundation::{NSArray, NSString};
 
 const KEY_DOWN: u64 = 10;
@@ -753,6 +753,24 @@ async fn view_check(
     Ok(())
 }
 
+/// Whether the key window covers its screen's whole visible area (no menu bar, no Dock).
+fn fills_the_screen() -> bool {
+    let window = key_window_ptr();
+    if window.is_null() {
+        return false;
+    }
+    // SAFETY: AppKit getters on the live key window and its screen, on the main thread.
+    let (frame, visible): (CGRect, CGRect) = unsafe {
+        let screen: *mut AnyObject = msg_send![window, screen];
+        if screen.is_null() {
+            return false;
+        }
+        (msg_send![window, frame], msg_send![screen, visibleFrame])
+    };
+    (frame.size.width - visible.size.width).abs() < 1.0
+        && (frame.size.height - visible.size.height).abs() < 1.0
+}
+
 /// Window > Zoom on the main window: the layout and the presented viewport follow the new size,
 /// then a second Zoom restores it (the resize callbacks reach GPUI because `performZoom:` runs
 /// outside its app borrow).
@@ -799,7 +817,7 @@ async fn window_zoom_check(
         let now = snap(cx, ws)?;
         let still =
             (f32::from(now.bounds.size.width) - f32::from(start.bounds.size.width)).abs() <= 1.0;
-        if pass == 0 && start_zoomed && still && settled(&now) {
+        if pass == 0 && start_zoomed && still && settled(&now) && fills_the_screen() {
             // A small display: the window opened filling the screen, so there is no other size.
             println!("selftest: Window > Zoom skipped: the window already fills the display");
             return Ok(());

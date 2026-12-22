@@ -19,7 +19,7 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cad_ui::inspector::{EMPTY_HELP, EMPTY_TITLE, InspectorPanel, ROW_GAP, ROW_RESERVE};
+use cad_ui::inspector::{EMPTY_HELP, EMPTY_TITLE, FACT_GAP, InspectorPanel, ROW_RESERVE};
 use cad_ui::model::fixtures::Fixture;
 use cad_ui::model::{
     InspectorEvent, InspectorModel, NumberLimits, PropRow, PropValue, RowKey, Section,
@@ -192,6 +192,7 @@ fn golden_odd_rows() {
         "odd",
         (W, 360.0),
         || InspectorModel {
+            problem: None,
             sections: vec![Section {
                 title: "Odd".to_owned(),
                 rows: vec![
@@ -768,6 +769,7 @@ fn space_toggles_the_focused_switch(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_read_only_switch_does_nothing(cx: &mut TestAppContext) {
     let model = InspectorModel {
+        problem: None,
         sections: vec![Section {
             title: "S".to_owned(),
             rows: vec![PropRow::new("s.flag", "Locked", PropValue::Bool(true)).read_only()],
@@ -928,6 +930,7 @@ fn every_row_has_an_accessible_name(cx: &mut TestAppContext) {
     show(
         &mut o,
         InspectorModel {
+            problem: None,
             sections: vec![Section {
                 title: "S".to_owned(),
                 rows: vec![PropRow::new(
@@ -959,8 +962,8 @@ fn the_empty_state_says_what_to_do(cx: &mut TestAppContext) {
     assert!(a11y::tree(o.vcx).find("SpinButton", "Distance").is_some());
 }
 
-/// Acceptance: a number field row leaves `space.1` plus one caption line free below its field,
-/// other rows end with `space.3`, and nothing clips the floating hint: its measured bounds lie
+/// Acceptance: a row that can be edited leaves `space.1` plus one caption line free below it,
+/// other rows end with `space.1`, and nothing clips the floating hint: its measured bounds lie
 /// inside the row's reserve and the panel.
 #[gpui::test]
 fn rows_leave_room_for_the_hint(cx: &mut TestAppContext) {
@@ -977,10 +980,14 @@ fn rows_leave_room_for_the_hint(cx: &mut TestAppContext) {
             < 0.5,
         "number row: field plus the hint reserve, {distance:?}"
     );
-    for (what, row) in [("switch", merge), ("text", name)] {
+    for (what, row, gap) in [
+        ("switch", merge, ROW_RESERVE),
+        ("text", name, FACT_GAP),
+        ("read-only number", last, FACT_GAP),
+    ] {
         assert!(
-            (f32::from(row.size.height) - (tokens::SIZE_CONTROL_REGULAR + ROW_GAP)).abs() < 0.5,
-            "{what} row: control plus space.3, {row:?}"
+            (f32::from(row.size.height) - (tokens::SIZE_CONTROL_REGULAR + gap)).abs() < 0.5,
+            "{what} row: control plus its gap, {row:?}"
         );
     }
     // The last row keeps the panel's padding below it inside the scrolled content.
@@ -1036,4 +1043,25 @@ fn rows_leave_room_for_the_hint(cx: &mut TestAppContext) {
             .find("Status", "Maximum is 1000 mm")
             .is_none()
     );
+}
+
+/// A feature that failed to build says why above its values, for `VoiceOver` too; others don't.
+#[gpui::test]
+fn a_failed_feature_says_why(cx: &mut TestAppContext) {
+    let why = Fixture::Error.inspector().problem.expect("a reason");
+    let o = open(cx, Fixture::Error.inspector());
+    let tree = a11y::tree(o.vcx);
+    a11y::assert_a11y(
+        &tree,
+        "Label",
+        &format!("Failed to build. {why}"),
+        &State::default(),
+    );
+    assert!(o.vcx.debug_bounds("inspector-problem").is_some());
+}
+
+#[gpui::test]
+fn a_healthy_feature_shows_no_problem(cx: &mut TestAppContext) {
+    let o = open(cx, Fixture::Typical.inspector());
+    assert!(o.vcx.debug_bounds("inspector-problem").is_none());
 }

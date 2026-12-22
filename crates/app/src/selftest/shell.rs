@@ -184,10 +184,16 @@ pub async fn suite(ns: &Ns, ws: &Ws, cx: &mut AsyncWindowContext) -> Result<(), 
         .map_err(|e| format!("inspector: {e}"))?;
     toast(ns, ws, cx).await.map_err(|e| format!("toast: {e}"))?;
     // The palette's own behaviour is checked with the menus; here, only its names.
+    let palette_open = |cx: &mut AsyncWindowContext| {
+        ws.read_with(cx, |w, _| w.palette_open())
+            .map_err(|e| e.to_string())
+    };
     press(cx, "cmd-k").await?;
     sleep(cx, SETTLE_MS).await;
+    expect(&palette_open(cx)?, &true, "palette open after cmd-k")?;
     all_named(&ax::tree(ns, cx).await?, "palette open")?;
     press(cx, "escape").await?;
+    expect(&palette_open(cx)?, &false, "palette open after Escape")?;
 
     ws.update(cx, |w, cx| w.show_fixture(Fixture::Empty, cx))
         .map_err(|e| e.to_string())?;
@@ -383,6 +389,7 @@ async fn inspector(ns: &Ns, ws: &Ws, cx: &mut AsyncWindowContext) -> Result<(), 
         field.value, field.min, field.max
     );
     expect(&field.value.as_str(), &"20 millimeters", "value")?;
+    expect(&field.min.as_str(), &"0.01", "minimum")?;
     expect(&field.max.as_str(), &"1000", "maximum")?;
     // SAFETY: an accessibility action on a live element, on the main thread, with GPUI not
     // borrowed (this runs between updates).

@@ -131,6 +131,7 @@ fn choice(options: &[&str], selected: usize) -> PropValue {
 
 fn inspector_typical() -> InspectorModel {
     InspectorModel {
+        problem: None,
         sections: vec![
             Section {
                 title: "Extrude".to_owned(),
@@ -166,6 +167,7 @@ fn inspector_typical() -> InspectorModel {
 
 fn inspector_error() -> InspectorModel {
     InspectorModel {
+        problem: Some(FILLET_ERROR.to_owned()),
         sections: vec![Section {
             title: "Fillet".to_owned(),
             rows: vec![

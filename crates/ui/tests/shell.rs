@@ -110,7 +110,11 @@ impl ShellFx {
             },
             viewport_focus: cx.focus_handle(),
             bounds,
-            fx: ToolbarFx::default(),
+            fx: {
+                let fx = ToolbarFx::default();
+                fx.theme.set(if dark { 2 } else { 1 });
+                fx
+            },
             events: Rc::default(),
             tree: setup.fixture.tree(),
             tree_events: Rc::default(),

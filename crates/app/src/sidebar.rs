@@ -143,6 +143,12 @@ impl SidebarState {
         keys
     }
 
+    /// The row with this key.
+    #[must_use]
+    pub fn row(&self, key: &RowKey) -> Option<&cad_ui::model::TreeRow> {
+        self.tree.rows.iter().find(|r| &r.key == key)
+    }
+
     /// The model to draw: the base tree with the selection projected onto it.
     #[must_use]
     pub fn project(&self, selection: &SelectionSet) -> TreeModel {

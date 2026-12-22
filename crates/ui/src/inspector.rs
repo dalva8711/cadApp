@@ -22,9 +22,9 @@
 //! by comparing values.
 //!
 //! **Row spacing.** A [`RowFrame`] leaves [`ROW_RESERVE`] (`space.1` plus one `caption` line) free
-//! under every number field row. The field's transient hint floats there (task 2.25), and no
-//! ancestor clips it. Other rows end with a [`ROW_GAP`] of `space.3`. The same frames serve the
-//! Phase 6 specs panel.
+//! under every row that can be edited. A number field's transient hint floats there (task 2.25),
+//! and no ancestor clips it. Rows that can't be edited end with a [`FACT_GAP`] of `space.1`. The
+//! same frames serve the Phase 6 specs panel.
 //!
 //! **Accessibility.** The panel is a group per section labelled with its header; every row's
 //! control is named by the row label (`SpinButton`, `Switch`, `RadioGroup`), and a static value
@@ -65,8 +65,9 @@ pub const EMPTY_HELP: &str = "Select a feature to see its properties.";
 /// field's transient hint floats (task 2.25). Rows must not clip it.
 pub const ROW_RESERVE: f32 = tokens::SPACE_1 + tokens::TYPE_CAPTION.line;
 
-/// Free space under a row that has no number field (switch, choice, static text): `space.3`.
-pub const ROW_GAP: f32 = tokens::SPACE_3;
+/// Free space under a row that can't be edited (static text, a read-only number). It has no hint
+/// to make room for, and facts read better as a tight list: `space.1`.
+pub const FACT_GAP: f32 = tokens::SPACE_1;
 
 /// Widest an inline row's value may be (a static text value or a switch); the label keeps the
 /// rest, which at the default panel width is about 40 % of the row (design-system.md 10.6).
@@ -96,6 +97,7 @@ pub struct RowFrame {
     colors: Colors,
     layout: RowLayout,
     control: AnyElement,
+    gap: f32,
 }
 
 impl RowFrame {
@@ -115,7 +117,15 @@ impl RowFrame {
             colors,
             layout,
             control: control.into_any_element(),
+            gap: ROW_RESERVE,
         }
+    }
+
+    /// Marks the row as one that can't be edited: less space under it ([`FACT_GAP`]).
+    #[must_use]
+    pub fn fact(mut self, fact: bool) -> Self {
+        self.gap = if fact { FACT_GAP } else { ROW_RESERVE };
+        self
     }
 }
 
@@ -145,8 +155,8 @@ impl RenderOnce for RowFrame {
             .w_full();
         match self.layout {
             // A number field's hint floats in the space under it (task 2.25).
-            RowLayout::Field => row.pb(px(ROW_RESERVE)).child(self.control),
-            RowLayout::Inline => row.pb(px(ROW_GAP)).child(
+            RowLayout::Field => row.pb(px(self.gap)).child(self.control),
+            RowLayout::Inline => row.pb(px(self.gap)).child(
                 div()
                     .flex()
                     .items_center()
@@ -160,10 +170,11 @@ impl RenderOnce for RowFrame {
                             .child(self.control),
                     ),
             ),
-            RowLayout::Stacked => row.pb(px(ROW_GAP)).child(
+            RowLayout::Stacked => row.pb(px(self.gap)).child(
                 div()
                     .flex()
                     .flex_col()
+                    .gap(px(tokens::SPACE_1))
                     .child(div().flex().child(label(tokens::SIZE_CONTROL_SMALL)))
                     .child(div().flex().child(self.control)),
             ),
@@ -400,7 +411,8 @@ fn same_model(a: &InspectorModel, b: &InspectorModel) -> bool {
         | (PropValue::Angle(p), PropValue::Angle(q)) => p.to_bits() == q.to_bits(),
         _ => x == y,
     };
-    a.sections.len() == b.sections.len()
+    a.problem == b.problem
+        && a.sections.len() == b.sections.len()
         && a.sections.iter().zip(&b.sections).all(|(s, t)| {
             s.title == t.title
                 && s.rows.len() == t.rows.len()
@@ -426,12 +438,17 @@ fn number_model(row: &PropRow) -> Option<NumberFieldModel> {
 }
 
 impl Render for InspectorPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = self.colors;
         if self.model.is_empty() {
             return empty_state(&c, Glyph::Select, EMPTY_TITLE, EMPTY_HELP).into_any_element();
         }
         let commit = Self::commit_handler(cx);
+        let problem = self
+            .model
+            .problem
+            .as_deref()
+            .map(|message| problem_card(&c, message, window));
         let sections = self.model.sections.iter().enumerate().map(|(i, section)| {
             let header = div()
                 .id(SharedString::from(format!("inspector-section-{i}-title")))
@@ -467,6 +484,7 @@ impl Render for InspectorPanel {
                     .flex()
                     .flex_col()
                     .p(px(tokens::SPACE_4))
+                    .children(problem)
                     .children(sections),
             )
             .into_any_element()
@@ -484,6 +502,7 @@ impl InspectorPanel {
         // A number: its field (an entity kept across frames).
         if let Some(entry) = self.numbers.get(&row.key) {
             return RowFrame::new(id, label, c, RowLayout::Field, entry.field.clone())
+                .fact(entry.read_only)
                 .into_any_element();
         }
         match &row.value {
@@ -531,6 +550,40 @@ impl InspectorPanel {
     }
 }
 
+/// Why the selected feature failed, above its sections.
+fn problem_card(c: &Colors, message: &str, window: &Window) -> AnyElement {
+    div()
+        .debug_selector(|| "inspector-problem".to_owned())
+        .id("inspector-problem")
+        .role(Role::Label)
+        .aria_label(SharedString::from(format!("Failed to build. {message}")))
+        .mb(px(tokens::SPACE_2))
+        .p(px(tokens::SPACE_3))
+        .flex()
+        .items_start()
+        .gap(px(tokens::SPACE_2))
+        .rounded(px(tokens::RADIUS_CARD))
+        .border(crate::popover::hairline(window))
+        .border_color(c.status_danger)
+        .bg(c.surface_raised)
+        .child(
+            div()
+                .flex_none()
+                .pt(px((tokens::TYPE_BODY.line - tokens::ICON_SIZE) / 2.0))
+                .text_color(c.status_danger)
+                .child(crate::widgets::glyph(Glyph::Error, tokens::ICON_SIZE)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .type_step(tokens::TYPE_BODY)
+                .text_color(c.text_primary)
+                .child(SharedString::from(message.to_owned())),
+        )
+        .into_any_element()
+}
+
 /// A row whose value is plain text. Read as "Label, value".
 fn static_value(
     id: SharedString,
@@ -544,6 +597,8 @@ fn static_value(
         .id(SharedString::from(format!("{id}-value")))
         .role(Role::Label)
         .aria_label(spoken)
+        // Ends where a number field's unit ends.
+        .pr(px(LABEL_INSET))
         .overflow_hidden()
         .text_ellipsis()
         .whitespace_nowrap()
@@ -554,5 +609,7 @@ fn static_value(
             c.text_primary
         })
         .child(SharedString::from(text));
-    RowFrame::new(id, label, *c, RowLayout::Inline, value).into_any_element()
+    RowFrame::new(id, label, *c, RowLayout::Inline, value)
+        .fact(true)
+        .into_any_element()
 }

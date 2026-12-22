@@ -70,8 +70,8 @@ pub const WIDTH: f32 = 560.0;
 pub const TOP: f32 = 80.0;
 /// Height of a result row (`size.control.large`).
 pub const ROW_HEIGHT: f32 = tokens::SIZE_CONTROL_LARGE;
-/// The list shows this many rows before it scrolls, the last one cut in half as a hint.
-pub const VISIBLE_ROWS: f32 = 8.5;
+/// The list shows this many whole rows before it scrolls.
+pub const VISIBLE_ROWS: f32 = 8.0;
 /// Width of the group column of a row that can run.
 pub const GROUP_COLUMN: f32 = 88.0;
 /// Width of the shortcut column (the widest chip, ⌃⌥⇧⌘ with a letter, fits).
@@ -580,14 +580,14 @@ impl Render for CommandPalette {
             .id("palette-list")
             .role(Role::ListBox)
             .aria_label(LIST_LABEL)
-            .flex_none()
-            .max_h(px(VISIBLE_ROWS * ROW_HEIGHT + tokens::SPACE_2))
-            .p(px(tokens::SPACE_2))
+            .max_h(px(VISIBLE_ROWS * ROW_HEIGHT))
             .flex()
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .when(!empty, |d| d.children(rows));
+        // The inset is outside the scrolling area, so no part of the next row shows in it.
+        let list = div().flex_none().p(px(tokens::SPACE_2)).child(list);
 
         // The live region is always present so its changes are announced. It is the visible
         // empty-state text when nothing matches, and invisible otherwise.

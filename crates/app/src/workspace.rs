@@ -1080,7 +1080,12 @@ impl Render for Workspace {
             .state()
             .primary()
             .map(|k| k.row_key().clone());
-        let inspector_model = self.inspector_state.model_for(primary.as_ref());
+        let mut inspector_model = self.inspector_state.model_for(primary.as_ref());
+        // The reason a failed feature didn't build, as the tree row has it.
+        inspector_model.problem = primary.as_ref().and_then(|key| {
+            let row = self.app.read(cx).sidebar.row(key)?;
+            row.state.error_message().map(str::to_owned)
+        });
         self.inspector
             .update(cx, |p, cx| p.set_model(inspector_model, tokens, window, cx));
         let timeline = Timeline::new(tokens, self.timeline.clone());

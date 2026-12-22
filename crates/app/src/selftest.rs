@@ -192,10 +192,20 @@ fn snap(cx: &mut AsyncWindowContext, ws: &WeakEntity<Workspace>) -> Result<Snap,
 pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Workspace>) {
     // The pages record where their controls are (the Settings checks click where they are).
     cad_ui::toolbar::HitRects::install(cx);
+    // The suite leaves through `process::exit`. Any other quit (a stray Close Window) would end
+    // the process with status 0 half way.
+    cx.on_app_quit(|_, _| async {
+        println!("SELFTEST FAIL: {}: the app quit", current_step());
+        std::process::exit(1);
+    })
+    .detach();
     cx.spawn_in(window, async move |_, cx| {
         let mut result = run(ws.clone(), cx).await;
         // Stop the render thread and take its whole-run statistics (N6): a run that measured no
         // frames is a failure, however the steps went.
+        if result.is_ok() {
+            step("stats");
+        }
         let stats = ws.update(cx, |w, cx| w.viewport.update(cx, |v, _| v.finish()));
         match stats {
             Ok(s) => {
@@ -204,10 +214,10 @@ pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Wo
                     s.frames, s.fps, s.p50_ms, s.p95_ms, s.max_ms
                 );
                 if result.is_ok() && (s.frames == 0 || s.p50_ms <= 0.0) {
-                    result = Err("stats: no frames were measured".into());
+                    result = Err("no frames were measured".into());
                 }
             }
-            Err(e) => result = result.and(Err(format!("stats: {e}"))),
+            Err(e) => result = result.and(Err(e.to_string())),
         }
         // `process::exit` skips `on_app_quit`, so save pending settings first (a relaunch with
         // the same CADAPP_CONFIG_DIR must see them).
@@ -218,7 +228,7 @@ pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Wo
                 std::process::exit(0);
             }
             Err(e) => {
-                println!("SELFTEST FAIL: {e}");
+                println!("SELFTEST FAIL: {}: {e}", current_step());
                 std::process::exit(1);
             }
         }
@@ -448,9 +458,19 @@ async fn gesture_leak_check(
     Ok(())
 }
 
-/// Puts the step's name in front of its failure.
-fn in_step(name: &'static str) -> impl Fn(String) -> String {
-    move |e| format!("{name}: {e}")
+/// The step the suite is in; a failure names it (ADR 0010 §5).
+static STEP: std::sync::Mutex<&str> = std::sync::Mutex::new("start");
+
+fn step(name: &'static str) {
+    *STEP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = name;
+}
+
+fn current_step() -> &'static str {
+    *STEP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[allow(clippy::too_many_lines)]
@@ -487,6 +507,7 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         ));
     }
 
+    step("animation");
     // 1. The box auto-rotates: frames and yaw advance with no input.
     let a = snap(cx, &ws)?;
     if f32::from(a.bounds.size.width) < 10.0 {
@@ -502,6 +523,7 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         return Err("the box is not animating".into());
     }
 
+    step("idle");
     // 2. Idle means zero frames.
     ws.read_with(cx, |w, cx| w.viewport.read(cx).set_auto_rotate(false))
         .map_err(|e| e.to_string())?;
@@ -517,6 +539,7 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         ));
     }
 
+    step("orbit drag");
     // 3. Orbit drag over the native viewport reaches it, and renders.
     let (x0, y0) = center(idle_b.bounds);
     drag(&ns, (x0, y0), 15, (10.0, 3.0));
@@ -546,6 +569,7 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         return Err("viewport kept rendering after the drag ended".into());
     }
 
+    step("drag over a panel");
     // 4. A drag over the side panel does not orbit (no input leak).
     let sidebar = ws
         .read_with(cx, |w, _| w.region_bounds.get(Region::Sidebar))
@@ -560,13 +584,12 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     println!("selftest: side-panel drag did not orbit");
 
     // 4b. Trackpad and mouse gestures (task 2.32).
-    gesture_check(&ws, cx, (x0, y0))
-        .await
-        .map_err(in_step("gestures"))?;
-    gesture_leak_check(&ws, cx, center(sidebar))
-        .await
-        .map_err(in_step("gestures over a panel"))?;
+    step("gestures");
+    gesture_check(&ws, cx, (x0, y0)).await?;
+    step("gestures over a panel");
+    gesture_leak_check(&ws, cx, center(sidebar)).await?;
 
+    step("theme switch");
     // 5. Theme switching re-renders in both directions.
     for (pref, want_dark) in [(ThemePref::Dark, true), (ThemePref::Light, false)] {
         let before = snap(cx, &ws)?;
@@ -592,35 +615,30 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
 
     // 5b. Window material (task 2.11): blur view when translucent, opaque fallback when Reduce
     // Transparency is forced, and the viewport keeps rendering through both switches.
-    material_check(&ns, &ws, cx)
-        .await
-        .map_err(in_step("window material"))?;
+    step("window material");
+    material_check(&ns, &ws, cx).await?;
 
     // 5b2. Live theme switch and Reduce Motion (task 2.19).
-    live_theme_check(&ws, cx)
-        .await
-        .map_err(in_step("live theme switch"))?;
-    reduce_motion_check(&ws, cx)
-        .await
-        .map_err(in_step("reduce motion"))?;
+    step("live theme switch");
+    live_theme_check(&ws, cx).await?;
+    step("reduce motion");
+    reduce_motion_check(&ws, cx).await?;
 
     // 5c. Window shell (task 2.18): title, panel toggles, F6 and cmd-0 through the real keymap.
-    shell_check(&ws, cx)
-        .await
-        .map_err(in_step("window shell"))?;
+    step("window shell");
+    shell_check(&ws, cx).await?;
 
     // 5d. Native menu bar (task 2.31): walk NSApp.mainMenu, perform the safe items, and drive
     // Cut, Copy, Paste and Select all in a real text field.
-    menus::menu_check(&ns, &ws, cx)
-        .await
-        .map_err(in_step("menu bar"))?;
+    step("menu bar");
+    menus::menu_check(&ns, &ws, cx).await?;
 
     // 5e. The shell with a fixture: the native accessibility tree, and every control by mouse,
     // keyboard and accessibility action (task 2.37).
-    shell::suite(&ns, &ws, cx)
-        .await
-        .map_err(in_step("shell suite"))?;
+    step("shell suite");
+    shell::suite(&ns, &ws, cx).await?;
 
+    step("resize");
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
     // SAFETY: AppKit call on the main thread with a valid size.
@@ -644,15 +662,14 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
 
     // 6b. Live resize (task 2.10, N3): 30 `setFrame` steps; at each, the drawable must reach
     // view bounds x scale within 2 frames, and no frame may be presented at a stale size.
-    resize_sweep(&ns, &ws, cx)
-        .await
-        .map_err(in_step("live resize"))?;
+    step("live resize");
+    resize_sweep(&ns, &ws, cx).await?;
 
     // 6c. A backing-scale change updates contentsScale and the drawable (N3).
-    scale_change(&ws, cx)
-        .await
-        .map_err(in_step("scale change"))?;
+    step("scale change");
+    scale_change(&ws, cx).await?;
 
+    step("picking");
     // 7. Picking: the ray through the viewport center hits the box.
     let (reply, hit) = std::sync::mpsc::channel();
     let (mid_x, mid_y) = (

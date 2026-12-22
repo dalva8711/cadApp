@@ -332,12 +332,12 @@ fn every_hit_rectangle_is_at_least_28_pt(cx: &mut TestAppContext) {
             assert!(!a.intersects(b), "{ia} {a:?} overlaps {ib} {b:?}");
         }
     }
-    // Buttons in one group are `space.2` apart; the Export divider sits `space.6` from each side.
+    // Buttons in one group are `space.2` apart; the two dividers sit `space.6` from each side.
     let get = |id: &str| all.iter().find(|(k, _)| k == id).expect(id).1;
     let gap = |a: &str, b: &str| f32::from(get(b).left()) - f32::from(get(a).right());
     assert!((gap("tool-select", "tool-sketch") - tokens::SPACE_2).abs() < 0.01);
     assert!((gap("tool-fillet", "tool-export") - (2.0 * tokens::SPACE_6 + 1.0)).abs() < 1.0);
-    assert!((gap("tool-sidebar", "tool-select") - tokens::SPACE_6).abs() < 0.01);
+    assert!((gap("tool-sidebar", "tool-select") - (2.0 * tokens::SPACE_6 + 1.0)).abs() < 1.0);
     // Every button is vertically centred in the band.
     for (id, b) in &all {
         let mid = f32::from(b.center().y);

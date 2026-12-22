@@ -235,6 +235,8 @@ pub struct Section {
 /// something to see its properties"). `PartialEq` is structural, for tests only.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InspectorModel {
+    /// Why the selected feature failed to build, in plain words; shown above the sections.
+    pub problem: Option<String>,
     /// Sections in display order.
     pub sections: Vec<Section>,
 }

@@ -166,6 +166,9 @@ pub async fn tree(ns: &Ns, cx: &mut AsyncWindowContext) -> Result<Vec<Node>, Str
             .map_err(|e| e.to_string())?;
         sleep(cx, 150).await;
         nodes = read(ns);
+        if nodes.len() >= MAX_NODES || nodes.iter().any(|n| n.depth >= MAX_DEPTH) {
+            return Err("the accessibility tree is too big or too deep to check".into());
+        }
         if nodes.len() > 10 {
             return Ok(nodes);
         }

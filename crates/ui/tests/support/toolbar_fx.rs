@@ -111,6 +111,7 @@ impl ToolbarFx {
                 toolbar::group("group-panels", "Sidebar")
                     .child(self.button(c, &SIDEBAR).selected(sidebar_open)),
             )
+            .child(toolbar::divider(c, window))
             .child(
                 toolbar::group("group-tools", "Modeling tools")
                     .child(select)
