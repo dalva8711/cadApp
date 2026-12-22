@@ -8,6 +8,7 @@ use objc2_app_kit::NSView;
 use objc2_quartz_core::CAMetalLayer;
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A layer-hosting view whose layer is a `CAMetalLayer`.
 ///
@@ -99,14 +100,20 @@ pub fn reduce_motion_enabled() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
+static POINTER_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Whether [`set_pointer_hidden`] has hidden the pointer (SELFTEST reads it).
+pub fn pointer_hidden() -> bool {
+    POINTER_HIDDEN.load(Ordering::Relaxed)
+}
+
 /// Hides or shows the mouse pointer for a numeric field's scrub drag (design-system.md section
 /// 10.7). `NSCursor` hide and unhide are counted, so this keeps its own flag and never nests: a
 /// repeated hide or unhide is ignored. Main thread only.
 pub fn set_pointer_hidden(hidden: bool) {
     use objc2_app_kit::NSCursor;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static HIDDEN: AtomicBool = AtomicBool::new(false);
-    if MainThreadMarker::new().is_none() || HIDDEN.swap(hidden, Ordering::Relaxed) == hidden {
+    if MainThreadMarker::new().is_none() || POINTER_HIDDEN.swap(hidden, Ordering::Relaxed) == hidden
+    {
         return;
     }
     if hidden {

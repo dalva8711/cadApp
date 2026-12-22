@@ -9,8 +9,10 @@
 //! reaches the render thread at the right pixel size; picking hits the box; no wgpu validation
 //! errors occurred; the native menu bar matches the registry and its safe items work (`menus`).
 
+mod ax;
 mod menus;
 mod settings;
+mod shell;
 
 pub use settings::{relaunch_config_ok, relaunch_report, relaunch_requested};
 
@@ -38,7 +40,13 @@ const LEFT_DRAGGED: u64 = 6;
 struct Ns {
     window: Retained<AnyObject>,
     number: isize,
-    content_h: f64,
+}
+
+impl Ns {
+    /// The content view's height now (resizing and Zoom change it).
+    fn content_height(&self) -> f64 {
+        content_size(self).height
+    }
 }
 
 fn ns_window() -> Option<Ns> {
@@ -61,11 +69,7 @@ fn ns_window() -> Option<Ns> {
             if frame.size.width > 600.0 {
                 let number: isize = msg_send![w, windowNumber];
                 let window = Retained::retain(w)?;
-                return Some(Ns {
-                    window,
-                    number,
-                    content_h: frame.size.height,
-                });
+                return Some(Ns { window, number });
             }
         }
         None
@@ -108,9 +112,14 @@ fn deliver(ns: &Ns, event: &AnyObject) {
 
 /// `x`, `y` in GPUI window coordinates (points, top-left origin).
 fn mouse(ns: &Ns, kind: u64, x: f32, y: f32) {
+    mouse_with(ns, kind, x, y, 0);
+}
+
+/// [`mouse`] with `NSEventModifierFlags`.
+fn mouse_with(ns: &Ns, kind: u64, x: f32, y: f32, flags: u64) {
     let location = CGPoint {
         x: f64::from(x),
-        y: ns.content_h - f64::from(y),
+        y: ns.content_height() - f64::from(y),
     };
     let clicks: isize = isize::from(kind != MOUSE_MOVED);
     let pressure: f32 = if kind == LEFT_UP || kind == MOUSE_MOVED {
@@ -120,7 +129,7 @@ fn mouse(ns: &Ns, kind: u64, x: f32, y: f32) {
     };
     // SAFETY: NSEvent factory with valid arguments; returns an autoreleased event we retain.
     let event: Option<Retained<AnyObject>> = unsafe {
-        msg_send![class!(NSEvent), mouseEventWithType: kind, location: location, modifierFlags: 0u64,
+        msg_send![class!(NSEvent), mouseEventWithType: kind, location: location, modifierFlags: flags,
             timestamp: uptime(), windowNumber: ns.number, context: std::ptr::null_mut::<AnyObject>(),
             eventNumber: 0isize, clickCount: clicks, pressure: pressure]
     };
@@ -184,7 +193,22 @@ pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Wo
     // The pages record where their controls are (the Settings checks click where they are).
     cad_ui::toolbar::HitRects::install(cx);
     cx.spawn_in(window, async move |_, cx| {
-        let result = run(ws, cx).await;
+        let mut result = run(ws.clone(), cx).await;
+        // Stop the render thread and take its whole-run statistics (N6): a run that measured no
+        // frames is a failure, however the steps went.
+        let stats = ws.update(cx, |w, cx| w.viewport.update(cx, |v, _| v.finish()));
+        match stats {
+            Ok(s) => {
+                println!(
+                    "selftest: stats: frames={} fps_mean={:.1} frame_ms p50={:.2} p95={:.2} max={:.2}",
+                    s.frames, s.fps, s.p50_ms, s.p95_ms, s.max_ms
+                );
+                if result.is_ok() && (s.frames == 0 || s.p50_ms <= 0.0) {
+                    result = Err("stats: no frames were measured".into());
+                }
+            }
+            Err(e) => result = result.and(Err(format!("stats: {e}"))),
+        }
         // `process::exit` skips `on_app_quit`, so save pending settings first (a relaunch with
         // the same CADAPP_CONFIG_DIR must see them).
         let _ = cx.update(|_, cx| crate::settings::app::flush_global(cx));
@@ -424,6 +448,11 @@ async fn gesture_leak_check(
     Ok(())
 }
 
+/// Puts the step's name in front of its failure.
+fn in_step(name: &'static str) -> impl Fn(String) -> String {
+    move |e| format!("{name}: {e}")
+}
+
 #[allow(clippy::too_many_lines)]
 async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(), String> {
     sleep(cx, 1500).await;
@@ -531,8 +560,12 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     println!("selftest: side-panel drag did not orbit");
 
     // 4b. Trackpad and mouse gestures (task 2.32).
-    gesture_check(&ws, cx, (x0, y0)).await?;
-    gesture_leak_check(&ws, cx, center(sidebar)).await?;
+    gesture_check(&ws, cx, (x0, y0))
+        .await
+        .map_err(in_step("gestures"))?;
+    gesture_leak_check(&ws, cx, center(sidebar))
+        .await
+        .map_err(in_step("gestures over a panel"))?;
 
     // 5. Theme switching re-renders in both directions.
     for (pref, want_dark) in [(ThemePref::Dark, true), (ThemePref::Light, false)] {
@@ -559,18 +592,34 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
 
     // 5b. Window material (task 2.11): blur view when translucent, opaque fallback when Reduce
     // Transparency is forced, and the viewport keeps rendering through both switches.
-    material_check(&ns, &ws, cx).await?;
+    material_check(&ns, &ws, cx)
+        .await
+        .map_err(in_step("window material"))?;
 
     // 5b2. Live theme switch and Reduce Motion (task 2.19).
-    live_theme_check(&ws, cx).await?;
-    reduce_motion_check(&ws, cx).await?;
+    live_theme_check(&ws, cx)
+        .await
+        .map_err(in_step("live theme switch"))?;
+    reduce_motion_check(&ws, cx)
+        .await
+        .map_err(in_step("reduce motion"))?;
 
     // 5c. Window shell (task 2.18): title, panel toggles, F6 and cmd-0 through the real keymap.
-    shell_check(&ws, cx).await?;
+    shell_check(&ws, cx)
+        .await
+        .map_err(in_step("window shell"))?;
 
     // 5d. Native menu bar (task 2.31): walk NSApp.mainMenu, perform the safe items, and drive
     // Cut, Copy, Paste and Select all in a real text field.
-    menus::menu_check(&ns, &ws, cx).await?;
+    menus::menu_check(&ns, &ws, cx)
+        .await
+        .map_err(in_step("menu bar"))?;
+
+    // 5e. The shell with a fixture: the native accessibility tree, and every control by mouse,
+    // keyboard and accessibility action (task 2.37).
+    shell::suite(&ns, &ws, cx)
+        .await
+        .map_err(in_step("shell suite"))?;
 
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
@@ -595,10 +644,14 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
 
     // 6b. Live resize (task 2.10, N3): 30 `setFrame` steps; at each, the drawable must reach
     // view bounds x scale within 2 frames, and no frame may be presented at a stale size.
-    resize_sweep(&ns, &ws, cx).await?;
+    resize_sweep(&ns, &ws, cx)
+        .await
+        .map_err(in_step("live resize"))?;
 
     // 6c. A backing-scale change updates contentsScale and the drawable (N3).
-    scale_change(&ws, cx).await?;
+    scale_change(&ws, cx)
+        .await
+        .map_err(in_step("scale change"))?;
 
     // 7. Picking: the ray through the viewport center hits the box.
     let (reply, hit) = std::sync::mpsc::channel();

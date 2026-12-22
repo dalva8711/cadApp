@@ -702,6 +702,11 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The inspector row being scrubbed (SELFTEST reads it).
+    pub fn previewing(&self) -> Option<&RowKey> {
+        self.inspector_state.previewing()
+    }
+
     /// SELFTEST hook: shows a UI fixture in the sidebar, the inspector and the timeline, as
     /// `SIDEBAR_FIXTURE` does at launch.
     pub fn show_fixture(&mut self, fixture: Fixture, cx: &mut Context<Self>) {

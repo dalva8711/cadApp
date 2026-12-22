@@ -124,13 +124,8 @@ fn windows_titled(title: &str) -> Vec<Ns> {
                 if content.is_null() {
                     return None;
                 }
-                let frame: CGRect = msg_send![content, frame];
                 let number: isize = msg_send![&*w, windowNumber];
-                Some(Ns {
-                    window: w,
-                    number,
-                    content_h: frame.size.height,
-                })
+                Some(Ns { window: w, number })
             }
         })
         .collect()

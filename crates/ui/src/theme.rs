@@ -229,6 +229,39 @@ mod tests {
         assert!(!is_dark(WindowAppearance::VibrantLight));
     }
 
+    struct Blank;
+    impl gpui::Render for Blank {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::div()
+        }
+    }
+
+    /// Components paint from `Theme.tokens`, but we write `Theme.colors`: a guard against a
+    /// gpui-component upgrade that stops `Theme::update` carrying one over to the other.
+    #[gpui::test]
+    fn the_mapped_colors_reach_the_component_tokens(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::widgets::init);
+        let (view, vcx) = cx.add_window_view(|_, _| Blank);
+        for dark in [true, false] {
+            let c = colors(dark, Material::Opaque);
+            vcx.update(|window, cx| {
+                view.update(cx, |_, cx| {
+                    super::apply_theme(dark, Material::Opaque, window, cx);
+                });
+                let t = super::Theme::global(cx).tokens;
+                assert_eq!(t.button_active.color, c.control_pressed);
+                assert_eq!(t.button_hover.color, c.control_hover);
+                assert_eq!(t.button_primary.color, c.accent_default);
+                assert_eq!(t.background.color, c.surface_window);
+                assert_eq!(t.selection.color, c.accent_subtle);
+            });
+        }
+    }
+
     #[test]
     fn mapped_fields_equal_the_tokens() {
         for dark in [false, true] {

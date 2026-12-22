@@ -30,7 +30,7 @@ use objc2_app_kit::{
     NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem, NSPasteboard, NSPasteboardItem,
     NSPasteboardWriting,
 };
-use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_foundation::CGPoint;
 use objc2_foundation::{NSArray, NSString};
 
 const KEY_DOWN: u64 = 10;
@@ -416,12 +416,10 @@ pub(super) fn key_ns() -> Option<Ns> {
         if content.is_null() {
             return None;
         }
-        let frame: CGRect = msg_send![content, frame];
         let number: isize = msg_send![w, windowNumber];
         Some(Ns {
             window: Retained::retain(w)?,
             number,
-            content_h: frame.size.height,
         })
     }
 }
@@ -799,6 +797,13 @@ async fn window_zoom_check(
         // Let the animation finish, then require agreement once more.
         sleep(cx, 400).await;
         let now = snap(cx, ws)?;
+        let still =
+            (f32::from(now.bounds.size.width) - f32::from(start.bounds.size.width)).abs() <= 1.0;
+        if pass == 0 && start_zoomed && still && settled(&now) {
+            // A small display: the window opened filling the screen, so there is no other size.
+            println!("selftest: Window > Zoom skipped: the window already fills the display");
+            return Ok(());
+        }
         sizes.push(now.size_px);
         if !settled(&now)
             || (f32::from(now.bounds.size.width) - f32::from(start.bounds.size.width)).abs() <= 1.0
