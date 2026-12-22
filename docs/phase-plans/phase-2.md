@@ -344,7 +344,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - accessibility labels on every row
     - rows leave `space.1` plus one caption line free below each number field and don't clip it, because the field's transient hint floats there (2.25); a golden covers a row showing a hint
     - consumers of `InspectorEvent::Preview` clear a row's preview when the row goes away
-- [ ] **2.27 Timeline strip (placeholder)** (owner: ui-designer)
+- [x] **2.27 Timeline strip (placeholder)** (owner: ui-designer)
   - Depends on: 2.18
   - Renders `TimelineModel` steps with a cursor. There's no editing yet.
   - Acceptance: goldens in both themes, and an accessibility label and role on the strip.
@@ -355,7 +355,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - goldens (open state, both themes)
     - Escape closes the popover and focus returns to its trigger (synthetic test)
     - menu items resolve to registered IDs
-- [ ] **2.29 Toasts** (owner: ui-designer)
+- [x] **2.29 Toasts** (owner: ui-designer). Our own component; stock `notification` was not used.
   - Review notes (2.16): when the queue is full, evict the oldest toast that is not on screen, and evict Info before Error.
   - Depends on: 2.16, 2.21
   - Restyle `notification` and feed it from `AppState::notify`, with info, success, warning and error kinds, an auto-dismiss timer, and a live-region announcement. A geometry-worker failure posts the "model build failed" error toast (error-state carry-over).
@@ -398,7 +398,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - corrupt, truncated or empty files fall back to defaults, rename the file to `.bad` and queue a toast
     - an unwritable directory gives a typed error and no panic
     - writes are atomic (no partial file after an interrupted write simulated through the temp-file path)
-- [ ] **2.34 Settings window** (owner: ui-designer)
+- [x] **2.34 Settings window** (owner: ui-designer)
   - Review notes (2.31):
     - The app quits when no document window remains (the main window in Phase 2), not when no window remains, so the Settings window must not count as a document window (`workspace::is_document_window`).
     - Re-run the 2.31 menu checks with the real Settings window as the key window:
@@ -574,6 +574,16 @@ The user was away, so these were decided with engineering judgment (see memory `
     - ⌘K from another window brings the main window forward instead of closing the palette.
     - Workspace chords such as ⌃⌘S and ⌘0 still work while it's open, like menu key equivalents.
   - **Motion:** a fade and 4 pt rise on open, and an instant close.
+- **2.27 timeline strip:** display only until Phase 5: chips take no clicks and are not Tab stops. The strip follows the rollback cursor when it moves, and otherwise leaves the user's scrolling alone. Rolled-back steps use `text.tertiary`, not the disabled colour, because they are information.
+- **2.28 popover and menus:**
+  - Our own components: gpui-component's use their own theme keys and can't explain a dimmed item.
+  - Sidebar rows open a menu by right-click, control-click or Shift-F10. A row outside the selection is selected first, as in Finder. Panel toggles say "Show" or "Hide", as in the menu bar.
+  - Rename, Delete and Suppress join when there is a document (Phase 5). No screen uses the popover yet.
+  - A popover stays open while the user is in another app; a menu closes.
+- **2.29 toasts:** at most three show at once. When the queue is full, an info toast is dropped before an error, and a new toast milder than everything waiting is not queued. No Phase 2 toast has an action.
+- **2.34 Settings window:** fixed size, no minimize or zoom, one window at a time, opened on the main window's display. Its title bar follows the chosen theme. The main window's frame is remembered 300 ms after it settles, per display, and a zoomed frame is not remembered.
+- **2.37 SELFTEST:** controls are found by name in the real accessibility tree and clicked where it says they are. AppKit can't synthesize a true right press or a window drag in-process, so those stay covered by the headless tests.
+- **2.38 CI:** `FIRST_PRESENT_MS` now means the shell and the viewport are both on screen, so it isn't comparable one to one with the Phase 1 number. The cold-start gate doesn't count the first launch, when macOS scans a new bundle.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)

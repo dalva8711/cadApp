@@ -4,6 +4,24 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-22: Phase 2 tasks 2.27, 2.28, 2.29 and 2.34 built and reviewed; 2.37 and 2.38 built
+- **2.27 timeline strip:** `cad_ui::timeline::Timeline` shows the feature steps as chips with their state and the rollback bar.
+- **2.28 popover and menus:** `cad_ui::popover::Popover` and `cad_ui::menu::ContextMenu`; sidebar rows have context menus made from registry commands (`cad-app/commands/context_menu.rs`).
+- **2.29 toasts:** merged with the review fixes (28 pt buttons, errors never evicted by milder toasts, focus restored).
+- **2.34 Settings window:** opens with ⌘, and applies Theme at once in both windows. The main window's frame is restored on launch.
+- **2.37 SELFTEST:** `selftest/ax.rs` reads the real `NSAccessibility` tree, and `selftest/shell.rs` drives the toolbar, appearance switch, sidebar, row menu, inspector, toast and palette through it. No control is unlabeled in any of the six states it checks. Failures name their step, and a run that measured no frames fails.
+- **2.38 CI contract, not run yet:** `ci.yml` is pinned to `macos-26` with `REQUIRE_GPU=1`, the bundled SELFTEST, `scripts/cold-start-gate.sh` and `scripts/check-seams.sh`; `goldens.yml` regenerates the goldens on the runner; `spikes.yml` inputs go through `env:` (N8). It needs a push to prove it.
+- **Fixed along the way:**
+  - The Settings title bar ignored the chosen theme.
+  - A zoomed window overwrote the remembered frame.
+  - `UPDATE_GOLDENS=1` kept stale goldens that were within the tolerance.
+- **Checks:** fmt, clippy and 583 tests pass. SELFTEST passes on the debug build and the bundle.
+- **Follow-ups:**
+  - Toasts: a "Show last message" command; F6 to reach notifications; longer display for toasts with an action.
+  - Sidebar rows: VoiceOver's show-menu action.
+  - Timeline: keyboard scrolling (Phase 5).
+  - Settings: opening on the right display after a one-step move is fixed in code but untested with two displays.
+
 ## 2026-12-20: Phase 2 task 2.30 done (command palette ⌘K)
 - `cad_ui::palette::CommandPalette` is our own overlay: a search field built on the input engine, plus a list with icon, title, group, shortcut chip or the reason a row is unavailable. Ranking is pure (`palette/rank.rs`). Motion is a fade and rise; a11y covers Dialog, ListBox and options, plus a polite live region.
 - `cad-app`:
