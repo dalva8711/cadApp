@@ -801,9 +801,10 @@ async fn window_zoom_check(
     };
     let before = snap(cx, ws)?;
     let mut remembered = saved(cx)?;
-    let mut start_zoomed = cx
+    let opened_zoomed = cx
         .update(|window, _| crate::native::is_zoomed(window))
         .map_err(|e| e.to_string())?;
+    let mut start_zoomed = opened_zoomed;
     let mut states = 0;
     let mut sizes = Vec::new();
     for pass in 0..2 {
@@ -866,8 +867,15 @@ async fn window_zoom_check(
         "selftest: Window > Zoom: presented {:?} -> {:?} -> {:?} (layout and drawable agree each time)",
         before.size_px, sizes[0], sizes[1]
     );
-    if resized(&before, &after) {
-        return Err("the second Window > Zoom did not restore the window size".into());
+    // A window that opened zoomed on a small display can be a few points short of AppKit's own zoomed
+    // frame, so it may come back larger (never smaller). The state count above shows it is zoomed.
+    let (was, is) = (before.bounds.size, after.bounds.size);
+    let smaller = f32::from(is.width) < f32::from(was.width) - 1.0
+        || f32::from(is.height) < f32::from(was.height) - 1.0;
+    if smaller || (!opened_zoomed && resized(&before, &after)) {
+        return Err(format!(
+            "the second Window > Zoom did not restore the window size: viewport {was:?} -> {is:?}, opened zoomed: {opened_zoomed}"
+        ));
     }
     Ok(())
 }
