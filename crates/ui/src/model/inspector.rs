@@ -251,7 +251,7 @@ impl InspectorModel {
     /// Whether there is nothing to show.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.sections.iter().all(|s| s.rows.is_empty())
+        self.problem.is_none() && self.sections.iter().all(|s| s.rows.is_empty())
     }
 
     /// All rows across sections, in display order.

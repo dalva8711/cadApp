@@ -193,3 +193,21 @@ What lowered the look score, in the scorer's order:
 | 10 | No image shows focus on tree rows, palette rows, menus, segments or switches | Evidence | Phase 2 |
 
 The scorer's judgment is that fixing 1 to 4 would bring the look to about 4. None of the ten names a GPUI limit, and none names the window material as the cause, so task 2.40's vibrancy half isn't triggered.
+
+### 7.1 Second blind score, after the styling pass (2026-12-22)
+
+Another ui-designer in a fresh context, with the same kind of images. It saw only the Phase 1 scores (§2) as calibration and didn't know about the 3.4 or the target.
+
+| Criterion | First | After styling | Target |
+|---|---|---|---|
+| **Look, with fast tool access** | 3.4 | **3.5** | 4.0: **not met** |
+| Text rendering | 4.3 | 4.3 | none set |
+| Accessibility, as far as visible | 3.8 | 4.0 | none set |
+
+The styling pass covered issues 3, 5 and 6 above, a toolbar divider for 4, and dark images that show "Dark" selected.
+
+Issues that lower the score, in the new scorer's order: (1) the viewport has no grid, build plate, edges or view cube; (2) the viewport shows a box that doesn't match the document; (3) the toolbar is sparse and unlabelled; (4) the palette image shows no modeling commands; (5) all surfaces are opaque; (6) the theme switch is too prominent. It says 1 to 4 account for most of the gap, and that the material matters less than the empty viewport.
+
+- **ADR 0002:** its "Revisit if" says "stays below 3.5 after the styling items". 3.5 is exactly on the line, so it isn't triggered, but there is no margin.
+- **Task 2.40:** the opaque surfaces are named (fifth), so its condition is arguably met. The images always use the opaque fallback, though, so they can't show a material: a vibrancy spike could not move this score as it is measured.
+- The plan allows one re-score, so there was no third.

@@ -1065,3 +1065,21 @@ fn a_healthy_feature_shows_no_problem(cx: &mut TestAppContext) {
     let o = open(cx, Fixture::Typical.inspector());
     assert!(o.vcx.debug_bounds("inspector-problem").is_none());
 }
+
+/// The reason shows even when the failed feature has no properties.
+#[gpui::test]
+fn a_failed_feature_without_properties_still_says_why(cx: &mut TestAppContext) {
+    let o = open(
+        cx,
+        InspectorModel {
+            problem: Some("The sketch is open.".to_owned()),
+            sections: vec![],
+        },
+    );
+    assert!(o.vcx.debug_bounds("inspector-problem").is_some());
+    let tree = a11y::tree(o.vcx);
+    assert!(
+        tree.find("Label", EMPTY_TITLE).is_none(),
+        "not the empty state"
+    );
+}

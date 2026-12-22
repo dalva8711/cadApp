@@ -707,6 +707,12 @@ impl Workspace {
         self.inspector_state.previewing()
     }
 
+    /// Why the selected feature failed, as the inspector shows it.
+    #[cfg(test)]
+    pub fn inspector_problem(&self, cx: &App) -> Option<String> {
+        self.inspector.read(cx).model().problem.clone()
+    }
+
     /// SELFTEST hook: shows a UI fixture in the sidebar, the inspector and the timeline, as
     /// `SIDEBAR_FIXTURE` does at launch.
     pub fn show_fixture(&mut self, fixture: Fixture, cx: &mut Context<Self>) {
@@ -933,7 +939,7 @@ impl Workspace {
 
     /// A tree event from the sidebar: expanded flags live in `AppState::sidebar`, the selection
     /// in its `Selection` entity.
-    fn handle_tree_event(&mut self, event: &TreeEvent, cx: &mut Context<Self>) {
+    pub(crate) fn handle_tree_event(&mut self, event: &TreeEvent, cx: &mut Context<Self>) {
         self.app.update(cx, |app, cx| {
             let selection = app.selection.clone();
             if app.sidebar.apply(event, &selection, cx) {

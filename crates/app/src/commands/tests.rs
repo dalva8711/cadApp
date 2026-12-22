@@ -1925,3 +1925,39 @@ fn shift_f10_on_a_scrolled_away_row_keeps_the_menu_beside_the_sidebar(cx: &mut T
         "the menu is over the title bar, at {top:?}"
     );
 }
+
+/// Every failed row, selected, hands its reason to the inspector; a healthy one hands none.
+#[gpui::test]
+fn selecting_a_failed_row_gives_the_inspector_its_reason(cx: &mut TestAppContext) {
+    let o = open_with_rows(cx);
+    let ws = o.ws.clone();
+    let tree = cad_ui::model::fixtures::Fixture::Error.tree();
+    let rows = tree.rows.clone();
+    o.vcx.update(|_, cx| {
+        ws.update(cx, |w, cx| {
+            w.app.update(cx, |a, cx| {
+                a.sidebar = crate::sidebar::SidebarState::new(tree);
+                cx.notify();
+            });
+        });
+    });
+    o.vcx.run_until_parked();
+    let mut failed = 0;
+    for row in rows {
+        o.vcx.update(|_, cx| {
+            ws.update(cx, |w, cx| {
+                let select = cad_ui::model::TreeEvent::Select {
+                    key: row.key.clone(),
+                    mode: cad_ui::model::SelectMode::Replace,
+                };
+                w.handle_tree_event(&select, cx);
+            });
+        });
+        o.vcx.run_until_parked();
+        let shown = o.vcx.read(|cx| ws.read(cx).inspector_problem(cx));
+        let want = row.state.error_message().map(str::to_owned);
+        failed += usize::from(want.is_some());
+        assert_eq!(shown, want, "{:?}", row.key);
+    }
+    assert_eq!(failed, 2, "the fixture has two failed rows");
+}

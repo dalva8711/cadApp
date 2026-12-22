@@ -348,7 +348,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Depends on: 2.18
   - Renders `TimelineModel` steps with a cursor. There's no editing yet.
   - Acceptance: goldens in both themes, and an accessibility label and role on the strip.
-- [ ] **2.28 Popover, menu and context menu** (owner: ui-designer). Built as our own components instead of restyling gpui-component's (see design-system.md 10.9).
+- [x] **2.28 Popover, menu and context menu** (owner: ui-designer). Built as our own components instead of restyling gpui-component's (see design-system.md 10.9).
   - Depends on: 2.21
   - Restyle `popover` and `menu`, and add a context menu on sidebar rows driven by registry commands.
   - Acceptance:
@@ -427,7 +427,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - SELFTEST passes when launched from the bundle
 
 ### I. Verification and CI
-- [ ] **2.37 SELFTEST shell suite and the real `NSAccessibility` walk (N6)** (owner: test-engineer)
+- [x] **2.37 SELFTEST shell suite and the real `NSAccessibility` walk (N6)** (owner: test-engineer)
   - Review notes (2.13): assert that `cx.theme().tokens.button_active` (and the other mapped fields) reach `Theme.tokens` after `Theme::update`, as a guard against gpui-component upgrades.
   - Depends on: 2.19, 2.29–2.34
   - Consolidate the SELFTEST steps:
@@ -436,7 +436,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - a whole-window `accessibilityChildren` walk with zero unlabeled controls
     - `finish()` called before `exit(0)`, with non-empty stats (N6)
   - Acceptance: `SELFTEST=1` on the bundled app prints PASS and exits 0, and any failed step exits non-zero with its name.
-- [ ] **2.38 CI contract** (owner: rust-architect)
+- [ ] **2.38 CI contract** (owner: rust-architect). Code reviewed and approved. Open: a push, a green run, goldens from CI, and a broken golden shown red. Once CI goldens land, make CI fail when `META.txt` says `runner: local`; otherwise a local update would quietly turn mismatches back into warnings.
   - Depends on: 2.5, 2.12, 2.36, 2.37
   - Pin the runner image named in ADR 0010.
   - Steps:
@@ -450,7 +450,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Acceptance: CI green on `main`, and a deliberately broken golden turns it red (shown once on a branch).
 
 ### J. Close-out
-- [ ] **2.39 Blind look re-score** (owner: ui-designer, in a fresh context)
+- [ ] **2.39 Blind look re-score** (owner: ui-designer, in a fresh context). Scored 3.4, then 3.5. The acceptance of 4.0 is not met; waiting for the user.
   - Depends on: 2.37
   - Score the 1.13 rubric from images only: the shell goldens, with the offscreen `cad-render` viewport composited into the viewport rectangle, at 1440×900 in both themes, plus the component gallery.
   - Acceptance: a score of at least 4.0 is recorded in `docs/specs/ui-spike/design-scoring.md`.
@@ -460,7 +460,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
 - [ ] **2.40 (Conditional) Per-region sidebar vibrancy and one styling pass** (owner: graphics-engineer for the `NSVisualEffectView` in a `NativeView`, ui-designer for styling; time-box 1 day)
   - Runs only if 2.39 triggers it.
   - Acceptance: no hit-testing or z-order regressions in SELFTEST, and the 2.39 re-score is rerun.
-- [ ] **2.41 Performance audit** (owner: performance-auditor)
+- [ ] **2.41 Performance audit** (owner: performance-auditor). Done locally, all targets met. Open: the CI time and the CI cold-start median.
   - Depends on: 2.38
   - Measure cold start (median of 10, bundled), binary size, idle CPU, fps at 1440×900 in both themes, peak RSS, clean and incremental build times (with `cad-ui`), and the CI time.
   - Acceptance: a `perf-log.md` entry that meets the targets (cold start under 1 s and under 2× baseline, idle 0 %, 60 fps), or that blocks with a named regression.
@@ -583,16 +583,19 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **2.29 toasts:** at most three show at once. When the queue is full, an info toast is dropped before an error, and a new toast milder than everything waiting is not queued. No Phase 2 toast has an action.
 - **2.34 Settings window:** fixed size, no minimize or zoom, one window at a time, opened on the main window's display. Its title bar follows the chosen theme. The main window's frame is remembered 300 ms after it settles, per display, and a zoomed frame is not remembered.
 - **2.37 SELFTEST:** controls are found by name in the real accessibility tree and clicked where it says they are. AppKit can't synthesize a true right press or a window drag in-process, so those stay covered by the headless tests.
+- **2.39 look score:** 3.4, then 3.5 after one styling pass; the target of 4.0 is **not met** (design-scoring.md §7). Both scorers put the empty viewport first, which is Phase 3 scope. Read-only numbers lost their box but can still be focused and copied. The theme switch stays in the toolbar.
+- **2.41 performance:** the +89 % cold start, +23 % binary and +50 % incremental build against Phase 1 come from the full shell now existing. All targets are met, so these are the new reference.
 - **2.38 CI:** `FIRST_PRESENT_MS` now means the shell and the viewport are both on screen, so it isn't comparable one to one with the Phase 1 number. The cold-start gate doesn't count the first launch, when macOS scans a new bundle.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
 On 2026-12-15 the screen was unlocked. The full SELFTEST passed from the debug build and from the signed bundle (`scripts/bundle.sh`). That clears the owed runs for 2.18 (review fixes), 2.19 (`live_theme_check`, `reduce_motion_check`), 2.20 (idle frames N->N) and 2.36 (first present 1.35 s in the bundle, including the first-launch scan). Live screenshots with `SIDEBAR_FIXTURE=error` in both themes match the tree goldens.
-The checks below need new SELFTEST steps. They go into the 2.37 suite:
-- 2.22: the appearance switch works with the mouse (the thumb slides, viewport focus is kept) and with arrows (Right from Select lands on the selected segment, arrows change the theme live, Right on Dark moves to Command palette); with Reduce Motion the thumb jumps; the native tree shows AXRadioGroup "Appearance".
-- 2.23: with `SIDEBAR_FIXTURE=typical`, test clicks, shift- and command-click, Tab then arrows and Left/Right; the native tree items with level and expanded state; idle CPU of 0 % with the tree showing; scroll-to-cursor; and the error, AI-made, suppressed and truncation tooltips.
-- 2.21: add SELFTEST checks that clicking toolbar buttons (and Return/Space on a focused one) works; that a toolbar click leaves viewport focus, so cmd-0 still works; that the panel toggles collapse and reopen and show their state; that tooltips show shortcuts; that dragging the empty band moves the window but a button press doesn't; and that the Tab order and arrows work through the toolbar.
-- 2.31: make the Window > Zoom step skip with a note when the window already fills the visible frame (small displays).
-- 2.26: click and Space on a switch in the native tree; a Tab walk through the inspector; a live scrub that updates the inspector state.
-- Goldens: `UPDATE_GOLDENS=1` must always overwrite. A change under the 0.1 % tolerance left stale goldens twice (2.23, 2.30). Fix this in 2.37 or 2.38.
-- 2.25: native a11y increment and decrement (`accessibilityPerformIncrement`) drive the wired actions; the AXIncrementor value reads "40 millimeters" with min and max; NSCursor is hidden during a live drag and restored on release, Escape and deactivation; VoiceOver announces the messages and the description; a real click places the caret; Option-arrow steps; `tnum` is applied.
+**Covered live by the 2.37 suite:** toolbar clicks, Return and Space on a focused button, and ⌘0 after a toolbar click (2.21); the appearance switch by mouse and arrows, and its radio group (2.22); tree clicks with Shift and Command, arrows, levels and expanded state (2.23); increment, decrement, value, minimum, maximum, and the pointer on release and Escape (2.25); switch click, Space and live scrub (2.26); the Zoom skip on small displays (2.31). `UPDATE_GOLDENS=1` always overwrites.
+
+**Not covered live. Headless tests cover the logic where they can; nothing has checked these in the running app:**
+- 2.21: tooltips; dragging the empty band; the toggles' on/off state in the native tree; Tab and arrows through the whole toolbar.
+- 2.22: the thumb's slide, and its jump under Reduce Motion.
+- 2.23: entering the tree by Tab; scroll-to-cursor; the error, AI-made, suppressed and truncation tooltips. Idle CPU was measured by the 2.41 audit instead (0 %).
+- 2.25: the pointer when the window is deactivated; spoken VoiceOver announcements; a click placing the caret; Option-arrow steps; `tnum`.
+- 2.26: a full Tab walk through the inspector.
+- 2.28: a true right-click (SELFTEST uses Control-click, because AppKit can't synthesize the right press).

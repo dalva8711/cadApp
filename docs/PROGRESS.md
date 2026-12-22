@@ -4,6 +4,13 @@ Newest entries go at the top. Each entry has the date, the phase and task, a one
 
 ---
 
+## 2026-12-22: Phase 2 blind look score 3.5 (target 4.0 not met), performance targets met
+- **2.39:** scored 3.4 blind, one styling pass, then 3.5 by a fresh scorer (`specs/ui-spike/design-scoring.md` §7). The main cause is the empty viewport (Phase 3).
+- **Styling pass:** the inspector says why a feature failed; read-only numbers have no box; even spacing; a toolbar divider; whole palette rows.
+- **2.41:** cold start 219 ms, idle 0 %, 60 fps, 27.2 MB (`perf-log.md`).
+- **2.37:** review fixes. SELFTEST proves the palette opens and closes, and quitting early is a failure.
+- **Open:** the user's decision on the score; a push to prove CI; then 2.42 and 2.43.
+
 ## 2026-12-22: Phase 2 tasks 2.27, 2.28, 2.29 and 2.34 built and reviewed; 2.37 and 2.38 built
 - **2.27 timeline strip:** `cad_ui::timeline::Timeline` shows the feature steps as chips with their state and the rollback bar.
 - **2.28 popover and menus:** `cad_ui::popover::Popover` and `cad_ui::menu::ContextMenu`; sidebar rows have context menus made from registry commands (`cad-app/commands/context_menu.rs`).

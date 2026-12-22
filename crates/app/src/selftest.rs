@@ -194,7 +194,8 @@ pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Wo
     cad_ui::toolbar::HitRects::install(cx);
     // The suite leaves through `process::exit`. Any other quit (a stray Close Window) would end
     // the process with status 0 half way.
-    cx.on_app_quit(|_, _| async {
+    // On the app, not the workspace: closing the main window drops the workspace first.
+    gpui::App::on_app_quit(cx, |_| async {
         println!("SELFTEST FAIL: {}: the app quit", current_step());
         std::process::exit(1);
     })
