@@ -20,6 +20,7 @@
 #![cfg_attr(not(test), expect(dead_code, reason = "wired in 2.18 / 2.30 / 2.31"))]
 #![cfg_attr(test, allow(dead_code, reason = "wired in 2.18 / 2.30 / 2.31"))]
 
+pub mod context_menu;
 pub mod global;
 pub mod keymap;
 pub mod menu;

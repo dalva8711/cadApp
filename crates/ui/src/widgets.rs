@@ -203,6 +203,7 @@ impl gpui::AssetSource for AppAssets {
 pub fn init(cx: &mut gpui::App) {
     gpui_component::init(cx);
     crate::palette::bind_keys(cx);
+    crate::menu::bind_keys(cx);
 }
 
 /// The text of the live key binding of `action`, such as `⌃⌘S`, read from the app's keymap (so

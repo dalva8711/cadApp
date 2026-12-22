@@ -12,7 +12,10 @@ use crate::theme_follow::{self, ThemeFollow};
 use crate::toolbar;
 use crate::viewport::{Viewport, ViewportEvent};
 use cad_ui::inspector::InspectorPanel;
-use cad_ui::model::{InspectorEvent, TimelineModel, TreeEvent, fixtures::Fixture};
+use cad_ui::menu::{ContextMenu, MenuEvent};
+use cad_ui::model::{
+    InspectorEvent, RowKey, SelectMode, TimelineModel, TreeEvent, fixtures::Fixture,
+};
 use cad_ui::palette::{CommandPalette, PaletteEvent};
 use cad_ui::shell::{
     self, Layout, LayoutRequest, Panel, PanelIntent, Region, RegionBounds, Shell, ShellEvent,
@@ -27,8 +30,9 @@ use cad_ui::toolbar::ToolbarNav;
 use cad_ui::tree::Tree;
 use cad_ui::widgets;
 use gpui::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render,
-    Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, div, prelude::*, px,
+    App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Pixels,
+    Point, Render, Styled, Subscription, WeakEntity, Window, WindowBackgroundAppearance, div,
+    prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -65,6 +69,8 @@ pub struct Workspace {
     _app_subscription: Subscription,
     /// The open command palette, if any (task 2.30).
     palette: Option<OpenPalette>,
+    /// The open context menu, if any (task 2.28).
+    menu: Option<OpenMenu>,
     /// The inspector view (it keeps the number fields between frames).
     inspector: Entity<InspectorPanel>,
     /// What the inspector shows and the user's edits to it (a UI fixture in Phase 2).
@@ -79,6 +85,13 @@ pub struct Workspace {
     toasts: Entity<ToastStack>,
     _toast_subscription: Subscription,
     _viewport_subscription: Subscription,
+}
+
+/// An open context menu and where focus goes when it closes.
+struct OpenMenu {
+    view: Entity<ContextMenu>,
+    restore_focus: Option<gpui::WeakFocusHandle>,
+    _subscription: Subscription,
 }
 
 /// An open command palette and where focus goes when it closes.
@@ -375,6 +388,7 @@ impl Workspace {
             text_input_watch: app_state::TextInputWatch::default(),
             menu_inputs: None,
             palette: None,
+            menu: None,
             _app_subscription: app_subscription,
             inspector,
             inspector_state: InspectorState::new(fixture.inspector()),
@@ -512,6 +526,7 @@ impl Workspace {
             }
             return;
         }
+        self.close_menu(window, cx);
         // The Settings window may be key (the command is global): the palette is in this one.
         window.activate_window();
         let restore_focus = window.focused(cx).map(|f| f.downgrade());
@@ -565,24 +580,103 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let spec = crate::commands::get(id);
         // The palette dims commands that can't run and ignores them, so this only matters for a
         // row that went stale while the palette was open (the command's availability changed).
         // It runs while the palette's own field still has focus, so `edit.*` commands pass here
         // even if the restored target isn't a text field; those rows were already dimmed with
         // the "needs a text field" reason when the palette opened, so they can't be chosen.
-        let runnable = spec.is_some_and(|spec| {
-            !matches!(
-                (spec.availability)(self.app.read(cx)),
-                crate::commands::Availability::Disabled(_) | crate::commands::Availability::Hidden
-            )
-        });
+        let spec = self.runnable(id, cx);
         self.close_palette(window, cx);
-        if let (Some(spec), true) = (spec, runnable) {
+        if let Some(spec) = spec {
             window.defer(cx, move |window, cx| {
                 window.dispatch_action((spec.action)(), cx);
             });
         }
+    }
+
+    /// The command with this ID, if it can run now.
+    fn runnable(&self, id: &str, cx: &App) -> Option<&'static crate::commands::CommandSpec> {
+        crate::commands::get(id).filter(|spec| {
+            (spec.availability)(self.app.read(cx)) == crate::commands::Availability::Enabled
+        })
+    }
+
+    /// The open context menu (tests and SELFTEST read it).
+    pub fn menu(&self) -> Option<&Entity<ContextMenu>> {
+        self.menu.as_ref().map(|m| &m.view)
+    }
+
+    /// Opens the context menu of a sidebar row at `position`. A row outside the selection is
+    /// selected first, as in Finder, so what the menu acts on is always what is highlighted.
+    fn open_row_menu(
+        &mut self,
+        key: &RowKey,
+        position: Point<Pixels>,
+        from_keyboard: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_menu(window, cx);
+        let row = {
+            let app = self.app.read(cx);
+            let tree = app.sidebar.project(app.selection.read(cx).state());
+            tree.row(key).cloned()
+        };
+        let Some(row) = row else {
+            return;
+        };
+        if !row.selected {
+            let select = TreeEvent::Select {
+                key: key.clone(),
+                mode: SelectMode::Replace,
+            };
+            self.handle_tree_event(&select, cx);
+        }
+        let entries = crate::commands::context_menu::entries(row.icon, self.app.read(cx), cx);
+        let restore_focus = window.focused(cx).map(|f| f.downgrade());
+        let colors = theme::colors(self.dark, self.material);
+        let view = cx.new(|cx| {
+            ContextMenu::new(
+                row.label.clone(),
+                entries,
+                position,
+                from_keyboard,
+                colors,
+                window,
+                cx,
+            )
+        });
+        let subscription =
+            cx.subscribe_in(&view, window, |this, _, event: &MenuEvent, window, cx| {
+                let spec = match event {
+                    MenuEvent::Run(id) => this.runnable(id, cx),
+                    MenuEvent::Dismiss => None,
+                };
+                this.close_menu(window, cx);
+                if let Some(spec) = spec {
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_action((spec.action)(), cx);
+                    });
+                }
+            });
+        self.menu = Some(OpenMenu {
+            view,
+            restore_focus,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    /// Closes the context menu, if one is open, and puts focus back where it was.
+    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.menu.take() else {
+            return;
+        };
+        match open.restore_focus.and_then(|weak| weak.upgrade()) {
+            Some(handle) => window.focus(&handle, cx),
+            None => self.focus_region(Region::Viewport, window, cx),
+        }
+        cx.notify();
     }
 
     /// The appearance the user chose (View > Appearance shows it checked).
@@ -707,6 +801,10 @@ impl Workspace {
         theme::apply_theme_colors(follow.dark, self.material, follow.colors, window, cx);
         self.viewport
             .update(cx, |v, cx| v.set_dark(follow.dark, cx));
+        if let Some(open) = &self.menu {
+            let colors = theme::colors(follow.dark, self.material);
+            open.view.update(cx, |m, cx| m.set_colors(colors, cx));
+        }
         if let Some(open) = &self.palette {
             open.view.update(cx, |p, cx| {
                 p.set_colors(theme::colors(follow.dark, self.material), cx);
@@ -867,8 +965,8 @@ impl Workspace {
 
     /// `window.focus_next_region` / `window.focus_prev_region` (F6, shift-F6).
     fn cycle_focus(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // The palette keeps focus until it closes.
-        if self.palette.is_some() {
+        // The palette and an open menu keep focus until they close.
+        if self.palette.is_some() || self.menu.is_some() {
             return;
         }
         let layout = self.layout(window, cx);
@@ -913,6 +1011,7 @@ impl Render for Workspace {
             let app = self.app.read(cx);
             let model = app.sidebar.project(app.selection.read(cx).state());
             let weak = cx.weak_entity();
+            let menu_target = weak.clone();
             Tree::new(
                 tokens,
                 model,
@@ -921,6 +1020,11 @@ impl Render for Workspace {
                     let _ = weak.update(cx, |this, cx| this.handle_tree_event(&event, cx));
                 },
             )
+            .on_context_menu(move |key, position, from_keyboard, window, cx| {
+                let _ = menu_target.update(cx, |this, cx| {
+                    this.open_row_menu(&key, position, from_keyboard, window, cx);
+                });
+            })
         };
         let sidebar_keys = sidebar_tree.key_handler();
         // The inspector shows the primary selected row's settings; `set_model` is cheap when
@@ -1014,6 +1118,7 @@ impl Render for Workspace {
                     .pb(px(toast::BOTTOM_MARGIN))
                     .child(self.toasts.clone()),
             )
+            .children(self.menu.as_ref().map(|m| m.view.clone()))
             .children(palette)
     }
 }

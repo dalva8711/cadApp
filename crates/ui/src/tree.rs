@@ -19,18 +19,22 @@
 //! is never colour alone: a trailing glyph (warning triangle, sparkles, slashed eye) and the label
 //! ("failed to build", "made by Claude", "suppressed") carry it too.
 //!
-//! **Not yet.** Rename, drag-reorder, and a context menu arrive with task 2.28 (the row's
-//! right-button press is the hook: nothing handles it yet). The disclosure chevron swaps glyphs
+//! **Context menu.** A right-button press on a row (or a control-click, which GPUI reports as
+//! one) and Shift-F10 on the primary row call [`Tree::on_context_menu`]'s handler with the row and
+//! where to open the menu; the owner shows it.
+//!
+//! **Not yet.** Rename and drag-reorder come with the document. The disclosure chevron swaps glyphs
 //! instantly; animating it (spec section 7, `motion.base`) is owed and must take its duration from
 //! [`crate::motion::MotionExt`].
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _,
+    px,
 };
 
 use crate::debug_states::{VisualState, forced};
@@ -42,6 +46,10 @@ use crate::widgets::{self, Glyph};
 
 /// Handler for [`TreeEvent`]s.
 pub type TreeHandler = Rc<dyn Fn(TreeEvent, &mut Window, &mut App)>;
+
+/// Asks the owner for a row's context menu: the row, where to open it (window coordinates), and
+/// whether it was asked for from the keyboard.
+pub type ContextMenuHandler = Rc<dyn Fn(RowKey, Point<Pixels>, bool, &mut Window, &mut App)>;
 
 /// Handler for key presses while the tree's region has focus.
 pub type KeyHandler = Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App)>;
@@ -81,6 +89,9 @@ pub struct Tree {
     model: Rc<TreeModel>,
     focus: FocusHandle,
     on_event: TreeHandler,
+    on_menu: Option<ContextMenuHandler>,
+    /// Where the primary row was last painted (Shift-F10 opens its menu there).
+    primary_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl Tree {
@@ -100,7 +111,20 @@ impl Tree {
             model: Rc::new(model),
             focus,
             on_event: Rc::new(on_event),
+            on_menu: None,
+            primary_bounds: Rc::default(),
         }
+    }
+
+    /// Calls `handler` when the user asks for a row's context menu. Set it before taking the
+    /// [`Tree::key_handler`].
+    #[must_use]
+    pub fn on_context_menu(
+        mut self,
+        handler: impl Fn(RowKey, Point<Pixels>, bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_menu = Some(Rc::new(handler));
+        self
     }
 
     /// The handler for key presses while the sidebar region has focus: Up, Down, Left, Right, Home
@@ -110,11 +134,23 @@ impl Tree {
     pub fn key_handler(&self) -> KeyHandler {
         let model = Rc::clone(&self.model);
         let on_event = Rc::clone(&self.on_event);
+        let on_menu = self.on_menu.clone();
+        let primary_bounds = Rc::clone(&self.primary_bounds);
         Rc::new(move |event, window, cx| {
             let key = &event.keystroke;
             let m = key.modifiers;
             // `function` is deliberately not checked: macOS sets it on arrow keys.
             if model.is_empty() || m.control || m.alt || m.platform {
+                return;
+            }
+            if key.key == "f10" && m.shift {
+                let at = primary_bounds.get();
+                if let (Some(open), Some(key), Some(at)) = (&on_menu, &model.primary, at) {
+                    // Under the row's label, so the row stays readable.
+                    let at = point(at.left() + px(icon_left()), at.bottom());
+                    open(key.clone(), at, true, window, cx);
+                }
+                cx.stop_propagation();
                 return;
             }
             let nav = match key.key.as_str() {
@@ -253,6 +289,8 @@ impl RenderOnce for Tree {
             model,
             focus,
             on_event,
+            on_menu,
+            primary_bounds,
         } = self;
         if model.is_empty() {
             return empty_state(
@@ -293,7 +331,16 @@ impl RenderOnce for Tree {
             .iter()
             .map(|row| {
                 let is_primary = model.primary.as_ref() == Some(&row.key);
-                tree_row(&colors, row, is_primary, width, &focus, &on_event, cx)
+                tree_row(
+                    &colors,
+                    row,
+                    is_primary.then_some(&primary_bounds),
+                    width,
+                    &focus,
+                    &on_event,
+                    on_menu.as_ref(),
+                    cx,
+                )
             })
             .collect();
 
@@ -335,14 +382,16 @@ impl RenderOnce for Tree {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn tree_row(
     colors: &Colors,
     row: &TreeRow,
-    is_primary: bool,
+    // Where to note the row's bounds, for the primary row.
+    primary: Option<&Rc<Cell<Option<Bounds<Pixels>>>>>,
     sidebar_width: f32,
     focus: &FocusHandle,
     on_event: &TreeHandler,
+    on_menu: Option<&ContextMenuHandler>,
     cx: &App,
 ) -> AnyElement {
     let id = format!("tree-row-{}", row.key);
@@ -413,9 +462,10 @@ fn tree_row(
         .when_some(expanded, StatefulInteractiveElement::aria_expanded)
         .when_some(message, StatefulInteractiveElement::aria_description)
         .when(
-            is_primary,
+            primary.is_some(),
             StatefulInteractiveElement::aria_active_descendant,
         )
+        .relative()
         .flex_none()
         .w_full()
         .h(px(ROW_HEIGHT))
@@ -438,8 +488,23 @@ fn tree_row(
                 None => s,
             })
         })
-        // Select on press, as macOS lists do. A right-button press is the hook for the context
-        // menu (task 2.28); nothing handles it yet.
+        .when_some(primary.cloned(), |d, bounds| {
+            d.child(
+                canvas(move |b, _, _| bounds.set(Some(b)), |_, (), _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+        })
+        .when_some(on_menu.cloned(), |d, open| {
+            let key = row.key.clone();
+            let focus = focus.clone();
+            d.on_mouse_down(MouseButton::Right, move |e, window, cx| {
+                window.focus(&focus, cx);
+                open(key.clone(), e.position, false, window, cx);
+                cx.stop_propagation();
+            })
+        })
+        // Select on press, as macOS lists do.
         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
             window.focus(&press_focus, cx);
             on_press(

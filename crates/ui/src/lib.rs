@@ -6,10 +6,12 @@
 
 pub mod debug_states;
 pub mod inspector;
+pub mod menu;
 pub mod model;
 pub mod motion;
 pub mod number_field;
 pub mod palette;
+pub mod popover;
 pub mod segmented;
 pub mod settings;
 pub mod shell;
