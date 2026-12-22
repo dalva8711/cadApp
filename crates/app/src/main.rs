@@ -86,9 +86,11 @@ fn main() {
         let saved = settings::app::global(cx).and_then(|m| {
             window_frame::saved_placement(m.read(cx).settings().window_frame.as_ref(), cx)
         });
-        let (display_id, bounds) = match saved {
-            Some((display, bounds)) => (Some(display), bounds),
-            None => (None, Bounds::centered(None, size(px(1440.), px(900.)), cx)),
+        let (display_id, bounds) = if let Some((display, bounds)) = saved {
+            (Some(display), bounds)
+        } else {
+            let (w, h) = selftest::window_size().unwrap_or((1440.0, 900.0));
+            (None, Bounds::centered(None, size(px(w), px(h)), cx))
         };
         cx.open_window(
             WindowOptions {

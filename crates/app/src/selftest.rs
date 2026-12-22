@@ -459,6 +459,18 @@ async fn gesture_leak_check(
     Ok(())
 }
 
+/// `SELFTEST_WINDOW=1024x735` opens the SELFTEST window at that size, to try a small display.
+/// `None` outside SELFTEST or if it isn't a size.
+pub fn window_size() -> Option<(f32, f32)> {
+    if std::env::var("SELFTEST").as_deref() != Ok("1") {
+        return None;
+    }
+    let value = std::env::var("SELFTEST_WINDOW").ok()?;
+    let (w, h) = value.split_once('x')?;
+    let (w, h) = (w.parse::<f32>().ok()?, h.parse::<f32>().ok()?);
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
+}
+
 /// The step the suite is in; a failure names it (ADR 0010 §5).
 static STEP: std::sync::Mutex<&str> = std::sync::Mutex::new("start");
 
@@ -1356,14 +1368,39 @@ async fn shell_check(
     if title != "Untitled" {
         return Err(format!("title is {title:?}, want \"Untitled\""));
     }
-    // The default 1440x900 window shows every region.
     let shown = |cx: &mut AsyncWindowContext, r: Region| {
         ws.read_with(cx, |w, _| w.region_bounds.get(r).is_some())
             .map_err(|e| e.to_string())
     };
+    // A small display (a CI runner's is 1024 pt wide) hides panels by the shell's own rule. Check
+    // that what is painted follows it, then open the hidden ones as a user would.
+    for (panel, r) in [
+        (Panel::Sidebar, Region::Sidebar),
+        (Panel::Inspector, Region::Inspector),
+        (Panel::Timeline, Region::Timeline),
+    ] {
+        let (open, width) = ws
+            .update_in(cx, |w, window, cx| {
+                let layout = w.layout(window, cx);
+                (layout.is_open(panel), layout.window.0)
+            })
+            .map_err(|e| e.to_string())?;
+        // The collapsed timeline keeps its header on screen.
+        if shown(cx, r)? != (open || panel == Panel::Timeline) {
+            return Err(format!(
+                "{r:?}: open={open}, but the window paints otherwise"
+            ));
+        }
+        if !open {
+            println!("selftest: the {width} pt window starts with the {r:?} hidden; opening it");
+            ws.update_in(cx, |w, window, cx| w.toggle_panel(panel, window, cx))
+                .map_err(|e| e.to_string())?;
+            sleep(cx, 250).await;
+        }
+    }
     for r in Region::ORDER {
         if !shown(cx, r)? {
-            return Err(format!("{r:?} is not painted in the default window"));
+            return Err(format!("{r:?} is not painted with every panel open"));
         }
     }
     // Panel toggles: ctrl-cmd-s (sidebar), cmd-alt-i (inspector), and the timeline action.
