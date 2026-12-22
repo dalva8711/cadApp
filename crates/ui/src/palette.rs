@@ -599,12 +599,14 @@ impl Render for CommandPalette {
             .role(Role::ListBox)
             .aria_label(LIST_LABEL)
             .max_h(px(VISIBLE_ROWS * ROW_HEIGHT))
+            // Inside, so the wheel also scrolls with the pointer over the thumb.
+            .pr(px(tokens::SPACE_2))
             .flex()
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .when(!empty, |d| d.children(rows));
-        // The inset is outside the scrolling area, so no part of the next row shows in it.
+        // The top and bottom insets are outside the scrolling area, so no part of the next row shows in it.
         // The thumb is painted after the list has settled its offset, so it is never a frame late.
         let scroll = self.scroll.clone();
         #[allow(clippy::cast_precision_loss)]
@@ -632,7 +634,8 @@ impl Render for CommandPalette {
         let list = div()
             .relative()
             .flex_none()
-            .p(px(tokens::SPACE_2))
+            .py(px(tokens::SPACE_2))
+            .pl(px(tokens::SPACE_2))
             .child(list)
             .child(thumb);
 

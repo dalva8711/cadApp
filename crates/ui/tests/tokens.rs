@@ -312,6 +312,7 @@ fn pairs() -> Vec<Pair> {
         simple_row!("text.on-accent", "accent.pressed"),
         simple_row!("border.control", "surface.input"),
         simple_row!("border.control", "surface.window"),
+        simple_row!("border.control", "surface.overlay"),
         simple_row!("viewport.edge", "surface.viewport"),
         simple_row!("viewport.sel", "surface.viewport"),
         simple_row!("viewport.hover", "surface.viewport"),

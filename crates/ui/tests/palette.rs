@@ -19,7 +19,7 @@ mod support;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cad_ui::palette::{CommandPalette, PaletteEvent, PaletteItem};
+use cad_ui::palette::{CommandPalette, PaletteEvent, PaletteItem, Step};
 use cad_ui::theme::{self, Colors};
 use cad_ui::tokens::{self, Material};
 use cad_ui::widgets::{self, Glyph};
@@ -243,6 +243,29 @@ fn golden_of(name: &str, query: &'static str) {
 #[test]
 fn golden_results() {
     golden_of("results", "");
+}
+
+/// Scrolled to the last command that can run: whole rows, and the thumb has moved down.
+#[test]
+fn golden_scrolled() {
+    golden::assert_golden(
+        "palette",
+        "scrolled",
+        &GoldenSpec::new(SIZE),
+        &init,
+        &|s, window, cx| {
+            let view = cx.new(|cx| {
+                let host = Host::new(s, "", Rc::default(), window, cx);
+                host.palette.update(cx, |p, cx| {
+                    for _ in 0..8 {
+                        p.move_selection(Step::Next, cx);
+                    }
+                });
+                host
+            });
+            cx.new(|cx| widgets::Root::new(view, window, cx))
+        },
+    );
 }
 
 /// "ex" lists Extrude and Export as STL (both dimmed, each with its reason) and highlights the

@@ -769,6 +769,20 @@ fn space_toggles_the_focused_switch(cx: &mut TestAppContext) {
     assert_eq!(commits(&o.events).len(), 4, "click then Space");
 }
 
+/// The switch's target is 28 pt tall: a click just above its 22 pt track counts.
+#[gpui::test]
+fn a_switch_has_a_full_size_target(cx: &mut TestAppContext) {
+    let o = open(cx, Fixture::Typical.inspector());
+    let b = o
+        .vcx
+        .debug_bounds("inspector-extrude-1.merge")
+        .expect("the switch");
+    assert!(f32::from(b.size.height) >= tokens::SIZE_CONTROL_REGULAR - 0.01);
+    let edge = gpui::point(b.center().x, b.top() + px(1.0));
+    o.vcx.simulate_click(edge, gpui::Modifiers::none());
+    assert_eq!(commits(&o.events).len(), 1);
+}
+
 /// A read-only switch can't be focused or toggled.
 #[gpui::test]
 fn a_read_only_switch_does_nothing(cx: &mut TestAppContext) {
