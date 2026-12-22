@@ -1064,3 +1064,43 @@ fn a_scrub_over_invalid_text_keeps_the_reason_and_starts_from_the_stored_value(
     let shown = f.field.read_with(&*f.vcx, |f, _| f.model().shown_value());
     assert!(near(shown, 50.0), "scrubbed from 40, got {shown}");
 }
+
+/// `VoiceOver` hears why a value can't change and isn't offered to change it; an editable field
+/// offers both steps.
+#[gpui::test]
+fn an_inert_field_says_so_and_offers_no_steps(cx: &mut TestAppContext) {
+    fn node(f: &mut Fixture<'_>) -> (String, serde_json::Value) {
+        let tree = a11y::tree(f.vcx);
+        let (_, n) = tree.find("SpinButton", "Width").expect("the field");
+        (n.to_string(), n["aria"]["description"].clone())
+    }
+    let mut f = open(cx, length(40.0));
+    let (all, _) = node(&mut f);
+    assert!(
+        all.contains("Increment") && all.contains("Decrement"),
+        "{all}"
+    );
+
+    f.vcx
+        .update(|w, cx| f.field.update(cx, |f, cx| f.set_read_only(true, w, cx)));
+    f.vcx.run_until_parked();
+    let (all, why) = node(&mut f);
+    assert!(
+        !all.contains("Increment") && !all.contains("Decrement"),
+        "{all}"
+    );
+    assert_eq!(why, "Read-only");
+    assert!(
+        a11y::tree(f.vcx)
+            .find("TextInput", "Width, read-only")
+            .is_some(),
+        "the focused input says it too"
+    );
+
+    f.vcx
+        .update(|w, cx| f.field.update(cx, |f, cx| f.set_disabled(true, w, cx)));
+    f.vcx.run_until_parked();
+    let (all, why) = node(&mut f);
+    assert!(!all.contains("Increment"), "{all}");
+    assert_eq!(why, "Dimmed");
+}

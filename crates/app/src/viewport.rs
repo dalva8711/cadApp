@@ -423,7 +423,8 @@ impl Render for Viewport {
         if let Some(view) = &self.view {
             root = root.child(view.clone());
         }
-        if let Some(why) = &self.status {
+        // The reason was logged when it was set; the screen says what to do.
+        if self.status.is_some() {
             root = root.child(
                 div()
                     .absolute()
@@ -432,7 +433,7 @@ impl Render for Viewport {
                     .items_center()
                     .justify_center()
                     .text_color(tokens.text_secondary)
-                    .child(format!("3D viewport unavailable: {why}")),
+                    .child("The 3D view couldn't start. Quit cadApp and open it again."),
             );
         }
         root

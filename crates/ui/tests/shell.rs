@@ -471,9 +471,9 @@ fn tab_order_is_toolbar_sidebar_viewport_inspector_timeline(cx: &mut TestAppCont
         "RadioButton:One side",
         "TextInput:Taper",
         "Switch:Merge with body",
-        "TextInput:Width",
-        "TextInput:Depth",
-        "TextInput:Height",
+        "TextInput:Width, read-only",
+        "TextInput:Depth, read-only",
+        "TextInput:Height, read-only",
         "Region:Timeline",
         "Button:Hide timeline",
     ];
@@ -710,4 +710,22 @@ fn arrow_keys_in_the_sidebar_move_the_selection(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     assert_eq!(a11y::tree(vcx).focus().as_deref(), Some("Region:Viewport"));
     assert_eq!(events(vcx).len(), 1);
+}
+
+/// The timeline toggle is a Tab stop, so it shows a ring when the keyboard reaches it.
+#[test]
+fn golden_timeline_toggle_focus() {
+    let setup = Setup::AUTO;
+    let bounds = RegionBounds::default();
+    let init = |cx: &mut gpui::App, s: Scheme| {
+        init(cx, s);
+        force(cx, "timeline-toggle", VisualState::Focus);
+    };
+    golden::assert_golden(
+        "shell",
+        "timeline-toggle-focus-960x600",
+        &spec_for((960.0, 600.0), setup),
+        &init,
+        &build(setup, &bounds),
+    );
 }

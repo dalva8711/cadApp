@@ -715,6 +715,7 @@ impl RenderOnce for Shell {
                 "Hide timeline"
             })
             .track_focus(&focus.timeline_header.clone().tab_stop(true))
+            .relative()
             .flex_none()
             .h(px(tokens::TIMELINE_HEIGHT_COLLAPSED))
             .w_full()
@@ -726,6 +727,7 @@ impl RenderOnce for Shell {
             .type_step(tokens::TYPE_CAPTION)
             .text_color(colors.text_secondary)
             .hover(|s| s.bg(colors.control_hover))
+            .active(|s| s.bg(colors.control_pressed))
             .on_click(move |_, window, cx| {
                 toggle_event(ShellEvent::Toggle(Panel::Timeline), window, cx);
             })
@@ -737,7 +739,16 @@ impl RenderOnce for Shell {
                 },
                 tokens::ICON_SIZE,
             ))
-            .child("Timeline");
+            .child("Timeline")
+            // Inset, like a region's ring: the strip touches the window's edge.
+            .when(
+                ring_visible(&focus.timeline_header, "timeline-toggle", window, cx),
+                |d| {
+                    d.child(
+                        focus_ring(&colors).debug_selector(|| "timeline-toggle-ring".to_owned()),
+                    )
+                },
+            );
         let timeline_el = region(
             Region::Timeline,
             "region-timeline",

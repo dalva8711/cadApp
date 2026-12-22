@@ -224,6 +224,25 @@ impl RenderOnce for Switch {
             thumb.left(px(thumb_left(target))).into_any_element()
         };
 
+        // The track is 22 pt tall; the element around it is the 28 pt target.
+        let group = SharedString::from(format!("{}-group", self.id));
+        let track = div()
+            .id(SharedString::from(format!("{}-track", self.id)))
+            .relative()
+            .flex_none()
+            .w(px(WIDTH))
+            .h(px(HEIGHT))
+            .rounded_full()
+            .bg(rest.track)
+            .border_1()
+            .border_color(rest.outline.unwrap_or(c.border_control.opacity(0.0)))
+            .when(!inert, |d| {
+                d.group_hover(group.clone(), |s| s.bg(hover.track))
+                    .group_active(group.clone(), |s| s.bg(pressed.track))
+            })
+            .child(thumb)
+            .when(ring, |d| d.child(button_focus_ring(&c, HEIGHT / 2.0)));
+
         let on_change = self.on_change;
         let activate = on_change.clone();
         let selector = self.id.to_string();
@@ -239,14 +258,11 @@ impl RenderOnce for Switch {
             } else {
                 gpui::accesskit::Toggled::False
             })
-            .relative()
+            .group(group.clone())
             .flex_none()
-            .w(px(WIDTH))
-            .h(px(HEIGHT))
-            .rounded_full()
-            .bg(rest.track)
-            .border_1()
-            .border_color(rest.outline.unwrap_or(c.border_control.opacity(0.0)))
+            .flex()
+            .items_center()
+            .h(px(tokens::SIZE_CONTROL_REGULAR))
             .when(!off, |d| {
                 d.track_focus(&handle.clone().tab_stop(true))
                     .cursor_pointer()
@@ -265,12 +281,7 @@ impl RenderOnce for Switch {
                         }
                     })
             })
-            .when(!inert, |d| {
-                d.hover(|s| s.bg(hover.track))
-                    .active(|s| s.bg(pressed.track))
-            })
-            .child(thumb)
-            .when(ring, |d| d.child(button_focus_ring(&c, HEIGHT / 2.0)))
+            .child(track)
     }
 }
 

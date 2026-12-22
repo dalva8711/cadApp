@@ -260,6 +260,8 @@ impl Render for SwitchGallery {
             .child(cell("sw-on", true, "On", false))
             .child(cell("sw-off-hover", false, "Off, hover", false))
             .child(cell("sw-on-hover", true, "On, hover", false))
+            .child(cell("sw-off-press", false, "Off, pressed", false))
+            .child(cell("sw-on-press", true, "On, pressed", false))
             .child(cell("sw-off-focus", false, "Off, focused", false))
             .child(cell("sw-on-focus", true, "On, focused", false))
             .child(cell("sw-off-dim", false, "Off, dimmed", true))
@@ -273,13 +275,15 @@ fn golden_switch_states() {
         init(cx, s);
         force(cx, "sw-off-hover", VisualState::Hover);
         force(cx, "sw-on-hover", VisualState::Hover);
+        force(cx, "sw-off-press", VisualState::Pressed);
+        force(cx, "sw-on-press", VisualState::Pressed);
         force(cx, "sw-off-focus", VisualState::Focus);
         force(cx, "sw-on-focus", VisualState::Focus);
     };
     golden::assert_golden(
         "inspector",
         "switch",
-        &GoldenSpec::new((W, 320.0)),
+        &GoldenSpec::new((W, 420.0)),
         &init,
         &|s, window, cx| {
             let dark = s == Scheme::Dark;
@@ -859,9 +863,9 @@ fn tab_walks_the_rows_in_order(cx: &mut TestAppContext) {
             "RadioButton:One side",
             "TextInput:Taper",
             "Switch:Merge with body",
-            "TextInput:Width",
-            "TextInput:Depth",
-            "TextInput:Height",
+            "TextInput:Width, read-only",
+            "TextInput:Depth, read-only",
+            "TextInput:Height, read-only",
         ]
     );
 }

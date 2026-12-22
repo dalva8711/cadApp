@@ -427,7 +427,9 @@ fn tree_row(
         .id(SharedString::from(format!("{id}-disclosure")))
         .flex_none()
         .w(px(DISCLOSURE))
-        .h(px(DISCLOSURE))
+        .h(px(ROW_HEIGHT))
+        .flex()
+        .items_center()
         .text_color(colors.text_tertiary)
         .when_some(expanded, |d, open| {
             d.child(widgets::glyph(

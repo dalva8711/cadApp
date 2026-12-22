@@ -171,7 +171,7 @@ Rules: sentence case everywhere ("Add sketch", not "Add Sketch"), with one excep
 | `icon.size` | 16 | Glyph size everywhere, the toolbar included |
 | `focus.ring` | 2 | Ring width; offset 2 |
 
-Hit targets: every interactive element is at least 28x28 pt, including icon-only buttons (a 16 pt glyph sits in a 28 pt box). Layout tests assert bounds.
+Hit targets: every interactive element is at least 28x28 pt, including icon-only buttons (a 16 pt glyph sits in a 28 pt box). Layout tests assert bounds. **Exceptions:** tree rows are 24 pt tall like a Finder list (full width, stacked without gaps), and their disclosure chevron is 16 pt wide and the full row height (Left and Right do the same from the keyboard).
 
 ## 5. Radius and shadows
 
@@ -220,7 +220,7 @@ Decision: **whole-window blur** (`WindowBackgroundAppearance::Blurred`, an `NSVi
 | `ease.out` | cubic-bezier(0.2, 0, 0, 1) | Default (things appearing, moving into place) |
 | `ease.in-out` | cubic-bezier(0.4, 0, 0.2, 1) | Panel resize and collapse |
 
-GPUI has no cubic-bezier easing, so `cad-ui` implements a small bezier solver and builds both curves from these control points.
+**As built (Phase 2):** the slides and fades use a cubic ease-out, not these exact bezier curves. Panel collapse, the hover fade and the chevron rotation are instant. A shared easing in `motion.rs` and those three animations are owed.
 
 What animates: hover/pressed fade, segmented thumb slide, popover/menu/toast appear and disappear (fade plus 4 pt rise), panel collapse, disclosure chevron. What must not: text, the viewport camera except explicit view changes, layout on window resize, anything while a user is typing in a field. Toast and tooltip exits use `motion.fast`.
 
@@ -310,7 +310,7 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 
 ### 10.8 Text field and switch
 - **Text field:** same chrome as the numeric field; placeholder in `text.tertiary`; clear button when non-empty; error text below in `status.danger` `footnote`.
-- **Switch:** 38x22 pt, track `control.fill` off / `accent.default` on, white thumb with `elevation.1`; slide `motion.base`. Label sits left in `body`, switch right. Space toggles; role switch with checked state.
+- **Switch:** 38x22 pt in a 28 pt tall hit box, track `control.fill` off / `accent.default` on, white thumb with `elevation.1`; slide `motion.base`. Label sits left in `body`, switch right. Space toggles; role switch with checked state.
 - **As built (2.26):** `cad_ui::switch::Switch`, our own (the stock one has no toggled state or name on its node and its own theme keys). The off track also gets a 1 px `border.control` outline, because `control.fill` alone is about 1.1:1 against the panel; on has `accent.default` (hover `accent.hover`, pressed `accent.pressed`). One Tab stop, Space or Return toggles, the click focuses it, the ring shows for keyboard focus only. A dimmed switch uses `control.disabled` (on: 40 % accent) with a 60 % white thumb in both states and no shadow and its description reads "Read-only" (this GPUI has no disabled state on a node).
 
 ### 10.9 Popover, menu, context menu, tooltip
@@ -334,7 +334,7 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 - **Anatomy:** centered `surface.overlay` panel, 560 pt wide, `radius.popover`, `elevation.3`, search field (`size.control.large`) over a result list of rows with icon, title, optional category in `text.secondary`, and shortcut as a `kbd` chip. Backdrop is `surface.scrim`. Appears with fade and 4 pt rise `motion.base`.
 - **Behavior:** fuzzy ranking over the command registry (ADR 0008); unavailable commands are shown dimmed with the reason ("Available in a later version"); recent commands first when the query is empty (not built in Phase 2: the interim order is by usefulness, View panels and Zoom to fit first, then Appearance, Window, Edit, App, and the not-yet-built modeling commands last, so the first highlighted row is a command a beginner wants; ties keep registry order); empty results show "No commands match". A row that can run shows its group in an 88 pt right-aligned column and its shortcut chip in a 72 pt right-aligned column, so both line up down the list; a dimmed row shows its reason (`caption`, `text.tertiary`, at most 200 pt wide) at the trailing edge and is skipped by the arrows. The query text starts at the same x as the row titles. The shortcut text ("⌘K") is also a search keyword. Help > Keyboard Shortcuts opening the palette is interim: a dedicated shortcuts sheet may replace it, and the palette leaves that command and the palette command itself out of its rows. The shortcut chip is `control.fill` with `footnote` text. The query is `body`; the panel sits 80 pt below the top of the window.
 - **Keyboard:** cmd-K opens and toggles; Up/Down move the highlight; Return runs; Escape closes and restores focus; cmd-1..9 optional later.
-- **As built (2.39):** the list shows at most 8 whole rows and then scrolls; no row is cut.
+- **As built (2.39):** the list shows at most 8 whole rows and then scrolls; no row is cut. When more rows exist, a 4 pt `border.control` thumb shows in the right inset.
 - **A11y:** combobox plus listbox pattern; the highlighted row is announced with its title, category, and shortcut; the result count and the highlighted command are announced through a polite live region (GPUI can't report an active descendant outside the focused node's subtree).
 
 ### 10.12 Settings window
@@ -372,6 +372,7 @@ Tone: short, plain words, active voice, no jargon (say "shape" or "part" before 
 | Nothing in the model yet | Sidebar | "No parts yet" / "Sketch a shape to get started." |
 | Nothing selected | Inspector | "No selection" / "Select a feature to see its properties." (task 2.26: the plan's "Select something to see its properties" and the earlier "Select a shape or a feature to see its settings" were both replaced after UI review: it names what can be selected, uses the Phase 2 word "feature" and fits on one line at 280 pt; the title stays) |
 | No commands match | Palette | "No commands match" |
+| The 3D view failed to start | Viewport | "The 3D view couldn't start. Quit cadApp and open it again." (the reason goes to the log) |
 | Build failed | Toast and the failed row | "Couldn't build Extrude 1. The sketch isn't closed." (row shows `status.danger` glyph; details in the inspector) |
 | Build failed, cause unknown (generic fallback, task 2.29) | Toast (error) | "Couldn't build your part." A second sentence ("Your last change was not applied." or similar) waits until undo exists (Phase 5). The specific rows above replace it once a feature can say why. |
 | Invalid number | Field | "Enter a number between 0.1 and 500 mm" |
@@ -381,7 +382,7 @@ Tone: short, plain words, active voice, no jargon (say "shape" or "part" before 
 | Feature not built yet | Palette, menus | Item dimmed; help text "Available in a later version" |
 | Text-editing command with no text field focused (cut, copy, paste, select all, undo, redo) | Palette, menus | Item dimmed; help text "Select a text field first" |
 
-Loading: an inline 16 pt spinner for operations over 300 ms and a skeleton row (`gpui-component` `skeleton`, tinted `control.fill`) for lists; nothing blocks the window.
+Loading: an inline 16 pt spinner for operations over 300 ms and a skeleton row (`gpui-component` `skeleton`, tinted `control.fill`) for lists; nothing blocks the window. **Not built in Phase 2**, which has no operation meant to take that long; it is due before the first slow one (Phase 4).
 
 ## 13. Accessibility
 

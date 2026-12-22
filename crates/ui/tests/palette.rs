@@ -531,3 +531,21 @@ fn the_live_region_announces_count_and_highlight(cx: &mut TestAppContext) {
         "empty state announced"
     );
 }
+
+/// The scroll thumb: none when everything fits, at the ends when scrolled to the ends, and never
+/// outside the list or shorter than its minimum.
+#[test]
+fn the_scroll_thumb_follows_the_list() {
+    use cad_ui::palette::{THUMB_MIN, scroll_thumb};
+    assert_eq!(scroll_thumb(256.0, 256.0, 0.0), None);
+    assert_eq!(scroll_thumb(256.0, 0.0, 0.0), None);
+    assert_eq!(scroll_thumb(0.0, 100.0, 0.0), None);
+    let (top, height) = scroll_thumb(256.0, 512.0, 0.0).expect("overflows");
+    assert!(top.abs() < 1e-3 && (height - 128.0).abs() < 1e-3);
+    let (top, height) = scroll_thumb(256.0, 512.0, 256.0).expect("overflows");
+    assert!((top + height - 256.0).abs() < 1e-3);
+    for (content, scrolled) in [(100_000.0, 5.0), (300.0, -40.0), (300.0, 900.0)] {
+        let (top, height) = scroll_thumb(256.0, content, scrolled).expect("overflows");
+        assert!(height >= THUMB_MIN && top >= 0.0 && top + height <= 256.001);
+    }
+}

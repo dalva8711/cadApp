@@ -790,9 +790,21 @@ impl Render for NumberField {
             })
             .child(self.label.clone());
 
+        // Why the value can't be changed, for VoiceOver.
+        let inert = if disabled {
+            Some("dimmed")
+        } else if self.read_only {
+            Some("read-only")
+        } else {
+            None
+        };
         let mut text = widgets::text_core(
             &self.input,
-            self.label.clone(),
+            // The focused element is this input, and it can't report being read-only itself.
+            match inert {
+                Some(why) => SharedString::from(format!("{}, {why}", self.label)),
+                None => self.label.clone(),
+            },
             self.read_only || scrubbing,
             disabled,
         );
@@ -899,21 +911,25 @@ impl Render for NumberField {
                     m.text
                 })
             })
-            .on_a11y_action(gpui::accesskit::Action::Increment, {
-                let view = inc_view;
-                move |_, window, cx| {
-                    view.update(cx, |field, cx| {
+            .when(disabled, |d| d.aria_description("Dimmed"))
+            .when(!disabled && self.read_only, |d| {
+                d.aria_description("Read-only")
+            })
+            // Only a value that can change offers to change.
+            .when(inert.is_none(), |d| {
+                d.on_a11y_action(gpui::accesskit::Action::Increment, move |_, window, cx| {
+                    inc_view.update(cx, |field, cx| {
                         field.step(StepDirection::Up, StepModifiers::NONE, window, cx);
                     });
-                }
-            })
-            .on_a11y_action(gpui::accesskit::Action::Decrement, {
-                let view = dec_view;
-                move |_, window, cx| {
-                    view.update(cx, |field, cx| {
-                        field.step(StepDirection::Down, StepModifiers::NONE, window, cx);
-                    });
-                }
+                })
+                .on_a11y_action(
+                    gpui::accesskit::Action::Decrement,
+                    move |_, window, cx| {
+                        dec_view.update(cx, |field, cx| {
+                            field.step(StepDirection::Down, StepModifiers::NONE, window, cx);
+                        });
+                    },
+                )
             })
             .relative()
             .flex()

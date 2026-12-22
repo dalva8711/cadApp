@@ -53,10 +53,10 @@ pub(crate) fn bind_keys(cx: &mut App) {
 }
 
 use gpui::{
-    AnimationExt as _, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnimationExt as _, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas,
+    div, fill, point, prelude::FluentBuilder as _, px, size,
 };
 
 use crate::motion::MotionExt as _;
@@ -70,6 +70,24 @@ pub const WIDTH: f32 = 560.0;
 pub const TOP: f32 = 80.0;
 /// Height of a result row (`size.control.large`).
 pub const ROW_HEIGHT: f32 = tokens::SIZE_CONTROL_LARGE;
+/// Width of the scroll thumb.
+pub const THUMB_WIDTH: f32 = tokens::SPACE_1;
+/// The shortest the scroll thumb gets.
+pub const THUMB_MIN: f32 = tokens::SPACE_6;
+
+/// Top and height of the scroll thumb in a view `view` tall over `content`, scrolled down by
+/// `scrolled`; `None` when everything fits.
+#[must_use]
+pub fn scroll_thumb(view: f32, content: f32, scrolled: f32) -> Option<(f32, f32)> {
+    let hidden = content - view;
+    if view <= 0.0 || hidden < 0.5 {
+        return None;
+    }
+    let height = (view * view / content).max(THUMB_MIN).min(view);
+    let t = (scrolled / hidden).clamp(0.0, 1.0);
+    Some((t * (view - height), height))
+}
+
 /// The list shows this many whole rows before it scrolls.
 pub const VISIBLE_ROWS: f32 = 8.0;
 /// Width of the group column of a row that can run.
@@ -587,7 +605,36 @@ impl Render for CommandPalette {
             .track_scroll(&self.scroll)
             .when(!empty, |d| d.children(rows));
         // The inset is outside the scrolling area, so no part of the next row shows in it.
-        let list = div().flex_none().p(px(tokens::SPACE_2)).child(list);
+        // The thumb is painted after the list has settled its offset, so it is never a frame late.
+        let scroll = self.scroll.clone();
+        #[allow(clippy::cast_precision_loss)]
+        let content = self.results.len() as f32 * ROW_HEIGHT;
+        let thumb = canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                let scrolled = -f32::from(scroll.offset().y);
+                let view = f32::from(bounds.size.height);
+                if let Some((top, height)) = scroll_thumb(view, content, scrolled) {
+                    let at = Bounds {
+                        origin: point(bounds.left(), bounds.top() + px(top)),
+                        size: size(bounds.size.width, px(height)),
+                    };
+                    window
+                        .paint_quad(fill(at, c.border_control).corner_radii(px(THUMB_WIDTH / 2.0)));
+                }
+            },
+        )
+        .absolute()
+        .top(px(tokens::SPACE_2))
+        .bottom(px(tokens::SPACE_2))
+        .right(px((tokens::SPACE_2 - THUMB_WIDTH) / 2.0))
+        .w(px(THUMB_WIDTH));
+        let list = div()
+            .relative()
+            .flex_none()
+            .p(px(tokens::SPACE_2))
+            .child(list)
+            .child(thumb);
 
         // The live region is always present so its changes are announced. It is the visible
         // empty-state text when nothing matches, and invisible otherwise.
