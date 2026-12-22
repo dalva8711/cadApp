@@ -179,3 +179,27 @@ fn bad_input_is_an_error_not_a_panic() {
         r.validation_errors()
     );
 }
+
+/// Not a check: writes the viewport as raw RGBA for `scripts/compose-shell.sh` (the shell goldens
+/// can't show it). `DUMP_VIEWPORT=<folder> cargo test -p cad-render --test offscreen -- --ignored`.
+#[test]
+#[ignore = "a tool: writes images for scripts/compose-shell.sh"]
+fn dump_the_viewport_for_the_shell_images() {
+    let dir = std::env::var_os("DUMP_VIEWPORT").expect("DUMP_VIEWPORT=<folder>");
+    let mut r = renderer().expect("a GPU");
+    // The viewport of the 1440x900 shell at 2x.
+    let (w, h) = (1840, 1504);
+    let scene = box_scene();
+    let mut camera = Camera::default();
+    let (center, radius) = scene.bounding_sphere().expect("non-empty");
+    camera.frame_sphere(center, radius, w as f32 / h as f32);
+    for theme in [Theme::LIGHT, Theme::DARK] {
+        let img = r.render(&scene, &camera, &theme, w, h).expect("render");
+        let name = if theme.dark {
+            "dark.rgba"
+        } else {
+            "light.rgba"
+        };
+        std::fs::write(std::path::Path::new(&dir).join(name), &img.rgba).expect("write");
+    }
+}
