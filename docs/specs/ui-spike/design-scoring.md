@@ -175,7 +175,7 @@ Scored by a ui-designer in a fresh context, from images only: the 1440×900 shel
 | Text rendering | see §3 | 4.3 | none set |
 | Accessibility, as far as visible | 3.5 | 3.8 | none set |
 
-**3.4 is under 3.5, so the "Revisit if" of ADR 0002 applies.** The user decides what follows.
+**3.4 is under 3.5, so it met the Phase 2 plan's rule "Below 3.5: reopen ADR 0002".** It did not meet the ADR's own "Revisit if", which counts the score after the styling items. That score is in §7.1: 3.5, which meets neither. The user decides what follows.
 
 What lowered the look score, in the scorer's order:
 
@@ -208,6 +208,6 @@ The styling pass covered issues 3, 5 and 6 above, a toolbar divider for 4, and d
 
 Issues that lower the score, in the new scorer's order: (1) the viewport has no grid, build plate, edges or view cube; (2) the viewport shows a box that doesn't match the document; (3) the toolbar is sparse and unlabelled; (4) the palette image shows no modeling commands; (5) all surfaces are opaque; (6) the theme switch is too prominent. It says 1 to 4 account for most of the gap, and that the material matters less than the empty viewport.
 
-- **ADR 0002:** its "Revisit if" says "stays below 3.5 after the styling items". 3.5 is exactly on the line, so it isn't triggered, but there is no margin.
+- **ADR 0002:** its "Revisit if" says "stays below 3.5 after the styling items". 3.5 is exactly on the line, so it isn't triggered, and neither is the plan's "Below 3.5" rule, which the first score did meet. There is no margin.
 - **Task 2.40:** the opaque surfaces are named (fifth), so its condition is arguably met. The images always use the opaque fallback, though, so they can't show a material: a vibrancy spike could not move this score as it is measured.
 - The plan allows one re-score, so there was no third.

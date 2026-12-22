@@ -458,7 +458,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - Still below 4.0: report to the user.
     - Below 3.5: reopen ADR 0002.
 - [ ] **2.40 (Conditional) Per-region sidebar vibrancy and one styling pass** (owner: graphics-engineer for the `NSVisualEffectView` in a `NativeView`, ui-designer for styling; time-box 1 day)
-  - Runs only if 2.39 triggers it.
+  - Runs only if 2.39 triggers it. **Open, for the user:** the second scorer named the opaque surfaces fifth, so the condition is arguably met. The score images always use the opaque fallback, so this can't change the score. Recommendation: skip it.
   - Acceptance: no hit-testing or z-order regressions in SELFTEST, and the 2.39 re-score is rerun.
 - [ ] **2.41 Performance audit** (owner: performance-auditor). Done locally, all targets met. Open: the CI time and the CI cold-start median.
   - Depends on: 2.38
@@ -584,13 +584,13 @@ The user was away, so these were decided with engineering judgment (see memory `
 - **2.34 Settings window:** fixed size, no minimize or zoom, one window at a time, opened on the main window's display. Its title bar follows the chosen theme. The main window's frame is remembered 300 ms after it settles, per display, and a zoomed frame is not remembered.
 - **2.37 SELFTEST:** controls are found by name in the real accessibility tree and clicked where it says they are. AppKit can't synthesize a true right press or a window drag in-process, so those stay covered by the headless tests.
 - **2.39 look score:** 3.4, then 3.5 after one styling pass; the target of 4.0 is **not met** (design-scoring.md §7). Both scorers put the empty viewport first, which is Phase 3 scope. Read-only numbers lost their box but can still be focused and copied. The theme switch stays in the toolbar.
-- **2.41 performance:** the +89 % cold start, +23 % binary and +50 % incremental build against Phase 1 come from the full shell now existing. All targets are met, so these are the new reference.
+- **2.41 performance:** the +89 % cold start, +23 % binary and +50 % incremental build against Phase 1 are flagged in `perf-log.md` and need the user's explicit accept as the new reference. All targets are met, but cold start is only 2 to 5 % under the 231 ms local limit. Rebuilt and alternated on the same day, it is 1.56x Phase 1, so part of the +89 % is the machine or the day. The cause of the slower incremental build was not measured.
 - **2.38 CI:** `FIRST_PRESENT_MS` now means the shell and the viewport are both on screen, so it isn't comparable one to one with the Phase 1 number. The cold-start gate doesn't count the first launch, when macOS scans a new bundle.
 - **Committed while the screen was locked:** the laptop lid was closed, so the GUI SELFTEST could not run. Tasks were committed after fmt, clippy, all tests, headless goldens and review passed, and are listed below so SELFTEST is re-run as soon as the screen is unlocked.
 
 ## SELFTEST runs owed (screen was locked)
 On 2026-12-15 the screen was unlocked. The full SELFTEST passed from the debug build and from the signed bundle (`scripts/bundle.sh`). That clears the owed runs for 2.18 (review fixes), 2.19 (`live_theme_check`, `reduce_motion_check`), 2.20 (idle frames N->N) and 2.36 (first present 1.35 s in the bundle, including the first-launch scan). Live screenshots with `SIDEBAR_FIXTURE=error` in both themes match the tree goldens.
-**Covered live by the 2.37 suite:** toolbar clicks, Return and Space on a focused button, and ⌘0 after a toolbar click (2.21); the appearance switch by mouse and arrows, and its radio group (2.22); tree clicks with Shift and Command, arrows, levels and expanded state (2.23); increment, decrement, value, minimum, maximum, and the pointer on release and Escape (2.25); switch click, Space and live scrub (2.26); the Zoom skip on small displays (2.31). `UPDATE_GOLDENS=1` always overwrites.
+**Covered live by the 2.37 suite:** toolbar clicks, Return and Space on a focused button, and ⌘0 after a toolbar click (2.21); the appearance switch by mouse and arrows, and its radio group (2.22); tree clicks with Shift and Command, arrows, levels and expanded state (2.23); increment, decrement, value, minimum, maximum, and the pointer on release and Escape (2.25); switch click, Space and live scrub (2.26). Implemented, but only runs on a small display: the Zoom skip (2.31). The pointer check reads our own flag, not what macOS shows. `UPDATE_GOLDENS=1` always overwrites.
 
 **Not covered live. Headless tests cover the logic where they can; nothing has checked these in the running app:**
 - 2.21: tooltips; dragging the empty band; the toggles' on/off state in the native tree; Tab and arrows through the whole toolbar.
