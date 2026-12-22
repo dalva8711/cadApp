@@ -166,17 +166,18 @@ impl Viewport {
         // retains it, and `native` keeps its own reference too.
         let view = unsafe { NativeView::new(native.view_ptr(), window, cx) }
             .map_err(|e| format!("NativeView: {e}"))?;
+        let first = Arc::new(perf::FirstPresent::new(process_start_ms));
+        let shell = Arc::clone(&first);
+        // The first callback runs with the shell's first frame, the second after it was presented.
+        window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |_, _| shell.shell());
+        });
         let config = ViewportConfig {
             theme: ViewportLook::new(dark).render,
             auto_rotate,
             reduce_motion,
             on_event: Some(Arc::new(move |event| match event {
-                RenderEvent::FirstPresent => {
-                    println!(
-                        "FIRST_PRESENT_MS={:.1}",
-                        perf::now_unix_ms() - process_start_ms
-                    );
-                }
+                RenderEvent::FirstPresent => first.viewport(),
                 RenderEvent::Stats(s) => eprintln!(
                     "fps={:5.1} frame_ms p50={:.2} p95={:.2} max={:.2} frames={}",
                     s.fps, s.p50_ms, s.p95_ms, s.max_ms, s.frames

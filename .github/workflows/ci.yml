@@ -15,8 +15,16 @@ env:
 
 jobs:
   check:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # Pinned (ADR 0010 §5): moving to a new image is its own PR that regenerates the goldens.
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      # A missing Metal device fails the GPU tests instead of skipping them.
+      REQUIRE_GPU: "1"
+    defaults:
+      run:
+        # `bash` by name adds `pipefail`, so `cargo ... | tee` keeps cargo's exit code.
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -46,7 +54,14 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tee clippy.log
       - name: Test
-        run: cargo test --workspace 2>&1 | tee test.log
+        run: cargo test --workspace --no-fail-fast 2>&1 | tee test.log
+      - name: Upload golden differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-diffs
+          path: target/golden-diffs
+          if-no-files-found: ignore
 
       # ADR 0003 §1: cadrum's build script must never download OCCT itself.
       - name: No unverified OCCT download
@@ -56,17 +71,24 @@ jobs:
             echo "::error::cadrum downloaded an unverified OCCT; the OCCT_ROOT pin was bypassed"
             exit 1
           fi
-      # ADR 0003 §3: cadrum (and so OCCT) is a direct dependency of cad-kernel only.
-      - name: cadrum stays in cad-kernel
+      - name: Dependency rules
+        run: scripts/check-seams.sh
+
+      # The real app, from its bundle (ADR 0010 §5).
+      - name: Bundle
         run: |
-          dependents=$(cargo tree -i cadrum --depth 1 --prefix none -e normal,build,dev --target all | tail -n +2 | awk '{print $1}' | sort -u)
-          echo "direct dependents of cadrum: $dependents"
-          if [ "$dependents" != "cad-kernel" ]; then
-            echo "::error::cadrum must be a dependency of cad-kernel only (ADR 0003 §3)"
-            exit 1
-          fi
-      # GPU tests skip themselves when wgpu finds no adapter; this logs whether the runner exposes a
-      # Metal device (informational, never fails the job).
+          scripts/bundle.sh
+          scripts/test-bundle.sh
+      - name: SELFTEST
+        timeout-minutes: 5
+        run: |
+          CADAPP_CONFIG_DIR="$(mktemp -d)" SELFTEST=1 \
+            caffeinate -du target/release/cadApp.app/Contents/MacOS/cad-app 2>&1 | tee selftest.log
+      - name: Cold start (median of 3 under 1 s)
+        timeout-minutes: 3
+        run: scripts/cold-start-gate.sh
+
+      # Names the Metal device, to explain a REQUIRE_GPU failure (never fails the job itself).
       - name: Report Metal device
         if: always()
         continue-on-error: true

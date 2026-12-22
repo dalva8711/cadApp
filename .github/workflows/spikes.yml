@@ -17,8 +17,12 @@ env:
 
 jobs:
   spike:
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 90
+    # Inputs reach the scripts as quoted variables, never as script text (N8).
+    env:
+      SPIKE: ${{ inputs.spike }}
+      BIN_ARGS: ${{ inputs.bin }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -28,13 +32,18 @@ jobs:
       # The root .cargo/config.toml pins OCCT_ROOT for spikes too (ADR 0003 §1).
       - name: Fetch OCCT (sha256-verified)
         run: scripts/fetch-occt.sh
-      - name: Build (timed)
-        working-directory: spikes/${{ inputs.spike }}
+      - name: Check the spike name
         run: |
+          [[ "$SPIKE" =~ ^[A-Za-z0-9_-]+$ && -d "spikes/$SPIKE" ]] || { echo "::error::no such spike"; exit 1; }
+      - name: Build (timed)
+        run: |
+          cd "spikes/$SPIKE"
           start=$(date +%s)
           cargo build --release
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run
         if: ${{ inputs.bin != '' }}
-        working-directory: spikes/${{ inputs.spike }}
-        run: cargo run --release ${{ inputs.bin }}
+        run: |
+          cd "spikes/$SPIKE"
+          read -r -a args <<<"$BIN_ARGS"
+          cargo run --release "${args[@]}"

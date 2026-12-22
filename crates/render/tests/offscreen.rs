@@ -1,4 +1,5 @@
-//! Offscreen render tests. They need a GPU adapter and skip cleanly (with a message) without one.
+//! Offscreen render tests. They need a GPU adapter and skip (with a message) without one,
+//! unless `REQUIRE_GPU=1` (set in CI, ADR 0010), which makes a missing adapter a failure.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -17,6 +18,10 @@ fn renderer() -> Option<OffscreenRenderer> {
     match OffscreenRenderer::new() {
         Ok(r) => Some(r),
         Err(e @ (RenderError::NoAdapter(_) | RenderError::Device(_))) => {
+            assert!(
+                std::env::var("REQUIRE_GPU").as_deref() != Ok("1"),
+                "REQUIRE_GPU=1 and no usable GPU: {e}"
+            );
             eprintln!("SKIP offscreen render test: {e}");
             None
         }

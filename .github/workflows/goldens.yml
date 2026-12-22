@@ -1,0 +1,34 @@
+name: Goldens
+
+# Regenerates the UI goldens on the canonical runner (ADR 0010 §2) and uploads them. Nothing is
+# committed from here: download the artifact, review the images, and commit them in a PR.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      REQUIRE_GPU: "1"
+      GOLDEN_RUNNER: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Regenerate
+        run: UPDATE_GOLDENS=1 cargo test -p cad-ui --tests --no-fail-fast
+      # Written a second time from a fresh process: the images must be byte-identical.
+      - name: Check they are stable
+        run: |
+          find docs/specs/screenshots/golden -name '*.png' -print0 | sort -z | xargs -0 shasum -a 256 > first.txt
+          UPDATE_GOLDENS=1 cargo test -p cad-ui --tests
+          shasum -a 256 -c --quiet first.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: goldens
+          path: docs/specs/screenshots/golden
