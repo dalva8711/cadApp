@@ -1439,9 +1439,13 @@ async fn shell_check(
     .map_err(|e| e.to_string())?;
     sleep(cx, 250).await;
     let after = tl(cx)?.map(|b| f32::from(b.size.height));
-    println!("selftest: timeline height {before:?} -> {after:?}");
+    // The measured bounds are inside the divider: one device pixel, so 1 pt on a 1x display.
+    let hairline = cx
+        .update(|window, _| 1.0 / window.scale_factor().max(1.0))
+        .map_err(|e| e.to_string())?;
+    println!("selftest: timeline height {before:?} -> {after:?}, divider {hairline}");
     if before.zip(after).is_none_or(|(b, a)| (b - a).abs() < 0.5)
-        || after.is_none_or(|h| (h - tokens::TIMELINE_HEIGHT_COLLAPSED).abs() > 0.5)
+        || after.is_none_or(|h| (h + hairline - tokens::TIMELINE_HEIGHT_COLLAPSED).abs() > 0.01)
     {
         return Err("view.toggle_timeline did not collapse the timeline to 28 pt".into());
     }

@@ -76,6 +76,7 @@ jobs:
 
       # The real app, from its bundle (ADR 0010 §5).
       - name: Bundle
+        id: bundle
         run: |
           scripts/bundle.sh
           scripts/test-bundle.sh
@@ -87,6 +88,8 @@ jobs:
           # The exit code alone isn't proof: an app that quit early also exits 0.
           grep -qx "SELFTEST PASS" selftest.log
       - name: Cold start (median of 3 under 1 s)
+        # Also after a SELFTEST failure, so one slow run reports both. Needs the bundle.
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         timeout-minutes: 3
         run: scripts/cold-start-gate.sh
 

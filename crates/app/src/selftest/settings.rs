@@ -591,15 +591,36 @@ async fn move_main(
     // Nudge the origin and shrink by a clear margin (the minimum size is 960x600). The bottom edge
     // goes up (AppKit's y axis points up): a frame that reaches under the Dock is moved on screen
     // by `window_frame::restore`, so it would rightly not come back unchanged.
+    // On a small display it is also kept inside the visible area, for the same reason.
+    // SAFETY: AppKit getters on the live window and its screen, on the main thread.
+    let visible: CGRect = unsafe {
+        let screen: *mut AnyObject = msg_send![&*main.window, screen];
+        if screen.is_null() {
+            return Err("the main window is on no screen".into());
+        }
+        msg_send![screen, visibleFrame]
+    };
+    let size = objc2_core_foundation::CGSize {
+        width: (ns.size.width - 140.0).max(f64::from(cad_ui::tokens::WINDOW_MIN.0)),
+        height: (ns.size.height - 90.0).max(f64::from(cad_ui::tokens::WINDOW_MIN.1)),
+    };
+    let inside = |at: f64, len: f64, from: f64, room: f64| at.min(from + room - len).max(from);
     let frame = CGRect {
         origin: objc2_core_foundation::CGPoint {
-            x: ns.origin.x + 36.0,
-            y: ns.origin.y + 28.0,
+            x: inside(
+                ns.origin.x + 36.0,
+                size.width,
+                visible.origin.x,
+                visible.size.width,
+            ),
+            y: inside(
+                ns.origin.y + 28.0,
+                size.height,
+                visible.origin.y,
+                visible.size.height,
+            ),
         },
-        size: objc2_core_foundation::CGSize {
-            width: (ns.size.width - 140.0).max(1000.0),
-            height: (ns.size.height - 90.0).max(640.0),
-        },
+        size,
     };
     // SAFETY: AppKit call on the main thread with a valid frame.
     unsafe {
