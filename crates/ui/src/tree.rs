@@ -233,7 +233,10 @@ pub fn label_may_truncate(label: &str, depth: u16, width: f32, has_marker: bool)
 }
 
 /// The trailing state glyph, its colour, and its tooltip text, for a row that isn't `Ok`.
-fn state_marker(colors: &Colors, state: &RowState) -> Option<(Glyph, gpui::Hsla, &'static str)> {
+pub(crate) fn state_marker(
+    colors: &Colors,
+    state: &RowState,
+) -> Option<(Glyph, gpui::Hsla, &'static str)> {
     match state {
         RowState::Ok => None,
         RowState::Suppressed => Some((Glyph::Suppressed, colors.text_tertiary, "Suppressed")),

@@ -19,6 +19,7 @@ use cad_ui::shell::{
     ShellFocus,
 };
 use cad_ui::theme;
+use cad_ui::timeline::Timeline;
 use cad_ui::tokens::{self, Material};
 use cad_ui::toolbar::HitRects;
 use cad_ui::tree::Tree;
@@ -190,7 +191,7 @@ impl Render for ShellFx {
         .sidebar_keys(keys)
         .sidebar(tree)
         .inspector(self.inspector_panel.clone())
-        .timeline(shell::timeline_content(&colors, &self.fixture.timeline()))
+        .timeline(Timeline::new(colors, self.fixture.timeline()))
     }
 }
 

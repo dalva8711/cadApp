@@ -91,11 +91,9 @@ impl TreeRow {
     #[must_use]
     pub fn accessibility_label(&self) -> String {
         let mut out = self.label.clone();
-        match self.state {
-            RowState::Ok => {}
-            RowState::Suppressed => out.push_str(", suppressed"),
-            RowState::Error(_) => out.push_str(", failed to build"),
-            RowState::AiMade => out.push_str(", made by Claude"),
+        if let Some(state) = self.state.spoken() {
+            out.push_str(", ");
+            out.push_str(state);
         }
         match self.expanded {
             Some(true) => out.push_str(", expanded"),

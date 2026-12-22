@@ -337,6 +337,7 @@ Each entry: anatomy, tokens, states (beyond the section 9 baseline), keyboard, a
 ### 10.13 Bottom timeline (placeholder strip)
 - A `surface.inspector` strip showing "Timeline" with a muted empty state until Phase 4. Collapsible; collapsed height `28`. Becomes the feature-order strip later (steps as 24 pt chips).
 - **A11y:** region labelled "Timeline".
+- **As built (2.27):** `cad_ui::timeline::Timeline`, display only until Phase 5 (chips take no clicks and are not Tab stops). Chips are `size.control.small` tall, `control.fill`, `radius.control`, `space.1` apart: a 16 pt type glyph, the label in `footnote` (cut at 160 pt, whole in the tooltip), and the sidebar's trailing state glyph (warning triangle, sparkles, slashed eye), so no state is colour alone. The rollback cursor is a 2 pt `accent.default` bar the height of a chip, shown at the end too; steps after it use `text.disabled` and read "rolled back". The strip scrolls sideways and brings the cursor into view when it moves. Role List named "Features" with ListItem steps ("Fillet 1, failed to build"; the error text is the description).
 
 ### 10.14 Empty-state panel, viewport chip, and dialogs
 - **Empty state:** icon (32 pt, `text.tertiary`), `title2` title, `body` `text.secondary` one-line help, optional primary button. Centered, `space.8` gaps. Used in the sidebar, inspector, and an empty viewport.

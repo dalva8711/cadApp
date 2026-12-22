@@ -113,6 +113,18 @@ impl RowState {
             _ => None,
         }
     }
+
+    /// The state in words for an accessible name; `None` for `Ok`. Shared by the tree and the
+    /// timeline, so both say the same thing.
+    #[must_use]
+    pub fn spoken(&self) -> Option<&'static str> {
+        match self {
+            Self::Ok => None,
+            Self::Suppressed => Some("suppressed"),
+            Self::Error(_) => Some("failed to build"),
+            Self::AiMade => Some("made by Claude"),
+        }
+    }
 }
 
 /// Semantic icon of a tree row or timeline step. The component maps it to a glyph (Lucide or

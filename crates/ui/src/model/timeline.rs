@@ -70,6 +70,25 @@ impl TimelineModel {
     pub fn is_rolled_back(&self, index: usize) -> bool {
         index >= self.clamped_cursor()
     }
+
+    /// The accessible name of the step at `index`: its label and its state in words, such as
+    /// `"Fillet 1, failed to build"` or `"Hole 1, made by Claude, rolled back"`. Empty for an
+    /// index out of range.
+    #[must_use]
+    pub fn accessibility_label(&self, index: usize) -> String {
+        let Some(step) = self.steps.get(index) else {
+            return String::new();
+        };
+        let mut out = step.label.clone();
+        if let Some(state) = step.state.spoken() {
+            out.push_str(", ");
+            out.push_str(state);
+        }
+        if self.is_rolled_back(index) {
+            out.push_str(", rolled back");
+        }
+        out
+    }
 }
 
 /// Events the timeline emits.

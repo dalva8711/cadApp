@@ -4,10 +4,9 @@
 //!
 //! Following ADR 0007 the shell is a component: `cad-app` hands it plain values (the document
 //! title, the panel intents and widths, focus handles) and the content of each region, and gets
-//! [`ShellEvent`]s back. It never reads application state. The region *contents* it can draw
-//! itself ([`timeline_content`]) renders a view model from [`crate::model`]; the real timeline
-//! component (task 2.27) replaces it behind the same slot. The sidebar's content is the
-//! [`crate::tree::Tree`] component and the inspector's the [`crate::inspector::InspectorPanel`].
+//! [`ShellEvent`]s back. It never reads application state. The sidebar's content is the
+//! [`crate::tree::Tree`] component, the inspector's the [`crate::inspector::InspectorPanel`] and
+//! the timeline's the [`crate::timeline::Timeline`].
 //!
 //! The layout arithmetic is pure ([`Layout::compute`]) so the collapse rules and the
 //! no-overlap guarantee are unit-tested without a window.
@@ -24,7 +23,6 @@ use gpui::{
 };
 
 use crate::debug_states::{VisualState, forced};
-use crate::model::TimelineModel;
 use crate::theme::{Colors, TypeStyle as _};
 use crate::tokens;
 use crate::tree::KeyHandler;
@@ -862,74 +860,6 @@ pub(crate) fn empty_state(colors: &Colors, glyph: Glyph, title: &str, help: &str
                 .text_center()
                 .child(SharedString::from(help.to_owned())),
         )
-}
-
-/// The timeline body (below the shell's header): the steps as chips with the rollback cursor,
-/// or a muted line when there are none.
-#[must_use]
-pub fn timeline_content(colors: &Colors, model: &TimelineModel) -> AnyElement {
-    if model.steps.is_empty() {
-        return div()
-            .size_full()
-            .px(px(tokens::SPACE_3))
-            .type_step(tokens::TYPE_FOOTNOTE)
-            .text_color(colors.text_tertiary)
-            .child("Features you add appear here.")
-            .into_any_element();
-    }
-    let cursor = model.clamped_cursor();
-    div()
-        .id("timeline-steps")
-        .role(Role::List)
-        .aria_label("Features")
-        .size_full()
-        .px(px(tokens::SPACE_3))
-        .flex()
-        .flex_row()
-        .items_start()
-        .gap(px(tokens::SPACE_1))
-        .overflow_hidden()
-        .children(model.steps.iter().enumerate().flat_map(|(i, step)| {
-            let rolled_back = model.is_rolled_back(i);
-            let color = if rolled_back {
-                colors.text_disabled
-            } else if step.state.is_error() {
-                colors.status_danger
-            } else {
-                colors.text_primary
-            };
-            let bar = (i == cursor && i > 0).then(|| {
-                div()
-                    .flex_none()
-                    .w(px(tokens::FOCUS_RING_WIDTH))
-                    .h(px(tokens::SIZE_CONTROL_SMALL))
-                    .rounded(px(tokens::RADIUS_CONTROL))
-                    .bg(colors.accent_default)
-                    .into_any_element()
-            });
-            let chip = div()
-                .id(SharedString::from(format!("step-{}", step.key)))
-                .role(Role::ListItem)
-                .aria_label(SharedString::from(step.label.clone()))
-                .flex_none()
-                .h(px(tokens::SIZE_CONTROL_SMALL))
-                .px(px(tokens::SPACE_2))
-                .flex()
-                .items_center()
-                .gap(px(tokens::SPACE_1))
-                .rounded(px(tokens::RADIUS_CONTROL))
-                .bg(colors.control_fill)
-                .text_color(color)
-                .type_step(tokens::TYPE_FOOTNOTE)
-                .child(widgets::glyph(
-                    crate::tree::glyph_for(step.icon),
-                    tokens::ICON_SIZE,
-                ))
-                .child(SharedString::from(step.label.clone()))
-                .into_any_element();
-            bar.into_iter().chain(std::iter::once(chip))
-        }))
-        .into_any_element()
 }
 
 /// The viewport rectangle of `layout` as gpui bounds, for masking in goldens.

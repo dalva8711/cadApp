@@ -12,7 +12,7 @@ use crate::theme_follow::{self, ThemeFollow};
 use crate::toolbar;
 use crate::viewport::Viewport;
 use cad_ui::inspector::InspectorPanel;
-use cad_ui::model::{InspectorEvent, TreeEvent, fixtures::Fixture};
+use cad_ui::model::{InspectorEvent, TimelineModel, TreeEvent, fixtures::Fixture};
 use cad_ui::palette::{CommandPalette, PaletteEvent};
 use cad_ui::shell::{
     self, Layout, LayoutRequest, Panel, PanelIntent, Region, RegionBounds, Shell, ShellEvent,
@@ -20,6 +20,7 @@ use cad_ui::shell::{
 };
 use cad_ui::theme;
 use cad_ui::theme::TypeStyle as _;
+use cad_ui::timeline::Timeline;
 use cad_ui::tokens::{self, Material};
 use cad_ui::toolbar::ToolbarNav;
 use cad_ui::tree::Tree;
@@ -67,6 +68,8 @@ pub struct Workspace {
     inspector: Entity<InspectorPanel>,
     /// What the inspector shows and the user's edits to it (a UI fixture in Phase 2).
     inspector_state: InspectorState,
+    /// The feature steps under the viewport (a fixture until documents exist).
+    timeline: TimelineModel,
     _selection_subscription: Subscription,
     _inspector_subscription: Subscription,
 }
@@ -272,8 +275,8 @@ impl Workspace {
             }
         })
         .detach();
-        // `SIDEBAR_FIXTURE=typical|error` shows a UI fixture in the sidebar (there is no document
-        // in Phase 2); anything else leaves it empty.
+        // `SIDEBAR_FIXTURE=typical|error` shows a UI fixture in the sidebar and the timeline (there is
+        // no document in Phase 2); anything else leaves them empty.
         let fixture = match std::env::var("SIDEBAR_FIXTURE").as_deref() {
             Ok("typical") => Fixture::Typical,
             Ok("error") => Fixture::Error,
@@ -326,6 +329,7 @@ impl Workspace {
             _app_subscription: app_subscription,
             inspector,
             inspector_state: InspectorState::new(fixture.inspector()),
+            timeline: fixture.timeline(),
             _selection_subscription: selection_subscription,
             _inspector_subscription: inspector_subscription,
         };
@@ -870,7 +874,7 @@ impl Render for Workspace {
         let inspector_model = self.inspector_state.model_for(primary.as_ref());
         self.inspector
             .update(cx, |p, cx| p.set_model(inspector_model, tokens, window, cx));
-        let timeline = shell::timeline_content(&tokens, &Fixture::Empty.timeline());
+        let timeline = Timeline::new(tokens, self.timeline.clone());
         let palette = self.palette.as_ref().map(|p| p.view.clone());
         div()
             .id("workspace")
