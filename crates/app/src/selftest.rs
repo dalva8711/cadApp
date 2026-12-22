@@ -651,6 +651,9 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     step("shell suite");
     shell::suite(&ns, &ws, cx).await?;
 
+    set_panels(&ws, cx, PanelIntent::Auto)?;
+    sleep(cx, 250).await;
+
     step("resize");
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
@@ -1352,6 +1355,24 @@ fn key(cx: &mut AsyncWindowContext, keys: &'static str) -> Result<bool, String> 
         .map_err(|e| e.to_string())
 }
 
+/// Gives all three panels the same intent. The steps from the window shell to the shell suite run
+/// with every panel open; the resize steps check the collapse rules, so they need `Auto`.
+fn set_panels(
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+    intent: PanelIntent,
+) -> Result<(), String> {
+    ws.update(cx, |w, cx| {
+        w.app.update(cx, |a, cx| {
+            for p in [Panel::Sidebar, Panel::Inspector, Panel::Timeline] {
+                a.panels.set_intent(p, intent);
+            }
+            cx.notify();
+        });
+    })
+    .map_err(|e| e.to_string())
+}
+
 #[allow(clippy::too_many_lines)]
 async fn shell_check(
     ws: &WeakEntity<Workspace>,
@@ -1535,16 +1556,8 @@ async fn shell_check(
     if count(cx)? != c1 + 1 || b.frames <= a.frames {
         return Err("cmd-0 did not zoom to fit in the focused viewport".into());
     }
-    // Leave the window as it was: panels back to the collapse rules, workspace focused.
-    ws.update(cx, |w, cx| {
-        w.app.update(cx, |a, cx| {
-            for p in [Panel::Sidebar, Panel::Inspector, Panel::Timeline] {
-                a.panels.set_intent(p, PanelIntent::Auto);
-            }
-            cx.notify();
-        });
-    })
-    .map_err(|e| e.to_string())?;
+    // The menu and shell steps need every panel, also on a small display.
+    set_panels(ws, cx, PanelIntent::Open)?;
     ws.update_in(cx, |w, window, cx| window.focus(&w.focus_handle(cx), cx))
         .map_err(|e| e.to_string())?;
     sleep(cx, 80).await;

@@ -745,7 +745,7 @@ async fn view_check(
     );
     ws.update(cx, |w, cx| {
         w.app.update(cx, |a, cx| {
-            a.panels.set_intent(Panel::Inspector, PanelIntent::Auto);
+            a.panels.set_intent(Panel::Inspector, PanelIntent::Open);
             cx.notify();
         });
     })
