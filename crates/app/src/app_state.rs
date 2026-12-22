@@ -12,9 +12,7 @@
 #![cfg_attr(not(test), expect(dead_code, reason = "wired in 2.18"))]
 #![cfg_attr(test, allow(dead_code, reason = "GPUI wrappers are wired in 2.18"))]
 
-use std::collections::VecDeque;
-
-use cad_ui::model::Toast;
+use cad_ui::model::{Toast, ToastId, ToastKind, ToastQueue};
 use cad_ui::shell::{Panel, PanelIntent};
 use cad_ui::tokens;
 use gpui::{AppContext, Context, Entity, Subscription};
@@ -139,64 +137,6 @@ fn clamp_width(width: f32, (min, max): (f32, f32), default: f32) -> f32 {
     }
 }
 
-/// Identifies a queued toast so it can be dismissed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ToastId(u64);
-
-/// The app-level toast queue: bounded, oldest first. Later phases (rebuild errors, AI cost) post
-/// through [`AppState::notify`].
-#[derive(Debug, Default)]
-pub struct ToastQueue {
-    queue: VecDeque<(ToastId, Toast)>,
-    next_id: u64,
-}
-
-impl ToastQueue {
-    /// Most toasts kept; pushing past this drops the oldest.
-    pub const CAPACITY: usize = 8;
-
-    /// Queues a toast and returns its id.
-    pub fn push(&mut self, toast: Toast) -> ToastId {
-        let id = ToastId(self.next_id);
-        self.next_id = self.next_id.wrapping_add(1);
-        if self.queue.len() >= Self::CAPACITY {
-            self.queue.pop_front();
-        }
-        self.queue.push_back((id, toast));
-        id
-    }
-
-    /// The toast to show now (the oldest).
-    #[must_use]
-    pub fn front(&self) -> Option<(ToastId, &Toast)> {
-        self.queue.front().map(|(id, t)| (*id, t))
-    }
-
-    /// Removes a toast. Returns whether it was queued.
-    pub fn dismiss(&mut self, id: ToastId) -> bool {
-        let before = self.queue.len();
-        self.queue.retain(|(i, _)| *i != id);
-        self.queue.len() != before
-    }
-
-    /// Number of queued toasts.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.queue.len()
-    }
-
-    /// Whether nothing is queued.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.queue.is_empty()
-    }
-
-    /// Queued toasts, oldest first.
-    pub fn iter(&self) -> impl Iterator<Item = (ToastId, &Toast)> {
-        self.queue.iter().map(|(id, t)| (*id, t))
-    }
-}
-
 /// Placeholder for the open document session (`DocSession`, Phase 5/7). Holds only the name the
 /// title bar shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -302,11 +242,23 @@ impl AppState {
             .map_or(Self::UNTITLED, |d| d.name.as_str())
     }
 
-    /// Queues a toast and re-renders observers.
+    /// Queues a toast and re-renders observers. When the queue is full of more severe toasts this
+    /// one is dropped, and the returned id is not queued ([`ToastQueue::push`]).
     pub fn notify(&mut self, toast: Toast, cx: &mut Context<Self>) -> ToastId {
         let id = self.toasts.push(toast);
         cx.notify();
         id
+    }
+
+    /// The geometry worker could not build the model: posts the "model build failed" error toast
+    /// (task 2.29; error-state carry-over). One call is one toast (a second identical failure
+    /// while it is still queued only restarts it); the reason is for the log, not the user. The
+    /// text is the generic fallback; it has no second sentence until undo exists (Phase 5).
+    pub fn report_geometry_failure(&mut self, cx: &mut Context<Self>) -> ToastId {
+        self.notify(
+            Toast::new(ToastKind::Error, "Couldn't build your part."),
+            cx,
+        )
     }
 
     /// Dismisses a toast and re-renders observers if it was queued.
@@ -397,7 +349,6 @@ pub fn watch_text_input_focus<V: 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cad_ui::model::ToastKind;
     use gpui::{
         FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Render,
         TestAppContext, Window, div,
@@ -530,32 +481,19 @@ mod tests {
         assert!((p.inspector_width() - 240.0).abs() < f32::EPSILON);
     }
 
-    #[test]
-    fn toasts_are_fifo_with_unique_ids() {
-        let mut q = ToastQueue::default();
-        let a = q.push(Toast::new(ToastKind::Info, "a"));
-        let b = q.push(Toast::new(ToastKind::Warning, "b"));
-        assert_ne!(a, b);
-        assert_eq!(
-            q.front().map(|(id, t)| (id, t.message.as_str())),
-            Some((a, "a"))
-        );
-        assert!(q.dismiss(a));
-        assert!(!q.dismiss(a));
-        assert_eq!(q.front().map(|(id, _)| id), Some(b));
-        assert!(q.dismiss(b));
-        assert!(q.is_empty());
-    }
-
-    #[test]
-    fn toast_queue_is_bounded_and_drops_oldest() {
-        let mut q = ToastQueue::default();
-        let ids: Vec<_> = (0..ToastQueue::CAPACITY + 3)
-            .map(|i| q.push(Toast::new(ToastKind::Info, i.to_string())))
-            .collect();
-        assert_eq!(q.len(), ToastQueue::CAPACITY);
-        assert_eq!(q.front().map(|(id, _)| id), ids.get(3).copied());
-        assert_eq!(q.iter().last().map(|(id, _)| id), ids.last().copied());
+    /// Acceptance (2.29): an injected geometry error produces exactly one error toast.
+    #[gpui::test]
+    fn a_geometry_failure_posts_exactly_one_error_toast(cx: &mut TestAppContext) {
+        let state = cx.new(|cx| AppState::new(SettingsHandle::default(), cx));
+        let id = state.update(cx, AppState::report_geometry_failure);
+        state.read_with(cx, |s, _| {
+            let all: Vec<_> = s.toasts().iter().collect();
+            assert_eq!(all.len(), 1);
+            assert_eq!(all[0].0, id);
+            assert_eq!(all[0].1.kind, ToastKind::Error);
+            assert!(all[0].1.message.starts_with("Couldn't build your part"));
+            assert_eq!(all[0].1.auto_dismiss(), None, "stays until closed");
+        });
     }
 
     #[test]

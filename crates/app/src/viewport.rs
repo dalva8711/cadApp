@@ -24,6 +24,18 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// What the viewport tells its owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ViewportEvent {
+    /// The geometry worker could not build the model (the owner shows the error toast).
+    GeometryFailed {
+        /// The kernel's own words, for the log.
+        reason: String,
+    },
+}
+
+impl gpui::EventEmitter<ViewportEvent> for Viewport {}
+
 pub struct Viewport {
     // Field order is the drop order. `render` must go first: its thread owns a wgpu surface that
     // refers to the layer, and joining it is what makes releasing `native` below sound. `Drop`
@@ -55,6 +67,9 @@ pub struct Viewport {
     /// while it has focus (ADR 0008).
     focus: FocusHandle,
     zoom_to_fit_count: u32,
+    /// Where the geometry worker reports a failed build (also the test hook for injecting one).
+    #[cfg(test)]
+    failure_sink: geometry::FailureSink,
 }
 
 impl Viewport {
@@ -67,6 +82,8 @@ impl Viewport {
         cx: &mut Context<Self>,
     ) -> Self {
         let scale = window.scale_factor();
+        let (failures, mut failure_rx) =
+            futures::channel::mpsc::unbounded::<geometry::GeometryFailure>();
         let mut this = Self {
             render: None,
             view: None,
@@ -86,7 +103,23 @@ impl Viewport {
             layer: None,
             focus: cx.focus_handle(),
             zoom_to_fit_count: 0,
+            #[cfg(test)]
+            failure_sink: failures.clone(),
         };
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(failure) = failure_rx.next().await {
+                let alive = this.update(cx, |_, cx| {
+                    cx.emit(ViewportEvent::GeometryFailed {
+                        reason: failure.reason,
+                    });
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         match Self::start(
             dark,
             auto_rotate,
@@ -96,7 +129,7 @@ impl Viewport {
             cx,
         ) {
             Ok((render, view, native)) => {
-                geometry::spawn_box_worker(render.sender());
+                geometry::spawn_box_worker(render.sender(), failures);
                 this.layer = Some(native.layer());
                 this.render = Some(render);
                 this.view = Some(view);
@@ -109,6 +142,13 @@ impl Viewport {
             }
         }
         this
+    }
+
+    /// Test hook: where a worker would report a failed build. Sending here is what an injected
+    /// geometry error looks like to the viewport.
+    #[cfg(test)]
+    pub(crate) fn failure_sink(&self) -> geometry::FailureSink {
+        self.failure_sink.clone()
     }
 
     #[allow(clippy::type_complexity)]
@@ -475,7 +515,7 @@ impl Render for Viewport {
 
 #[cfg(test)]
 mod tests {
-    use super::Viewport;
+    use super::{Viewport, ViewportEvent};
     use crate::theme_follow::ViewportLook;
     use gpui::{
         Modifiers, PinchEvent, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point, px,
@@ -496,6 +536,32 @@ mod tests {
                 );
             }
         });
+    }
+
+    /// A failure reported by the geometry worker reaches the owner as exactly one event.
+    #[gpui::test]
+    fn a_worker_failure_becomes_one_viewport_event(cx: &mut TestAppContext) {
+        let (vp, cx) =
+            cx.add_window_view(|window, cx| Viewport::new(false, false, false, 0.0, window, cx));
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = std::rc::Rc::clone(&seen);
+        let _sub = cx.update(|_, cx| {
+            cx.subscribe(&vp, move |_, event: &ViewportEvent, _| {
+                log.borrow_mut().push(event.clone());
+            })
+        });
+        let sink = vp.read_with(cx, |v, _| v.failure_sink());
+        sink.unbounded_send(crate::geometry::GeometryFailure {
+            reason: "injected".to_owned(),
+        })
+        .expect("the viewport is listening");
+        cx.run_until_parked();
+        assert_eq!(
+            *seen.borrow(),
+            [ViewportEvent::GeometryFailed {
+                reason: "injected".to_owned()
+            }]
+        );
     }
 
     #[gpui::test]

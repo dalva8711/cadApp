@@ -16,6 +16,7 @@ pub mod shell;
 pub mod switch;
 pub mod theme;
 pub mod timeline;
+pub mod toast;
 pub mod tokens;
 pub mod toolbar;
 pub mod tree;

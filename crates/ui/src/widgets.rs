@@ -67,7 +67,11 @@ gpui_kit_assets::icon_assets!(
         Command,
         Rotate3d,
         SquareRoundCorner,
-        Share
+        Share,
+        Info,
+        CircleCheck,
+        OctagonX,
+        X
     ]
 );
 
@@ -126,6 +130,16 @@ pub enum Glyph {
     Export,
     /// A magnifying glass (search fields).
     Search,
+    /// An information toast (a circled i).
+    Info,
+    /// A success toast (a circled check).
+    Success,
+    /// A warning toast (a warning triangle).
+    Warning,
+    /// A failure toast (an octagon with a cross; a different outline from the warning).
+    Failure,
+    /// Close or dismiss (a cross).
+    Close,
 }
 
 impl Glyph {
@@ -142,7 +156,7 @@ impl Glyph {
             Self::Layers => IconName::Layers,
             Self::ChevronRight => IconName::ChevronRight,
             Self::ChevronDown => IconName::ChevronDown,
-            Self::Error => IconName::TriangleAlert,
+            Self::Error | Self::Warning => IconName::TriangleAlert,
             Self::AiMade => IconName::Sparkles,
             Self::Suppressed => IconName::EyeOff,
             Self::Origin => IconName::Axis3d,
@@ -157,6 +171,10 @@ impl Glyph {
             Self::Fillet => IconName::SquareRoundCorner,
             Self::Export => IconName::Share,
             Self::Search => IconName::Search,
+            Self::Info => IconName::Info,
+            Self::Success => IconName::CircleCheck,
+            Self::Failure => IconName::OctagonX,
+            Self::Close => IconName::X,
         }
     }
 }
