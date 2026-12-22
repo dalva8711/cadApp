@@ -770,7 +770,19 @@ async fn window_zoom_check(
         );
         s.size_px == want
     };
+    let saved = |cx: &mut AsyncWindowContext| {
+        cx.update(|_, cx| {
+            crate::settings::app::global(cx)
+                .and_then(|m| m.read(cx).settings().window_frame.clone())
+        })
+        .map_err(|e| e.to_string())
+    };
     let before = snap(cx, ws)?;
+    let mut remembered = saved(cx)?;
+    let mut start_zoomed = cx
+        .update(|window, _| crate::native::is_zoomed(window))
+        .map_err(|e| e.to_string())?;
+    let mut states = 0;
     let mut sizes = Vec::new();
     for pass in 0..2 {
         let start = snap(cx, ws)?;
@@ -796,6 +808,33 @@ async fn window_zoom_check(
                 start.bounds.size, now.bounds.size, now.size_px
             ));
         }
+        // A zoomed window leaves the remembered frame alone; an ordinary one is remembered. (On a
+        // small display the default window starts zoomed, so the order of the two varies.)
+        let (zoomed, now) = cx
+            .update(|window, _| (crate::native::is_zoomed(window), window.bounds()))
+            .map_err(|e| e.to_string())?;
+        let frame = saved(cx)?;
+        let same_as_window = frame.as_ref().is_some_and(|f| {
+            (f.width() - f64::from(f32::from(now.size.width))).abs() < 1.0
+                && (f.height() - f64::from(f32::from(now.size.height))).abs() < 1.0
+        });
+        if zoomed != start_zoomed {
+            states += 1;
+        }
+        start_zoomed = zoomed;
+        if (zoomed && frame != remembered) || (!zoomed && !same_as_window) {
+            return Err(format!(
+                "after Zoom pass {pass} (zoomed={zoomed}, window {:?}) the remembered frame is {frame:?}, before it {remembered:?}",
+                now.size
+            ));
+        }
+        println!("selftest: Zoom pass {pass}: zoomed={zoomed}, remembered frame {frame:?}");
+        remembered = frame;
+    }
+    if states != 2 {
+        return Err(format!(
+            "Window > Zoom changed the zoomed state {states} times, want 2"
+        ));
     }
     let after = snap(cx, ws)?;
     println!(

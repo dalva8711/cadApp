@@ -245,8 +245,8 @@ mod tests {
     fn the_real_toolbar_is_one_tab_stop_with_arrow_navigation(cx: &mut TestAppContext) {
         let (bar, vcx) = open(cx);
         assert_eq!(press(vcx, "tab"), "Button:Toggle sidebar");
-        // The appearance control is one entry (focus enters on the selected segment, "Match
-        // system"); its own arrows change the selection, and Right at the last segment hands focus
+        // The appearance control is one entry (focus enters on the selected segment,
+        // "System"); its own arrows change the selection, and Right at the last segment hands focus
         // on to the Command palette button.
         assert_eq!(press(vcx, "right"), "Button:Select");
         assert_eq!(press(vcx, "right"), "RadioButton:System");

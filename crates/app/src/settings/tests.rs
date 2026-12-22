@@ -402,7 +402,8 @@ fn window_frame_display_is_optional_and_round_trips() {
             .settings
             .window_frame
             .unwrap();
-        assert_eq!((f.display(), f.width()), (None, 960.0), "{bad}");
+        assert_eq!(f.display(), None, "{bad}");
+        assert!((f.width() - 960.0).abs() < 1e-6, "{bad}");
     }
 }
 

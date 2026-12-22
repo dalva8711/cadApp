@@ -12,8 +12,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use cad_ui::settings::{
-    NATURAL_HEIGHT, ROW_HEIGHT, SELECTOR_CARD, SELECTOR_FOOTNOTE, SELECTOR_THEME_ROW,
-    SELECTOR_UNITS_ROW, SettingsEvent, SettingsView, ThemeChoice, WINDOW_HEIGHT, WINDOW_WIDTH,
+    NATURAL_HEIGHT, ROW_HEIGHT, SELECTOR_CARD, SELECTOR_THEME_HELP, SELECTOR_THEME_ROW,
+    SELECTOR_UNITS_ROW, SettingsEvent, SettingsView, THEME_HELP, THEME_ROW_HEIGHT, ThemeChoice,
+    WINDOW_HEIGHT, WINDOW_WIDTH,
 };
 use cad_ui::theme::{self, Colors};
 use cad_ui::tokens::{self, Material};
@@ -238,6 +239,10 @@ fn the_tree_names_the_page_the_control_and_the_units(cx: &mut TestAppContext) {
         tree.find("Label", "Units, Millimeters").is_some(),
         "the read-only units row"
     );
+    assert!(
+        tree.find("Label", THEME_HELP).is_some(),
+        "the help line is read"
+    );
     a11y::assert_a11y(
         &tree,
         "RadioButton",
@@ -267,9 +272,9 @@ fn the_page_fits_the_window_and_the_rows_line_up(cx: &mut TestAppContext) {
     let card = b(SELECTOR_CARD);
     let theme = b(SELECTOR_THEME_ROW);
     let units = b(SELECTOR_UNITS_ROW);
-    let foot = b(SELECTOR_FOOTNOTE);
+    let help = b(SELECTOR_THEME_HELP);
     let f = |p: gpui::Pixels| f32::from(p);
-    assert!((f(theme.size.height) - ROW_HEIGHT).abs() < 0.5);
+    assert!((f(theme.size.height) - THEME_ROW_HEIGHT).abs() < 0.5);
     assert!((f(units.size.height) - ROW_HEIGHT).abs() < 0.5);
     assert!((f(theme.origin.x) - f(units.origin.x)).abs() < 0.5);
     assert!((f(card.origin.x) - tokens::SPACE_6).abs() < 0.5);
@@ -278,16 +283,16 @@ fn the_page_fits_the_window_and_the_rows_line_up(cx: &mut TestAppContext) {
         "the card starts at space.6"
     );
     assert!(
-        (f(foot.size.height) - 2.0 * tokens::TYPE_FOOTNOTE.line).abs() < 0.5,
-        "two footnote lines"
+        (f(help.size.height) - tokens::TYPE_FOOTNOTE.line).abs() < 0.5,
+        "the help text is one line"
     );
     assert!((f(card.size.width) - (WINDOW_WIDTH - 2.0 * tokens::SPACE_6)).abs() < 0.5);
     // Everything ends `space.6` above the window's bottom edge, give or take the 4 pt grid.
-    let bottom = f(foot.origin.y) + f(foot.size.height);
+    let bottom = f(card.origin.y) + f(card.size.height);
     assert!(
         bottom + tokens::SPACE_6 <= WINDOW_HEIGHT + 0.5
             && bottom + tokens::SPACE_6 >= WINDOW_HEIGHT - 4.0,
-        "footnote ends at {bottom} in a {WINDOW_HEIGHT} pt window"
+        "the card ends at {bottom} in a {WINDOW_HEIGHT} pt window"
     );
     // The control sits at the trailing edge of its row, inside the card padding (the segment is
     // inset in its track by `space.0.5`).

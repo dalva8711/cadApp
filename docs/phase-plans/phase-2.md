@@ -306,7 +306,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - the selected glyph has at least 3:1 contrast
 - [x] **2.22 Segmented control (custom)** (owner: ui-designer). The SELFTEST checks are owed (screen locked).
   - Depends on: 2.21
-  - Radio-group semantics, a sliding thumb (instant under reduce motion), and arrow keys. Used for the System / Light / Dark switch, labelled "Match system", "Light" and "Dark" (item 1).
+  - Radio-group semantics, a sliding thumb (instant under reduce motion), and arrow keys. Used for the System / Light / Dark switch, labelled "System", "Light" and "Dark" (item 1).
   - Acceptance:
     - goldens for every state
     - the accessibility tree shows the selected state, or the label fallback from 2.9
@@ -407,7 +407,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
       - ⌘W closes it through `performClose:` (honouring any should-close handler).
     - Closing Settings must not quit the app.
   - Depends on: 2.22, 2.31, 2.33
-  - A second window opened with ⌘, (created lazily) using gpui-component `setting` pages. Appearance has Theme (System, Light, Dark) as a segmented control, and a read-only "Units: Millimeters".
+  - A second window opened with ⌘, (created lazily) built from our own rows (gpui-component's `setting` pages were dropped; see design-system.md 10.12). Appearance has Theme (System, Light, Dark) as a segmented control, and a read-only "Units: Millimeters".
   - Acceptance:
     - goldens in both themes
     - a synthetic test: choosing Dark applies at once and persists

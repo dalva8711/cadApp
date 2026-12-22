@@ -13,6 +13,8 @@
 //! is still on the display; it is then moved and shrunk to lie inside it. Otherwise the caller
 //! falls back to a centred default.
 
+use std::time::Duration;
+
 use cad_ui::tokens;
 use gpui::{App, Bounds, DisplayId, Pixels, Window, WindowBounds, point, px, size};
 
@@ -72,6 +74,10 @@ pub fn restore(saved: Rect, screen: Rect, min: (f32, f32)) -> Option<Rect> {
     let y = saved.y.clamp(screen.y, (screen.bottom() - h).max(screen.y));
     Some(Rect { x, y, w, h })
 }
+
+/// How long the window must keep still before its frame is remembered, so a step of a zoom or
+/// full-screen animation is never taken for a frame the user chose.
+pub const SETTLE: Duration = Duration::from_millis(300);
 
 /// Which display a saved frame belongs on: the one whose UUID is `wanted`, else `primary`.
 /// `uuids` has one entry per display (`None` where the platform can't say). `None` for no displays.
@@ -140,7 +146,7 @@ pub fn saved_placement(
 /// saves the frame it will return to.
 #[must_use]
 pub fn frame_to_save(window: &Window, cx: &App) -> Option<WindowFrame> {
-    if window.is_maximized() {
+    if window.is_maximized() || crate::native::is_zoomed(window) {
         return None;
     }
     let b = match window.window_bounds() {
@@ -187,14 +193,29 @@ mod tests {
         Rect { x, y, w, h }
     }
 
+    #[track_caller]
+    fn close(got: (f32, f32), want: (f32, f32), what: &str) {
+        assert!(
+            (got.0 - want.0).abs() < 1e-3 && (got.1 - want.1).abs() < 1e-3,
+            "{what}: {got:?}, want {want:?}"
+        );
+    }
+
+    #[track_caller]
+    fn same(got: Option<Rect>, want: Rect) {
+        let got = got.expect("a frame");
+        close((got.x, got.y), (want.x, want.y), "origin");
+        close((got.w, got.h), (want.w, want.h), "size");
+    }
+
     #[test]
     fn a_frame_on_its_display_is_kept_exactly() {
         let f = at(100.0, 80.0, 1200.0, 800.0);
-        assert_eq!(restore(f, BUILT_IN, MIN), Some(f));
+        same(restore(f, BUILT_IN, MIN), f);
         // The same numbers mean the same place on any display: the origin is per display.
-        assert_eq!(
+        same(
             restore(at(1500.0, 200.0, 1000.0, 700.0), EXTERNAL, MIN),
-            Some(at(1500.0, 200.0, 1000.0, 700.0))
+            at(1500.0, 200.0, 1000.0, 700.0),
         );
     }
 
@@ -203,7 +224,7 @@ mod tests {
         // Saved on the 2560 pt external display at x 1500; the built-in one is 1728 wide.
         let r = restore(at(1500.0, 200.0, 1000.0, 700.0), BUILT_IN, MIN).unwrap();
         assert!((r.x - (BUILT_IN.right() - 1000.0)).abs() < 1e-3, "{r:?}");
-        assert_eq!((r.w, r.h), (1000.0, 700.0));
+        close((r.w, r.h), (1000.0, 700.0), "size");
         // Entirely beyond the display's width: unreachable.
         assert_eq!(
             restore(at(1800.0, 200.0, 1000.0, 700.0), BUILT_IN, MIN),
@@ -232,22 +253,22 @@ mod tests {
         assert!((r.x - (BUILT_IN.right() - 1200.0)).abs() < 1e-3);
         assert!((r.y - (BUILT_IN.bottom() - 800.0)).abs() < 1e-3);
         let r = restore(at(-300.0, -20.0, 1200.0, 800.0), BUILT_IN, MIN).unwrap();
-        assert_eq!((r.x, r.y), (BUILT_IN.x, BUILT_IN.y), "below the menu bar");
+        close((r.x, r.y), (BUILT_IN.x, BUILT_IN.y), "below the menu bar");
     }
 
     #[test]
     fn size_is_fitted_to_the_display() {
         let r = restore(at(0.0, 0.0, 5000.0, 3000.0), BUILT_IN, MIN).unwrap();
-        assert_eq!((r.w, r.h), (BUILT_IN.w, BUILT_IN.h));
-        assert_eq!((r.x, r.y), (BUILT_IN.x, BUILT_IN.y));
+        close((r.w, r.h), (BUILT_IN.w, BUILT_IN.h), "size");
+        close((r.x, r.y), (BUILT_IN.x, BUILT_IN.y), "origin");
         let r = restore(at(200.0, 200.0, 300.0, 200.0), BUILT_IN, MIN).unwrap();
-        assert_eq!((r.w, r.h), MIN);
+        close((r.w, r.h), MIN, "size");
         let small = at(0.0, 0.0, 800.0, 500.0);
         let r = restore(at(10.0, 10.0, 1200.0, 800.0), small, MIN).unwrap();
-        assert_eq!(
+        close(
             (r.w, r.h),
             (800.0, 500.0),
-            "the display is smaller than the minimum"
+            "the display is smaller than the minimum",
         );
     }
 

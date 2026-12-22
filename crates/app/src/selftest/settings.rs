@@ -215,6 +215,8 @@ struct Look {
     pref: ThemePref,
     main_dark: bool,
     page: Option<(ThemeChoice, bool)>,
+    /// Whether the Settings window's native title bar is dark.
+    title_bar_dark: Option<bool>,
 }
 
 fn look(ws: &WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<Look, String> {
@@ -237,6 +239,7 @@ fn look(ws: &WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<Look,
         pref,
         main_dark,
         page,
+        title_bar_dark: crate::native::window_is_dark(settings_window::TITLE),
     })
 }
 
@@ -252,11 +255,14 @@ async fn wait_look(
         pref,
         main_dark: dark,
         page: Some((choice_of(pref), dark)),
+        title_bar_dark: Some(dark),
     };
     let mut got = look(ws, cx)?;
     for _ in 0..80 {
         if got == want {
-            println!("selftest: {what}: main window and Settings page show {pref:?}, dark={dark}");
+            println!(
+                "selftest: {what}: main window, Settings page and title bar show {pref:?}, dark={dark}"
+            );
             return Ok(());
         }
         sleep(cx, 25).await;
@@ -390,7 +396,7 @@ async fn steps(
         })
         .map_err(|e| e.to_string())?;
     println!("selftest: Settings content view {w}x{h}, GPUI viewport {viewport:?}");
-    // AppKit makes the content 1 pt taller than asked (213 for 212, seen on macOS 27); the page
+    // AppKit makes the content 1 pt taller than asked (seen on macOS 27); the page
     // is anchored at the top, so the spare point is plain window colour at the bottom.
     if (w - f64::from(WINDOW_WIDTH)).abs() > 0.5 || (h - f64::from(WINDOW_HEIGHT)).abs() > 1.5 {
         return Err(format!(
@@ -608,7 +614,8 @@ async fn move_main(
         sleep(cx, 50).await;
         let now = main_frame(ws, cx)?;
         if now.iter().zip(before).any(|(a, b)| (a - b).abs() > 0.5) {
-            sleep(cx, 150).await;
+            // Past `window_frame::SETTLE`, so the settings have the new frame.
+            sleep(cx, 500).await;
             return main_frame(ws, cx);
         }
     }

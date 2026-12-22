@@ -68,6 +68,8 @@ pub struct Workspace {
     inspector: Entity<InspectorPanel>,
     /// What the inspector shows and the user's edits to it (a UI fixture in Phase 2).
     inspector_state: InspectorState,
+    /// The pending save of the window's frame (dropped, so cancelled, by a newer change).
+    frame_task: Option<gpui::Task<()>>,
     /// The feature steps under the viewport (a fixture until documents exist).
     timeline: TimelineModel,
     _selection_subscription: Subscription,
@@ -149,6 +151,14 @@ pub fn current_look(cx: &App) -> (ThemePref, bool) {
         pref,
         theme_follow::resolve_dark(pref, cx.window_appearance()),
     )
+}
+
+/// The display the main window is on (`None` without one).
+pub fn main_display(cx: &mut App) -> Option<gpui::DisplayId> {
+    let handle = cx.try_global::<MainWindow>()?.handle;
+    handle
+        .update(cx, |_, window, cx| window.display(cx).map(|d| d.id()))
+        .ok()?
 }
 
 /// The theme command that matches a preference (the checked item in View > Appearance).
@@ -256,11 +266,15 @@ impl Workspace {
         // The panel layout depends on the window size (collapse rules), so a resize re-renders.
         // The window's frame is remembered (debounced by the settings model) and restored at the
         // next launch (`window_frame`).
-        cx.observe_window_bounds(window, |_, window, cx| {
-            Self::remember_frame(window, cx);
+        cx.observe_window_bounds(window, |this, window, cx| {
+            this.remember_frame(window, cx);
             cx.notify();
         })
         .detach();
+        // GPUI updates the window's display after its bounds, so a one-step move to another
+        // display would pair the new position with the old display: save again once it is known.
+        cx.observe_window_display(window, |this, window, cx| this.remember_frame(window, cx))
+            .detach();
         let forced_reduce_transparency =
             (std::env::var("REDUCE_TRANSPARENCY").as_deref() == Ok("1")).then_some(true);
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
@@ -329,6 +343,7 @@ impl Workspace {
             _app_subscription: app_subscription,
             inspector,
             inspector_state: InspectorState::new(fixture.inspector()),
+            frame_task: None,
             timeline: fixture.timeline(),
             _selection_subscription: selection_subscription,
             _inspector_subscription: inspector_subscription,
@@ -404,14 +419,23 @@ impl Workspace {
         window.appearance()
     }
 
-    /// Saves the window's frame to the settings (the model debounces the write).
-    fn remember_frame(window: &Window, cx: &mut Context<Self>) {
-        let Some(frame) = crate::window_frame::frame_to_save(window, cx) else {
-            return;
-        };
-        if let Some(settings) = crate::settings::app::global(cx) {
-            settings.update(cx, |m, cx| m.change(cx, |s| s.window_frame = Some(frame)));
-        }
+    /// Saves the window's frame to the settings once it has kept still for
+    /// [`crate::window_frame::SETTLE`] (a newer change restarts the wait).
+    fn remember_frame(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.frame_task = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .timer(crate::window_frame::SETTLE)
+                .await;
+            // The window may have closed meanwhile: then there is nothing to save.
+            let _ = this.update_in(cx, |_, window, cx| {
+                let Some(frame) = crate::window_frame::frame_to_save(window, cx) else {
+                    return;
+                };
+                if let Some(settings) = crate::settings::app::global(cx) {
+                    settings.update(cx, |m, cx| m.change(cx, |s| s.window_frame = Some(frame)));
+                }
+            });
+        }));
     }
 
     pub fn set_theme_pref(&mut self, pref: ThemePref, window: &mut Window, cx: &mut Context<Self>) {

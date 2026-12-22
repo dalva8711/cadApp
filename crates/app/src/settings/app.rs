@@ -78,10 +78,7 @@ impl SettingsModel {
     }
 
     /// The underlying store (read-only).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the Settings window (2.34) and tests")
-    )]
+    #[cfg(test)]
     #[must_use]
     pub fn store(&self) -> &SettingsStore {
         &self.store

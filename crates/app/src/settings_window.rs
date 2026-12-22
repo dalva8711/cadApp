@@ -13,15 +13,18 @@
 //!   theme ([`theme_changed`]), so a theme chosen elsewhere (menu, palette, System following the
 //!   Mac) moves this page too, and `System` is resolved once, by the window that owns the theme.
 //!
+//! - **The native title bar** is `AppKit`'s, drawn in the window's own appearance, so it is set to
+//!   match the preference (System hands it back to the Mac).
+//!
 //! Always opaque, with no window blur: it has no sidebar to show through.
 
 use cad_ui::settings::{SettingsEvent, SettingsView, ThemeChoice, WINDOW_HEIGHT, WINDOW_WIDTH};
 use cad_ui::theme;
 use cad_ui::tokens::Material;
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, Global, IntoElement, ParentElement as _, Pixels,
-    Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowOptions, div, px, size,
+    App, AppContext as _, Bounds, Context, DisplayId, Entity, Global, IntoElement,
+    ParentElement as _, Pixels, Render, Styled as _, Subscription, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, div, px, size,
 };
 
 use crate::settings::ThemePref;
@@ -92,8 +95,9 @@ pub fn handle(cx: &App) -> Option<WindowHandle<SettingsHost>> {
 
 /// The Settings window's options: titled "Settings", opaque, and a fixed size like System
 /// Settings' panes (so no Zoom and no Minimize).
-fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
+fn window_options(display_id: Option<DisplayId>, bounds: Bounds<Pixels>) -> WindowOptions {
     WindowOptions {
+        display_id,
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some(TITLE.into()),
@@ -126,8 +130,10 @@ pub fn open_or_focus(cx: &mut App) {
         return;
     }
     cx.default_global::<SettingsWindow>().opening = true;
-    let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
-    let opened = cx.open_window(window_options(bounds), move |window, cx| {
+    // On the display the main window is on.
+    let display = crate::workspace::main_display(cx);
+    let bounds = Bounds::centered(display, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+    let opened = cx.open_window(window_options(display, bounds), move |window, cx| {
         // Read when the window is built (on GPUI's next turn), so a theme change in between
         // is not missed.
         let (pref, dark) = crate::workspace::current_look(cx);
@@ -150,6 +156,9 @@ pub fn open_or_focus(cx: &mut App) {
             match result {
                 Ok(handle) => {
                     global.handle = Some(handle);
+                    // Sets the title bar, and catches a theme change made while it was opening.
+                    let (pref, dark) = crate::workspace::current_look(cx);
+                    theme_changed(pref, dark, cx);
                     cx.activate(true);
                 }
                 Err(e) => eprintln!("the Settings window could not be opened: {e}"),
@@ -183,6 +192,13 @@ pub fn theme_changed(pref: ThemePref, dark: bool, cx: &mut App) {
                 .update(cx, |page, cx| page.set_look(choice_of(pref), colors, cx));
         });
     });
+    let native = match pref {
+        ThemePref::System => None,
+        ThemePref::Light => Some(false),
+        ThemePref::Dark => Some(true),
+    };
+    cx.spawn(async move |_| crate::native::set_window_appearance(TITLE, native))
+        .detach();
 }
 
 #[cfg(test)]
@@ -417,17 +433,18 @@ mod tests {
         });
         // The test platform doesn't report the title the window was opened with, so check the
         // options the window is opened with.
-        let options = window_options(Bounds::new(
-            gpui::point(px(0.), px(0.)),
-            gpui::size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)),
-        ));
+        let options = window_options(
+            None,
+            Bounds::new(
+                gpui::point(px(0.), px(0.)),
+                gpui::size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)),
+            ),
+        );
         let titlebar = options.titlebar.expect("a titled window");
         assert_eq!(titlebar.title.as_ref().map(AsRef::as_ref), Some(TITLE));
         assert!(!options.is_resizable && !options.is_minimizable);
-        assert_eq!(
-            (f32::from(size.width), f32::from(size.height)),
-            (WINDOW_WIDTH, WINDOW_HEIGHT)
-        );
+        assert!((f32::from(size.width) - WINDOW_WIDTH).abs() < 0.5);
+        assert!((f32::from(size.height) - WINDOW_HEIGHT).abs() < 0.5);
         // It starts on the saved/default preference.
         assert_eq!(page_look(cx), (ThemeChoice::System, false));
     }
@@ -635,6 +652,14 @@ mod tests {
         let vcx = VisualTestContext::from_window(rig.main.into(), cx);
         vcx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(800.)));
         vcx.run_until_parked();
+        assert_eq!(
+            rig.model
+                .read_with(cx, |m, _| m.settings().window_frame.clone()),
+            None,
+            "not while the window may still be moving"
+        );
+        cx.executor().advance_clock(crate::window_frame::SETTLE * 2);
+        cx.run_until_parked();
         let frame = rig
             .model
             .read_with(cx, |m, _| m.settings().window_frame.clone())

@@ -85,7 +85,7 @@ impl RenderOnce for Timeline {
             .enumerate()
             .map(|(i, step)| chip(&colors, &model, i, step))
             .collect();
-        items.insert(cursor, rollback_bar(&colors));
+        items.insert(cursor, rollback_bar(&colors, cursor == model.steps.len()));
         div()
             .id("timeline-steps")
             .role(Role::List)
@@ -103,13 +103,18 @@ impl RenderOnce for Timeline {
     }
 }
 
-fn rollback_bar(colors: &Colors) -> AnyElement {
+/// The cursor. At the end it carries trailing room, so scrolling to it leaves a margin.
+fn rollback_bar(colors: &Colors, at_end: bool) -> AnyElement {
     div()
         .flex_none()
-        .w(px(tokens::FOCUS_RING_WIDTH))
-        .h(px(CHIP_HEIGHT))
-        .rounded_full()
-        .bg(colors.accent_default)
+        .when(at_end, |d| d.pr(px(tokens::SPACE_3)))
+        .child(
+            div()
+                .w(px(tokens::FOCUS_RING_WIDTH))
+                .h(px(CHIP_HEIGHT))
+                .rounded_full()
+                .bg(colors.accent_default),
+        )
         .into_any_element()
 }
 

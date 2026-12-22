@@ -184,21 +184,71 @@ pub fn post_display_options_changed() {
 /// system again. Every window inherits it, so this drives the same path as flipping the system
 /// appearance. SELFTEST only: never call from UI or AI tool paths.
 pub fn set_app_appearance(dark: Option<bool>) {
-    use objc2_app_kit::{
-        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    };
+    use objc2_app_kit::NSApplication;
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
+    NSApplication::sharedApplication(mtm).setAppearance(appearance(dark).as_deref());
+}
+
+fn appearance(dark: Option<bool>) -> Option<Retained<objc2_app_kit::NSAppearance>> {
+    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
     // SAFETY: the name statics are AppKit's constant NSStrings, valid for the process lifetime.
-    let appearance = dark.and_then(|d| unsafe {
+    dark.and_then(|d| unsafe {
         NSAppearance::appearanceNamed(if d {
             NSAppearanceNameDarkAqua
         } else {
             NSAppearanceNameAqua
         })
-    });
-    NSApplication::sharedApplication(mtm).setAppearance(appearance.as_deref());
+    })
+}
+
+/// Whether `AppKit` considers `window` zoomed (Window > Zoom, or a double-click on the title). GPUI's
+/// `is_maximized` compares with the display's whole visible area, which a zoomed window doesn't
+/// always fill. `false` where there is no native window (tests).
+pub fn is_zoomed(window: &gpui::Window) -> bool {
+    use raw_window_handle::RawWindowHandle;
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) else {
+        return false;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return false;
+    };
+    // SAFETY: GPUI's handle holds its live content NSView, which `window` keeps alive for this
+    // call, and this is the main thread.
+    let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    view.window().is_some_and(|w| w.isZoomed())
+}
+
+/// Sets the appearance of our visible windows titled `title`, which is what `AppKit` draws a
+/// native title bar in: `Some(true)` is dark, `Some(false)` light, `None` follows the app and the
+/// Mac. `AppKit` calls back into GPUI, so run it from a spawned foreground task (ADR 0008). Does
+/// nothing off the main thread.
+pub fn set_window_appearance(title: &str, dark: Option<bool>) {
+    use objc2_app_kit::NSAppearanceCustomization as _;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let appearance = appearance(dark);
+    for window in &objc2_app_kit::NSApplication::sharedApplication(mtm).windows() {
+        if window.isVisible() && window.title().to_string() == title {
+            window.setAppearance(appearance.as_deref());
+        }
+    }
+}
+
+/// Whether the visible window titled `title` draws its native parts dark (SELFTEST).
+pub fn window_is_dark(title: &str) -> Option<bool> {
+    use objc2_app_kit::NSAppearanceCustomization as _;
+    let mtm = MainThreadMarker::new()?;
+    objc2_app_kit::NSApplication::sharedApplication(mtm)
+        .windows()
+        .iter()
+        .find(|w| w.isVisible() && w.title().to_string() == title)
+        .map(|w| w.effectiveAppearance().name().to_string().contains("Dark"))
 }
 
 /// Shows the standard About panel with the app's name and version (`app.about`, task 2.31).

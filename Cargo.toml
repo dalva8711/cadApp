@@ -41,6 +41,8 @@ gpui-kit-assets = { version = "=0.13.0" }
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
 objc2-quartz-core = "0.3.2"
+# Already in the build through gpui: the NSView behind a gpui window (`cad-app`'s `native`).
+raw-window-handle = "0.6"
 # cad-app only (ADR 0009, task 2.33): the Application Support folder for settings. Already linked
 # with all features through gpui-base and objc2-app-kit, so no new crate enters the build.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSFileManager", "NSObject", "NSPathUtilities", "NSString", "NSURL"] }
