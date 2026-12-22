@@ -84,6 +84,8 @@ jobs:
         run: |
           CADAPP_CONFIG_DIR="$(mktemp -d)" SELFTEST=1 \
             caffeinate -du target/release/cadApp.app/Contents/MacOS/cad-app 2>&1 | tee selftest.log
+          # The exit code alone isn't proof: an app that quit early also exits 0.
+          grep -qx "SELFTEST PASS" selftest.log
       - name: Cold start (median of 3 under 1 s)
         timeout-minutes: 3
         run: scripts/cold-start-gate.sh

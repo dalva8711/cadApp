@@ -337,6 +337,8 @@ pub fn check_golden(
         // Skip only an identical image. One that merely passes the tolerance is still rewritten,
         // or a small intended change would leave a stale golden behind.
         if image::open(&path).is_ok_and(|old| old.to_rgba8() == *actual) {
+            // Still recorded: identical images from CI make CI the canonical source.
+            write_meta();
             return Ok(());
         }
         std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))

@@ -16,6 +16,9 @@ jobs:
       CARGO_TERM_COLOR: always
       REQUIRE_GPU: "1"
       GOLDEN_RUNNER: macos-26
+    defaults:
+      run:
+        shell: bash # by name, so pipefail is on
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -32,3 +35,4 @@ jobs:
         with:
           name: goldens
           path: docs/specs/screenshots/golden
+          if-no-files-found: error

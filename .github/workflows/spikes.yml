@@ -25,6 +25,9 @@ jobs:
       BIN_ARGS: ${{ inputs.bin }}
     steps:
       - uses: actions/checkout@v7
+      - name: Check the spike name
+        run: |
+          [[ "$SPIKE" =~ ^[A-Za-z0-9_-]+$ && -d "spikes/$SPIKE" ]] || { echo "::error::no such spike"; exit 1; }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -32,9 +35,6 @@ jobs:
       # The root .cargo/config.toml pins OCCT_ROOT for spikes too (ADR 0003 §1).
       - name: Fetch OCCT (sha256-verified)
         run: scripts/fetch-occt.sh
-      - name: Check the spike name
-        run: |
-          [[ "$SPIKE" =~ ^[A-Za-z0-9_-]+$ && -d "spikes/$SPIKE" ]] || { echo "::error::no such spike"; exit 1; }
       - name: Build (timed)
         run: |
           cd "spikes/$SPIKE"

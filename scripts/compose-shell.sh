@@ -6,7 +6,7 @@ out="$(mkdir -p "${1:?usage: compose-shell.sh <out folder>}" && cd "$1" && pwd)"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 raw="$(mktemp -d)"
 trap 'rm -rf "$raw"' EXIT
-DUMP_VIEWPORT="$raw" cargo test -q -p cad-render --test offscreen -- --ignored dump_the_viewport >/dev/null
+DUMP_VIEWPORT="$raw" cargo test -q -p cad-render --test offscreen -- --ignored dump_the_viewport
 for theme in light dark; do
 	for state in typical empty error; do
 		swift scripts/compose-shell.swift "docs/specs/screenshots/golden/shell/$state-1440x900-$theme.png" \
