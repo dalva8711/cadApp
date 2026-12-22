@@ -19,7 +19,10 @@ pub use settings::{relaunch_config_ok, relaunch_report, relaunch_requested};
 use crate::theme_follow::ThemeFollow;
 use crate::workspace::{ThemePref, Workspace};
 use cad_render::Command;
-use cad_ui::shell::{Panel, PanelIntent, Region};
+use cad_ui::shell::{
+    INSPECTOR_COLLAPSE_BELOW_WIDTH, Layout, Panel, PanelIntent, Region,
+    SIDEBAR_COLLAPSE_BELOW_WIDTH, TIMELINE_COLLAPSE_BELOW_HEIGHT,
+};
 use cad_ui::theme;
 use cad_ui::tokens::{self, Material};
 use gpui::{
@@ -459,7 +462,8 @@ async fn gesture_leak_check(
     Ok(())
 }
 
-/// `SELFTEST_WINDOW=1024x735` opens the SELFTEST window at that size, to try a small display.
+/// `SELFTEST_WINDOW=1024x674` opens the SELFTEST window at the size a CI runner gives it (its
+/// 1x scale is not emulated).
 /// `None` outside SELFTEST or if it isn't a size.
 pub fn window_size() -> Option<(f32, f32)> {
     if std::env::var("SELFTEST").as_deref() != Ok("1") {
@@ -651,10 +655,9 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     step("shell suite");
     shell::suite(&ns, &ws, cx).await?;
 
+    step("resize");
     set_panels(&ws, cx, PanelIntent::Auto)?;
     sleep(cx, 250).await;
-
-    step("resize");
     // 6. A resize reaches the render thread at the right pixel size.
     let before = snap(cx, &ws)?;
     // SAFETY: AppKit call on the main thread with a valid size.
@@ -662,6 +665,10 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
         let _: () = msg_send![&*ns.window, setContentSize: CGSize { width: 1100.0, height: 700.0 }];
     }
     sleep(cx, 600).await;
+    let got = content_size(&ns);
+    if (got.width - 1100.0).abs() > 1.0 || (got.height - 700.0).abs() > 1.0 {
+        return Err(format!("asked for a 1100x700 window, got {got:?}"));
+    }
     let after = snap(cx, &ws)?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let want = (
@@ -688,9 +695,11 @@ async fn run(ws: WeakEntity<Workspace>, cx: &mut AsyncWindowContext) -> Result<(
     step("picking");
     // 7. Picking: the ray through the viewport center hits the box.
     let (reply, hit) = std::sync::mpsc::channel();
+    // The sweep changed the size, so take the viewport as it is now.
+    let now = snap(cx, &ws)?;
     let (mid_x, mid_y) = (
-        f32::from(u16::try_from(after.size_px.0 / 2).unwrap_or(0)),
-        f32::from(u16::try_from(after.size_px.1 / 2).unwrap_or(0)),
+        f32::from(u16::try_from(now.size_px.0 / 2).unwrap_or(0)),
+        f32::from(u16::try_from(now.size_px.1 / 2).unwrap_or(0)),
     );
     ws.read_with(cx, |w, cx| {
         if let Some(h) = w.viewport.read(cx).handle() {
@@ -778,13 +787,16 @@ async fn resize_sweep(
     let mut burst_bad = 0u32;
     let mut mismatches = 0u32;
     let presented_before = stale_presented(ws, cx)?;
+    // The sweep has to cross both collapse rules, or it proves less than it says.
+    let mut inspector_seen = [false; 2];
+    let mut timeline_seen = [false; 2];
     for pass in ["step-wait", "burst"] {
         let burst = pass == "burst";
         let mut prev: Option<ResizeSample> = None;
         let mut pass_worst = 0.0f64;
         for i in 1..=30u32 {
             let k = f64::from(i);
-            // Sweep width 1000..1290 and height 640..785, going up and down so both directions run.
+            // Sweep width 1000..1300 and height 640..790, going up and down so both directions run.
             let tri = if i <= 15 { k } else { 30.0 - k };
             let frame = CGRect {
                 origin: start.origin,
@@ -797,6 +809,9 @@ async fn resize_sweep(
             unsafe {
                 let _: () = msg_send![&*ns.window, setFrame: frame, display: true, animate: false];
             }
+            let layout = expected_layout(ns, ws, cx)?;
+            inspector_seen[usize::from(layout.is_open(Panel::Inspector))] = true;
+            timeline_seen[usize::from(layout.is_open(Panel::Timeline))] = true;
             let target = expected_viewport_px(ns, ws, cx, dpr)?;
             let began = std::time::Instant::now();
             let budget = if burst { 8.0 } else { 150.0 };
@@ -890,6 +905,11 @@ async fn resize_sweep(
         "selftest: resize sweep: worst lag {worst_ms:.1} ms ({:.1} frames); renderer: frames presented at a stale size {presented_stale}, dropped and redrawn {dropped}; sampled: bad after settling {settled_bad}, bad during burst {burst_bad} (allowed 30); steps over 2 frames {mismatches}",
         worst_ms / FRAME_MS
     );
+    if inspector_seen != [true; 2] || timeline_seen != [true; 2] {
+        return Err(format!(
+            "the sweep did not cross the collapse rules (closed, open): inspector {inspector_seen:?}, timeline {timeline_seen:?}"
+        ));
+    }
     if mismatches > 0 {
         return Err(format!(
             "drawable lagged view bounds x scale by more than 2 frames on {mismatches} steps"
@@ -913,6 +933,20 @@ async fn resize_sweep(
     Ok(())
 }
 
+/// The shell layout for the window's current content size.
+fn expected_layout(
+    ns: &Ns,
+    ws: &WeakEntity<Workspace>,
+    cx: &mut AsyncWindowContext,
+) -> Result<Layout, String> {
+    let c = content_size(ns);
+    #[allow(clippy::cast_possible_truncation)]
+    ws.read_with(cx, |w, cx| {
+        w.layout_for((c.width as f32, c.height as f32), cx)
+    })
+    .map_err(|e| e.to_string())
+}
+
 /// The viewport's device-pixel size the shell layout predicts for the window's current content
 /// size (the collapse rules change the panels as the sweep crosses 1100 pt wide and 700 pt tall).
 fn expected_viewport_px(
@@ -921,14 +955,7 @@ fn expected_viewport_px(
     cx: &mut AsyncWindowContext,
     dpr: f64,
 ) -> Result<(u32, u32), String> {
-    let c = content_size(ns);
-    #[allow(clippy::cast_possible_truncation)]
-    let layout = ws
-        .read_with(cx, |w, cx| {
-            w.layout_for((c.width as f32, c.height as f32), cx)
-        })
-        .map_err(|e| e.to_string())?;
-    let (_, _, w, h) = layout.viewport_rect();
+    let (_, _, w, h) = expected_layout(ns, ws, cx)?.viewport_rect();
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Ok((
         (f64::from(w) * dpr).round().max(0.0) as u32,
@@ -1400,10 +1427,10 @@ async fn shell_check(
         (Panel::Inspector, Region::Inspector),
         (Panel::Timeline, Region::Timeline),
     ] {
-        let (open, width) = ws
+        let (open, (width, height)) = ws
             .update_in(cx, |w, window, cx| {
                 let layout = w.layout(window, cx);
-                (layout.is_open(panel), layout.window.0)
+                (layout.is_open(panel), layout.window)
             })
             .map_err(|e| e.to_string())?;
         // The collapsed timeline keeps its header on screen.
@@ -1412,8 +1439,20 @@ async fn shell_check(
                 "{r:?}: open={open}, but the window paints otherwise"
             ));
         }
+        let fits = match panel {
+            Panel::Sidebar => width >= SIDEBAR_COLLAPSE_BELOW_WIDTH,
+            Panel::Inspector => width >= INSPECTOR_COLLAPSE_BELOW_WIDTH,
+            Panel::Timeline => height >= TIMELINE_COLLAPSE_BELOW_HEIGHT,
+        };
+        if open != fits {
+            return Err(format!(
+                "{r:?} starts with open={open} in a {width}x{height} pt window, want {fits}"
+            ));
+        }
         if !open {
-            println!("selftest: the {width} pt window starts with the {r:?} hidden; opening it");
+            println!(
+                "selftest: the {width}x{height} pt window starts with the {r:?} hidden; opening it"
+            );
             ws.update_in(cx, |w, window, cx| w.toggle_panel(panel, window, cx))
                 .map_err(|e| e.to_string())?;
             sleep(cx, 250).await;

@@ -786,6 +786,12 @@ async fn window_zoom_check(
         );
         s.size_px == want
     };
+    // Either side: on a small display Zoom may change only the height.
+    let resized = |a: &super::Snap, b: &super::Snap| {
+        let (a, b) = (a.bounds.size, b.bounds.size);
+        (f32::from(a.width) - f32::from(b.width)).abs() > 1.0
+            || (f32::from(a.height) - f32::from(b.height)).abs() > 1.0
+    };
     let saved = |cx: &mut AsyncWindowContext| {
         cx.update(|_, cx| {
             crate::settings::app::global(cx)
@@ -806,8 +812,7 @@ async fn window_zoom_check(
         for _ in 0..80 {
             sleep(cx, 25).await;
             let now = snap(cx, ws)?;
-            let moved =
-                (f32::from(now.bounds.size.width) - f32::from(start.bounds.size.width)).abs() > 1.0;
+            let moved = resized(&start, &now);
             if moved && settled(&now) {
                 break;
             }
@@ -815,17 +820,14 @@ async fn window_zoom_check(
         // Let the animation finish, then require agreement once more.
         sleep(cx, 400).await;
         let now = snap(cx, ws)?;
-        let still =
-            (f32::from(now.bounds.size.width) - f32::from(start.bounds.size.width)).abs() <= 1.0;
+        let still = !resized(&start, &now);
         if pass == 0 && start_zoomed && still && settled(&now) && fills_the_screen() {
             // A small display: the window opened filling the screen, so there is no other size.
             println!("selftest: Window > Zoom skipped: the window already fills the display");
             return Ok(());
         }
         sizes.push(now.size_px);
-        if !settled(&now)
-            || (f32::from(now.bounds.size.width) - f32::from(start.bounds.size.width)).abs() <= 1.0
-        {
+        if !settled(&now) || still {
             return Err(format!(
                 "Window > Zoom (pass {pass}): viewport {:?} -> {:?}, presented {:?}",
                 start.bounds.size, now.bounds.size, now.size_px
@@ -864,7 +866,7 @@ async fn window_zoom_check(
         "selftest: Window > Zoom: presented {:?} -> {:?} -> {:?} (layout and drawable agree each time)",
         before.size_px, sizes[0], sizes[1]
     );
-    if (f32::from(after.bounds.size.width) - f32::from(before.bounds.size.width)).abs() > 1.0 {
+    if resized(&before, &after) {
         return Err("the second Window > Zoom did not restore the window size".into());
     }
     Ok(())

@@ -294,10 +294,6 @@ fn meta(key: &str) -> Option<String> {
     })
 }
 
-fn major(version: &str) -> &str {
-    version.split('.').next().unwrap_or(version)
-}
-
 fn write_meta() {
     let runner = std::env::var("GOLDEN_RUNNER").unwrap_or_else(|_| "local".into());
     let body = format!(
@@ -323,8 +319,8 @@ pub fn golden_path(group: &str, name: &str, scheme: Scheme) -> PathBuf {
 
 /// Compares `actual` with the stored golden, or writes it under `UPDATE_GOLDENS=1`. On failure
 /// writes `.actual.png` and `.diff.png` to `target/golden-diffs/` and returns the message. A
-/// mismatch on a machine whose major macOS differs from `META.txt` is a warning outside CI; in CI
-/// it fails (except while `META.txt` says `runner: local`, the bootstrap exception).
+/// mismatch always fails in CI. Elsewhere it is a warning if the macOS version differs from
+/// `META.txt`.
 pub fn check_golden(
     group: &str,
     name: &str,
