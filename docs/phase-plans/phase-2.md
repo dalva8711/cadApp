@@ -436,7 +436,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
     - a whole-window `accessibilityChildren` walk with zero unlabeled controls
     - `finish()` called before `exit(0)`, with non-empty stats (N6)
   - Acceptance: `SELFTEST=1` on the bundled app prints PASS and exits 0, and any failed step exits non-zero with its name.
-- [ ] **2.38 CI contract** (owner: rust-architect). Code reviewed and approved. Open: a push, a green run, goldens from CI, and a broken golden shown red. Once CI goldens land, make CI fail when `META.txt` says `runner: local`; otherwise a local update would quietly turn mismatches back into warnings.
+- [ ] **2.38 CI contract** (owner: rust-architect). Code reviewed and approved. Goldens come from CI and a mismatch there always fails. **Broken golden shown red:** run 51141974036 on a temporary branch (now deleted) failed only on `palette/results-light`, with 20301 pixels over tolerance, exactly the 201x101 box drawn on it. Open: a green run on `main`.
   - Depends on: 2.5, 2.12, 2.36, 2.37
   - Pin the runner image named in ADR 0010.
   - Steps:
