@@ -164,3 +164,32 @@ The look scores are close (3.0–4.0). Every gap I found is a matter of styling 
 - The blockers are not visual. Text renders about 10 % small with tight tracking.
 - There is **no accessibility** at all. That fails our WCAG and VoiceOver requirement, so iced can't ship 1.0 without upstream AccessKit or a fork.
 - Every macOS widget would be ours to build and maintain.
+
+## 7. Phase 2 blind re-score (task 2.39, 2026-12-22)
+
+Scored by a ui-designer in a fresh context, from images only: the 1440×900 shell goldens in both themes with the offscreen viewport composited in (`scripts/compose-shell.sh`), plus component goldens. The scorer saw the earlier scores in §2 as calibration, was not told the target, and opened no source or plan.
+
+| Criterion | Phase 1 (GPUI) | Phase 2 | Target |
+|---|---|---|---|
+| **Look, with fast tool access** | 3.0 | **3.4** | 4.0: **not met** |
+| Text rendering | see §3 | 4.3 | none set |
+| Accessibility, as far as visible | 3.5 | 3.8 | none set |
+
+**3.4 is under 3.5, so the "Revisit if" of ADR 0002 applies.** The user decides what follows.
+
+What lowered the look score, in the scorer's order:
+
+| # | Issue | Kind | Where it belongs |
+|---|---|---|---|
+| 1 | No grid, build plate, axes, view cube or shadow: "a flat box on a flat field" | Missing content | Phase 3 |
+| 2 | The selected feature isn't highlighted on the model, and the model has no crisp edges | Missing content | Phase 3 |
+| 3 | A failed feature is selected, but the inspector says nothing about the failure | Missing content | Phase 2 |
+| 4 | Toolbar icons are unexplained and weakly grouped, and most are grey | Styling | Phase 2 |
+| 5 | The palette cuts its last row in half | Styling | Phase 2 |
+| 6 | Uneven inspector spacing; read-only values look editable | Styling | Phase 2 |
+| 7 | The lower inspector is empty: no print information | Missing content | Phase 6 |
+| 8 | The theme switch takes prime toolbar space | Styling | Phase 2 |
+| 9 | Selection, segment and field boundaries are faint | Styling | Phase 2 |
+| 10 | No image shows focus on tree rows, palette rows, menus, segments or switches | Evidence | Phase 2 |
+
+The scorer's judgment is that fixing 1 to 4 would bring the look to about 4. None of the ten names a GPUI limit, and none names the window material as the cause, so task 2.40's vibrancy half isn't triggered.
