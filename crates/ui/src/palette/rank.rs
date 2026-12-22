@@ -258,10 +258,7 @@ mod tests {
     #[test]
     fn dark_finds_the_dark_theme_first_in_the_real_names() {
         let entries = [
-            e(
-                "Match system",
-                &["theme", "appearance", "automatic", "system"],
-            ),
+            e("System", &["theme", "appearance", "automatic", "system"]),
             e("Light", &["theme", "appearance", "light mode"]),
             e("Dark", &["theme", "appearance", "dark mode"]),
             e(

@@ -135,18 +135,22 @@ fn intent_from_json(v: &Value) -> Option<PanelIntent> {
     }
 }
 
-/// The main window's frame, in points. Always finite, with a positive size, and within
-/// [`WINDOW_FRAME_LIMIT`]; whoever restores it still clamps it to a visible screen.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Longest display identifier kept (a UUID is 36 characters).
+const DISPLAY_ID_MAX: usize = 64;
+
+/// The main window's frame, in points, **in the coordinates of the display it was on** (GPUI on
+/// macOS reports window and display bounds relative to the display's own origin), plus that
+/// display's stable identifier (its UUID) when known. Always finite, with a positive size, and
+/// within [`WINDOW_FRAME_LIMIT`]; whoever restores it still clamps it to the display.
+#[derive(Clone, Debug, PartialEq)]
 pub struct WindowFrame {
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+    display: Option<String>,
 }
 
-// The getters are read when the window frame is restored (a later task); tests read them now.
-#[cfg_attr(not(test), expect(dead_code, reason = "frame restore is wired later"))]
 impl WindowFrame {
     /// A frame, or `None` if any value is non-finite, out of range, or the size isn't positive.
     #[must_use]
@@ -158,7 +162,21 @@ impl WindowFrame {
             y,
             width,
             height,
+            display: None,
         })
+    }
+
+    /// The same frame on the display with identifier `display` (ignored if empty or too long).
+    #[must_use]
+    pub fn on_display(mut self, display: Option<String>) -> Self {
+        self.display = display.filter(|d| !d.is_empty() && d.len() <= DISPLAY_ID_MAX);
+        self
+    }
+
+    /// The identifier (UUID) of the display the frame is relative to, if it was saved.
+    #[must_use]
+    pub fn display(&self) -> Option<&str> {
+        self.display.as_deref()
     }
 
     /// Left edge.
@@ -188,15 +206,20 @@ impl WindowFrame {
     fn from_json(v: &Value) -> Option<Self> {
         let o = v.as_object()?;
         let f = |k: &str| o.get(k).and_then(Value::as_f64);
-        Self::new(f("x")?, f("y")?, f("width")?, f("height")?)
+        // An older file has no `display`; a bad one is forgotten without dropping the frame.
+        let display = o.get("display").and_then(Value::as_str).map(str::to_owned);
+        Some(Self::new(f("x")?, f("y")?, f("width")?, f("height")?)?.on_display(display))
     }
 
-    fn to_json(self) -> Value {
+    fn to_json(&self) -> Value {
         let mut o = Map::new();
         o.insert("x".into(), Value::from(self.x));
         o.insert("y".into(), Value::from(self.y));
         o.insert("width".into(), Value::from(self.width));
         o.insert("height".into(), Value::from(self.height));
+        if let Some(display) = &self.display {
+            o.insert("display".into(), Value::from(display.clone()));
+        }
         Value::Object(o)
     }
 }
@@ -536,7 +559,9 @@ pub fn to_json(s: &Settings) -> Value {
     o.insert(KEY_PANELS.into(), Value::Object(panels));
     o.insert(
         KEY_WINDOW_FRAME.into(),
-        s.window_frame.map_or(Value::Null, WindowFrame::to_json),
+        s.window_frame
+            .as_ref()
+            .map_or(Value::Null, WindowFrame::to_json),
     );
     let mut extra = Map::new();
     keep_unknown(

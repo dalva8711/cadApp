@@ -46,6 +46,9 @@ pub struct Workspace {
     /// Test hook, like `forced_reduce_transparency`, for Reduce Motion. `REDUCE_MOTION=1` sets
     /// `Some(true)` at start.
     forced_reduce_motion: Option<bool>,
+    /// The appearance a test has forced (see `simulate_appearance`).
+    #[cfg(test)]
+    forced_appearance: Option<gpui::WindowAppearance>,
     _display_options: Option<DisplayOptionsObserver>,
     pub viewport: Entity<Viewport>,
     /// Per-window application state: the document name, panel layout and text-input focus flag.
@@ -113,7 +116,37 @@ pub fn is_document_window(cx: &App, id: gpui::WindowId) -> bool {
         .is_some_and(|m| m.handle.window_id() == id)
 }
 
+/// Quits (through `quit`) when a document window closes. Phase 2 has one, the main window: the
+/// app doesn't stay running with no document and no way to open one. Closing Settings or the
+/// About panel doesn't count. Phase 7 (documents) revisits this.
+pub fn install_quit_rule(cx: &mut App, quit: impl Fn(&mut App) + 'static) {
+    cx.on_window_closed(move |cx, id| {
+        if is_document_window(cx, id) {
+            quit(cx);
+        }
+    })
+    .detach();
+}
+
 impl gpui::Global for AppCommandLog {}
+
+/// The appearance the main window shows: the chosen preference and whether it resolves to dark.
+/// Without a main window (tests) it is the saved preference resolved against the system.
+pub fn current_look(cx: &App) -> (ThemePref, bool) {
+    if let Some(ws) = cx
+        .try_global::<MainWindow>()
+        .and_then(|m| m.workspace.upgrade())
+    {
+        let w = ws.read(cx);
+        return (w.theme_pref, w.dark);
+    }
+    let pref =
+        crate::settings::app::global(cx).map_or(ThemePref::System, |m| m.read(cx).settings().theme);
+    (
+        pref,
+        theme_follow::resolve_dark(pref, cx.window_appearance()),
+    )
+}
 
 /// The theme command that matches a preference (the checked item in View > Appearance).
 pub fn theme_command(pref: ThemePref) -> &'static str {
@@ -134,8 +167,8 @@ enum WindowEffect {
 }
 
 /// The sink for the `app.*` global commands (ADR 0008). The theme commands change the main
-/// window's theme, About shows the standard panel, and the palette commands open or close the
-/// command palette; the settings command arrives with task 2.34.
+/// window's theme, About shows the standard panel, the palette commands open or close the
+/// command palette, and the settings command opens (or focuses) the Settings window.
 pub fn app_command_sink() -> crate::commands::global::CommandSink {
     Rc::new(|id, cx| {
         {
@@ -149,6 +182,11 @@ pub fn app_command_sink() -> crate::commands::global::CommandSink {
             "app.theme_dark" => WindowEffect::Theme(ThemePref::Dark),
             "app.command_palette" => WindowEffect::Palette { toggle: true },
             "app.keyboard_shortcuts" => WindowEffect::Palette { toggle: false },
+            "app.settings" => {
+                // Opening a window can't happen while GPUI is updating the key window.
+                cx.defer(crate::settings_window::open_or_focus);
+                return;
+            }
             "app.about" => {
                 // Outside the app borrow, like the other AppKit window calls (ADR 0008 note).
                 cx.spawn(async move |_| {
@@ -209,14 +247,17 @@ impl Workspace {
         let viewport =
             cx.new(|cx| Viewport::new(dark, auto_rotate, reduce_motion, start_ms, window, cx));
         cx.observe_window_appearance(window, |this, window, cx| {
-            if this.theme_pref == ThemePref::System {
-                this.apply_theme(window, cx);
-            }
+            this.appearance_changed(window, cx);
         })
         .detach();
         // The panel layout depends on the window size (collapse rules), so a resize re-renders.
-        cx.observe_window_bounds(window, |_, _, cx| cx.notify())
-            .detach();
+        // The window's frame is remembered (debounced by the settings model) and restored at the
+        // next launch (`window_frame`).
+        cx.observe_window_bounds(window, |_, window, cx| {
+            Self::remember_frame(window, cx);
+            cx.notify();
+        })
+        .detach();
         let forced_reduce_transparency =
             (std::env::var("REDUCE_TRANSPARENCY").as_deref() == Ok("1")).then_some(true);
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
@@ -265,6 +306,8 @@ impl Workspace {
             material_refreshes: 0,
             forced_reduce_transparency,
             forced_reduce_motion,
+            #[cfg(test)]
+            forced_appearance: None,
             _display_options: display_options,
             viewport,
             app,
@@ -294,6 +337,8 @@ impl Workspace {
         this.focus.focus(window, cx);
         if selftest {
             selftest::start(cx.entity().downgrade(), window, cx);
+        } else if selftest::relaunch_requested() {
+            selftest::relaunch_report(cx.entity().downgrade(), window, cx);
         }
         if let Some(secs) = std::env::var("RUN_SECS")
             .ok()
@@ -322,6 +367,47 @@ impl Workspace {
 
     fn resolve_dark(pref: ThemePref, window: &Window) -> bool {
         theme_follow::resolve_dark(pref, window.appearance())
+    }
+
+    /// The Mac's appearance changed: under `System` the theme follows it. An explicit choice
+    /// ignores it.
+    fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.theme_pref == ThemePref::System {
+            self.apply_theme(window, cx);
+        }
+    }
+
+    /// Test seam: the headless test platform cannot change a window's appearance, so a test
+    /// states it and then runs the same path the platform's appearance notification does.
+    #[cfg(test)]
+    pub fn simulate_appearance(
+        &mut self,
+        appearance: gpui::WindowAppearance,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.forced_appearance = Some(appearance);
+        self.appearance_changed(window, cx);
+    }
+
+    /// The window's appearance (a test may have forced it, see [`Self::simulate_appearance`]).
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    fn appearance(&self, window: &Window) -> gpui::WindowAppearance {
+        #[cfg(test)]
+        if let Some(forced) = self.forced_appearance {
+            return forced;
+        }
+        window.appearance()
+    }
+
+    /// Saves the window's frame to the settings (the model debounces the write).
+    fn remember_frame(window: &Window, cx: &mut Context<Self>) {
+        let Some(frame) = crate::window_frame::frame_to_save(window, cx) else {
+            return;
+        };
+        if let Some(settings) = crate::settings::app::global(cx) {
+            settings.update(cx, |m, cx| m.change(cx, |s| s.window_frame = Some(frame)));
+        }
     }
 
     pub fn set_theme_pref(&mut self, pref: ThemePref, window: &mut Window, cx: &mut Context<Self>) {
@@ -551,7 +637,7 @@ impl Workspace {
     }
 
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let follow = ThemeFollow::resolve(self.theme_pref, window.appearance(), self.material);
+        let follow = ThemeFollow::resolve(self.theme_pref, self.appearance(window), self.material);
         self.dark = follow.dark;
         theme::apply_theme_colors(follow.dark, self.material, follow.colors, window, cx);
         self.viewport
@@ -561,6 +647,7 @@ impl Workspace {
                 p.set_colors(theme::colors(follow.dark, self.material), cx);
             });
         }
+        crate::settings_window::theme_changed(self.theme_pref, follow.dark, cx);
         cx.notify();
     }
 

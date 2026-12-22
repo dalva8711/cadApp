@@ -399,7 +399,7 @@ fn menu_tree_order_and_grouping() {
                 "Toggle Timeline",
                 "Zoom to Fit",
                 "-",
-                "Appearance > Match System, Light, Dark",
+                "Appearance > System, Light, Dark",
             ],
         ),
         (
@@ -1067,7 +1067,7 @@ fn title_case_follows_the_hig() {
     for (from, to) in [
         ("Zoom to fit", "Zoom to Fit"),
         ("Select all", "Select All"),
-        ("Match system", "Match System"),
+        ("System", "System"),
         ("Focus previous region", "Focus Previous Region"),
         ("Command palette", "Command Palette"),
         ("About cadApp", "About cadApp"),

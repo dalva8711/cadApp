@@ -13,6 +13,9 @@
 //! - `SELFTEST=1`: drive the app with synthetic `NSEvent`s and exit 0 on `SELFTEST PASS`
 //! - `CADAPP_CONFIG_DIR=/abs/path`: keep `settings.json` there instead of Application Support
 //!   (under `SELFTEST=1` without it, a per-process temporary folder is used)
+//! - `SELFTEST_RELAUNCH=1`: SELFTEST's relaunch step only. Opens the app, prints the theme it
+//!   came up in (`RELAUNCH_THEME pref=... dark=...`) and exits. Needs an absolute
+//!   `CADAPP_CONFIG_DIR` (it refuses to run on the real settings)
 //!
 //! It prints `FIRST_PRESENT_MS=<ms since process start>` once and frame-rate lines every 2 s.
 
@@ -26,10 +29,12 @@ mod perf;
 mod selection;
 mod selftest;
 mod settings;
+mod settings_window;
 mod sidebar;
 mod theme_follow;
 mod toolbar;
 mod viewport;
+mod window_frame;
 mod workspace;
 
 use cad_ui::Root;
@@ -43,6 +48,10 @@ use std::rc::Rc;
 use workspace::Workspace;
 
 fn main() {
+    if !selftest::relaunch_config_ok() {
+        eprintln!("SELFTEST_RELAUNCH needs an absolute CADAPP_CONFIG_DIR; refusing to run");
+        std::process::exit(2);
+    }
     eprintln!(
         "cadApp {} (crates: {}, {}, {}, {}, {})",
         env!("CARGO_PKG_VERSION"),
@@ -70,19 +79,21 @@ fn main() {
                 zoom: Rc::new(|| native::perform_on_key_window(native::KeyWindowAction::Zoom)),
             },
         );
-        // Quit when no document window remains (Phase 2 has one: the main window), rather than
-        // leave a running app with no document and no way to open one. Closing Settings or About
-        // doesn't count. Phase 7 (documents) revisits this.
-        cx.on_window_closed(|cx, id| {
-            if workspace::is_document_window(cx, id) {
-                cx.quit();
-            }
-        })
-        .detach();
-        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        // Quit when the document window closes (not Settings or About).
+        workspace::install_quit_rule(cx, |cx| cx.quit());
+        // The last window frame, if its display is still there and enough of it is on screen;
+        // else centred on the primary display.
+        let saved = settings::app::global(cx).and_then(|m| {
+            window_frame::saved_placement(m.read(cx).settings().window_frame.as_ref(), cx)
+        });
+        let (display_id, bounds) = match saved {
+            Some((display, bounds)) => (Some(display), bounds),
+            None => (None, Bounds::centered(None, size(px(1440.), px(900.)), cx)),
+        };
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                display_id,
                 titlebar: Some(TitlebarOptions {
                     title: Some(app_state::AppState::UNTITLED.into()),
                     appears_transparent: true,

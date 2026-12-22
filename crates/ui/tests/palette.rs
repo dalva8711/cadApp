@@ -82,7 +82,7 @@ fn items() -> Vec<PaletteItem> {
         ),
         row(
             "app.theme_system",
-            "Match system",
+            "System",
             "Appearance",
             Some(Glyph::System),
             None,

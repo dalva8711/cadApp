@@ -11,6 +11,7 @@ pub mod motion;
 pub mod number_field;
 pub mod palette;
 pub mod segmented;
+pub mod settings;
 pub mod shell;
 pub mod switch;
 pub mod theme;

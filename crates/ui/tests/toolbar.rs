@@ -446,7 +446,7 @@ fn arrow_keys_move_between_enabled_buttons(cx: &mut TestAppContext) {
         "Button:Command palette",
         "RadioButton:Dark",
         "RadioButton:Light",
-        "RadioButton:Match system",
+        "RadioButton:System",
         "Button:Select",
     ] {
         assert_eq!(key(vcx, "left"), want);
@@ -762,9 +762,9 @@ fn dimming_the_focused_button_hands_over_the_stop_and_focus(cx: &mut TestAppCont
     // The stop (and focus) passes to the next enabled button.
     assert_eq!(focused(vcx), "RadioButton:Light", "focus on a dead handle");
     // Arrows skip the dimmed Select now.
-    assert_eq!(key(vcx, "left"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "left"), "RadioButton:System");
     assert_eq!(key(vcx, "left"), "Button:Toggle sidebar");
-    assert_eq!(key(vcx, "right"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "right"), "RadioButton:System");
     let order = a11y::tab_order(vcx, 20);
     assert_eq!(toolbar_stops(&order).len(), 1, "{order:?}");
 }

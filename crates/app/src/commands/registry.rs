@@ -291,7 +291,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         icon: Some(Glyph::System),
         ..row(
             "app.theme_system",
-            "Match system",
+            "System",
             Category::View,
             CommandKind::Ui,
             act::<ThemeSystem>,

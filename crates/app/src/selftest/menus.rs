@@ -1,7 +1,8 @@
 //! SELFTEST of the native menu bar (task 2.31). Walks `NSApp.mainMenu` with `AppKit`'s own
 //! validation (`-[NSMenu update]`), checks it against the registry model (titles, order, key
 //! equivalents, enabled state, check marks), and performs a safe subset of items with
-//! `-[NSMenu performActionForItemAtIndex:]`: the theme trio, the palette, Settings, About (then
+//! `-[NSMenu performActionForItemAtIndex:]`: the theme trio, the palette, Settings (checked in
+//! depth by `settings`), About (then
 //! File > Close window on the About panel), View toggles and Zoom to fit. Cut, Copy, Paste and
 //! Select all are driven in a real text field, both by synthetic key events and from the menu.
 //! Hide, Hide others, Show all, Quit, Minimize and Zoom are checked but never performed.
@@ -42,20 +43,20 @@ fn mtm() -> Result<MainThreadMarker, String> {
     MainThreadMarker::new().ok_or_else(|| "menu check off the main thread".to_owned())
 }
 
-fn main_menu() -> Result<Retained<NSMenu>, String> {
+pub(super) fn main_menu() -> Result<Retained<NSMenu>, String> {
     NSApplication::sharedApplication(mtm()?)
         .mainMenu()
         .ok_or_else(|| "NSApp has no main menu".to_owned())
 }
 
-fn items(menu: &NSMenu) -> Vec<Retained<NSMenuItem>> {
+pub(super) fn items(menu: &NSMenu) -> Vec<Retained<NSMenuItem>> {
     (0..menu.numberOfItems())
         .filter_map(|i| menu.itemAtIndex(i))
         .collect()
 }
 
 /// A top-level menu by its title, or a submenu inside `parent` by its item title.
-fn submenu(parent: &NSMenu, title: &str) -> Result<Retained<NSMenu>, String> {
+pub(super) fn submenu(parent: &NSMenu, title: &str) -> Result<Retained<NSMenu>, String> {
     items(parent)
         .into_iter()
         .find(|i| i.title().to_string() == title)
@@ -63,12 +64,12 @@ fn submenu(parent: &NSMenu, title: &str) -> Result<Retained<NSMenu>, String> {
         .ok_or_else(|| format!("no submenu {title:?} in {:?}", parent.title().to_string()))
 }
 
-fn top(category: Category) -> Result<Retained<NSMenu>, String> {
+pub(super) fn top(category: Category) -> Result<Retained<NSMenu>, String> {
     submenu(&*main_menu()?, category.title())
 }
 
 /// The item's index and the item, after `AppKit` validation has set its enabled state.
-fn find(menu: &NSMenu, title: &str) -> Result<(isize, Retained<NSMenuItem>), String> {
+pub(super) fn find(menu: &NSMenu, title: &str) -> Result<(isize, Retained<NSMenuItem>), String> {
     menu.update();
     (0..menu.numberOfItems())
         .find_map(|i| {
@@ -79,11 +80,16 @@ fn find(menu: &NSMenu, title: &str) -> Result<(isize, Retained<NSMenuItem>), Str
         .ok_or_else(|| format!("no item {title:?} in {:?}", menu.title().to_string()))
 }
 
-fn enabled(menu: &NSMenu, title: &str) -> Result<bool, String> {
+pub(super) fn enabled(menu: &NSMenu, title: &str) -> Result<bool, String> {
     Ok(find(menu, title)?.1.isEnabled())
 }
 
-fn expect_enabled(menu: &NSMenu, title: &str, want: bool, when: &str) -> Result<(), String> {
+pub(super) fn expect_enabled(
+    menu: &NSMenu,
+    title: &str,
+    want: bool,
+    when: &str,
+) -> Result<(), String> {
     let got = enabled(menu, title)?;
     if got == want {
         Ok(())
@@ -96,7 +102,7 @@ fn expect_enabled(menu: &NSMenu, title: &str, want: bool, when: &str) -> Result<
 }
 
 /// Performs an item as a click would, after checking that validation enables it.
-fn perform(menu: &NSMenu, title: &str) -> Result<(), String> {
+pub(super) fn perform(menu: &NSMenu, title: &str) -> Result<(), String> {
     let (index, item) = find(menu, title)?;
     if !item.isEnabled() {
         return Err(format!("{} > {title} is disabled", menu.title()));
@@ -349,7 +355,7 @@ async fn theme_check(
     Ok(())
 }
 
-fn command_log(cx: &mut AsyncWindowContext) -> Result<AppCommandLog, String> {
+pub(super) fn command_log(cx: &mut AsyncWindowContext) -> Result<AppCommandLog, String> {
     cx.update(|_, cx| {
         cx.try_global::<AppCommandLog>()
             .copied()
@@ -359,7 +365,7 @@ fn command_log(cx: &mut AsyncWindowContext) -> Result<AppCommandLog, String> {
 }
 
 /// Performs an `app.*` item and checks that the global listener ran it.
-async fn global_item(
+pub(super) async fn global_item(
     cx: &mut AsyncWindowContext,
     menu: &NSMenu,
     title: &str,
@@ -379,7 +385,7 @@ async fn global_item(
     Ok(())
 }
 
-fn key_window_ptr() -> *mut AnyObject {
+pub(super) fn key_window_ptr() -> *mut AnyObject {
     // SAFETY: AppKit getter on the main thread.
     unsafe {
         let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
@@ -388,7 +394,7 @@ fn key_window_ptr() -> *mut AnyObject {
 }
 
 /// The key window's number, if a window is key.
-fn key_window_number() -> Option<isize> {
+pub(super) fn key_window_number() -> Option<isize> {
     let w = key_window_ptr();
     if w.is_null() {
         return None;
@@ -399,7 +405,7 @@ fn key_window_number() -> Option<isize> {
 }
 
 /// The key window as an [`Ns`], for event delivery.
-fn key_ns() -> Option<Ns> {
+pub(super) fn key_ns() -> Option<Ns> {
     let w = key_window_ptr();
     if w.is_null() {
         return None;
@@ -421,7 +427,7 @@ fn key_ns() -> Option<Ns> {
 }
 
 /// Makes `ns` key again (after a panel or the probe window), retrying for up to 3 s.
-async fn rekey(ns: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String> {
+pub(super) async fn rekey(ns: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String> {
     for _ in 0..30 {
         if is_key(ns) {
             return Ok(());
@@ -440,12 +446,12 @@ async fn rekey(ns: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String> {
 
 /// A real ⌘-key press (`keyDown` then `keyUp`) through `-[NSApplication sendEvent:]`, the path
 /// hardware key events take: the window's key-equivalent handling first, then the menu bar.
-fn cmd_key(ns: &Ns, chars: &str, key_code: u16) {
+pub(super) fn cmd_key(ns: &Ns, chars: &str, key_code: u16) {
     key_event(ns, chars, key_code, COMMAND_FLAG);
 }
 
 /// A key press with no modifiers (typing, Return, Escape).
-fn plain_key(ns: &Ns, chars: &str, key_code: u16) {
+pub(super) fn plain_key(ns: &Ns, chars: &str, key_code: u16) {
     key_event(ns, chars, key_code, 0);
 }
 
@@ -521,8 +527,9 @@ async fn expect_edit(
 }
 
 /// Cut, Copy, Paste and Select all in a focused text field, by keyboard and from the Edit menu,
-/// in a second window. With that window key (standing in for Settings, task 2.34) the
-/// main-window items grey out and the global ones stay enabled. The window vetoes closing, so
+/// in a second window (the Settings window has no text field, so a probe window stands in for the
+/// Edit items). With that window key the main-window items grey out and the global ones stay
+/// enabled. The window vetoes closing, so
 /// File > Close Window must leave it open (the veto is honoured only if `performClose:` runs
 /// outside GPUI's app borrow).
 async fn edit_check(main: &Ns, cx: &mut AsyncWindowContext) -> Result<(), String> {
@@ -1004,7 +1011,7 @@ async fn app_check(
         "the main window is key",
     )?;
     global_item(cx, &app, "Settings…", "app.settings").await?;
-    println!("selftest: App > Settings… reached its listener (the window is owed to 2.34)");
+    super::settings::settings_check(main, ws, cx).await?;
     palette_check(main, ws, cx).await?;
 
     global_item(cx, &app, "About cadApp", "app.about").await?;

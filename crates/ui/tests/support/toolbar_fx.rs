@@ -126,7 +126,7 @@ impl ToolbarFx {
             "theme",
             "Appearance",
             vec![
-                Segment::icon(Glyph::System, "Match system"),
+                Segment::icon(Glyph::System, "System"),
                 Segment::icon(Glyph::Light, "Light"),
                 Segment::icon(Glyph::Dark, "Dark"),
             ],

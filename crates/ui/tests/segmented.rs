@@ -31,7 +31,7 @@ use support::{
 
 fn icons(disabled_middle: bool) -> Vec<Segment> {
     vec![
-        Segment::icon(Glyph::System, "Match system"),
+        Segment::icon(Glyph::System, "System"),
         Segment::icon(Glyph::Light, "Light").disabled(disabled_middle),
         Segment::icon(Glyph::Dark, "Dark"),
     ]
@@ -39,7 +39,7 @@ fn icons(disabled_middle: bool) -> Vec<Segment> {
 
 fn labels() -> Vec<Segment> {
     vec![
-        Segment::text("Match system"),
+        Segment::text("System"),
         Segment::text("Light"),
         Segment::text("Dark"),
     ]
@@ -506,7 +506,7 @@ fn the_tree_shows_a_radio_group_with_the_selected_segment(cx: &mut TestAppContex
     let tree = a11y::tree(vcx);
     a11y::assert_no_unlabeled(&tree);
     assert!(tree.find("RadioGroup", "Appearance").is_some());
-    for (name, sel) in [("Match system", false), ("Light", true), ("Dark", false)] {
+    for (name, sel) in [("System", false), ("Light", true), ("Dark", false)] {
         a11y::assert_a11y(
             &tree,
             "RadioButton",
@@ -553,7 +553,7 @@ fn text_segments_are_named_by_their_label(cx: &mut TestAppContext) {
     let (_, _, vcx) = open(cx, 0, true, |_| {});
     let tree = a11y::tree(vcx);
     a11y::assert_no_unlabeled(&tree);
-    for name in ["Match system", "Light", "Dark"] {
+    for name in ["System", "Light", "Dark"] {
         assert!(tree.find("RadioButton", name).is_some(), "{name}");
     }
 }
@@ -570,24 +570,24 @@ fn arrow_keys_select_and_emit(cx: &mut TestAppContext) {
     assert_eq!(key(vcx, "right"), "RadioButton:Dark", "no wrap at the end");
     assert_eq!(*events.borrow(), [2], "no event when nothing changed");
     assert_eq!(key(vcx, "left"), "RadioButton:Light");
-    assert_eq!(key(vcx, "up"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "up"), "RadioButton:System");
     assert_eq!(
         key(vcx, "left"),
-        "RadioButton:Match system",
+        "RadioButton:System",
         "no wrap at the start"
     );
     assert_eq!(key(vcx, "down"), "RadioButton:Light");
     assert_eq!(key(vcx, "end"), "RadioButton:Dark");
-    assert_eq!(key(vcx, "home"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "home"), "RadioButton:System");
     assert_eq!(*events.borrow(), [2, 1, 0, 1, 2, 0]);
     assert_eq!(selected(&host, vcx), 0);
     // Modified arrows are not the control's.
-    assert_eq!(key(vcx, "shift-right"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "shift-right"), "RadioButton:System");
     assert_eq!(*events.borrow(), [2, 1, 0, 1, 2, 0]);
     // One Tab stop: with nothing else focusable, Tab cycles through the one stop (the selected
     // segment) and never visits the other two segments.
     let order = a11y::tab_order(vcx, 6);
-    assert_eq!(order, ["RadioButton:Match system"], "{order:?}");
+    assert_eq!(order, ["RadioButton:System"], "{order:?}");
 }
 
 /// The Tab stop is the selected segment even after the selection moved, and a dimmed segment is
@@ -595,7 +595,7 @@ fn arrow_keys_select_and_emit(cx: &mut TestAppContext) {
 #[gpui::test]
 fn dimmed_segments_are_skipped_and_the_stop_follows_the_selection(cx: &mut TestAppContext) {
     let (host, events, vcx) = open(cx, 0, false, |h| h.disabled_middle = true);
-    assert_eq!(key(vcx, "tab"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "tab"), "RadioButton:System");
     assert_eq!(key(vcx, "right"), "RadioButton:Dark");
     assert_eq!(*events.borrow(), [2]);
     assert_eq!(selected(&host, vcx), 2);
@@ -634,7 +634,7 @@ fn clicks_select_and_emit_once(cx: &mut TestAppContext) {
     assert_eq!(selected(&host, vcx), 2);
     // Outside a toolbar a click focuses the segment, so the arrows work straight away.
     assert_eq!(a11y::tree(vcx).focus().as_deref(), Some("RadioButton:Dark"));
-    assert_eq!(key(vcx, "left"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "left"), "RadioButton:System");
 }
 
 /// Return and Space on a focused segment are a click: they pick it.
@@ -800,7 +800,7 @@ fn returning_to_the_selected_segment_emits_nothing(cx: &mut TestAppContext) {
     let (host, events, vcx) = open(cx, 0, false, |h| h.follow = false);
     key(vcx, "tab");
     assert_eq!(key(vcx, "right"), "RadioButton:Light");
-    assert_eq!(key(vcx, "left"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "left"), "RadioButton:System");
     assert_eq!(
         *events.borrow(),
         [1],
@@ -818,7 +818,7 @@ fn toolbar_nav(h: &mut Host) {
 #[gpui::test]
 fn dimming_the_control_with_a_later_segment_focused_hands_focus_on(cx: &mut TestAppContext) {
     let (host, _, vcx) = open(cx, 0, false, toolbar_nav);
-    assert_eq!(key(vcx, "tab"), "RadioButton:Match system");
+    assert_eq!(key(vcx, "tab"), "RadioButton:System");
     assert_eq!(key(vcx, "right"), "RadioButton:Light");
     host.update(vcx, |h, cx| {
         h.disabled = true;
@@ -957,7 +957,7 @@ fn radios_report_their_position_in_the_set(cx: &mut TestAppContext) {
             .expect(name)["aria"]
             .clone()
     };
-    for (i, name) in ["Match system", "Light", "Dark"].iter().enumerate() {
+    for (i, name) in ["System", "Light", "Dark"].iter().enumerate() {
         let a = radio(name);
         assert_eq!(a["position_in_set"], i + 1, "{name}");
         assert_eq!(a["size_of_set"], 3, "{name}");

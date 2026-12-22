@@ -373,6 +373,39 @@ fn window_frame_validation() {
     assert_eq!(d.settings.window_frame, None, "missing height");
 }
 
+/// The frame's display (a UUID) is additive: an old file without it loads, a good one round-trips,
+/// and a bad one is forgotten without losing the frame.
+#[test]
+fn window_frame_display_is_optional_and_round_trips() {
+    let old =
+        decode(br#"{"window_frame": {"x": 1, "y": 2, "width": 960, "height": 600}}"#).unwrap();
+    let f = old.settings.window_frame.clone().unwrap();
+    assert_eq!(f.display(), None);
+    let uuid = "0F5B6C2A-1111-4222-8333-444455556666";
+    let s = Settings {
+        window_frame: Some(f.on_display(Some(uuid.to_owned()))),
+        ..Settings::default()
+    };
+    let back = decode(&encode(&s).unwrap()).unwrap().settings;
+    assert_eq!(
+        back.window_frame.as_ref().and_then(|f| f.display()),
+        Some(uuid)
+    );
+    assert_eq!(back, s);
+    let long = format!("\"{}\"", "x".repeat(200));
+    for bad in ["7", "\"\"", "null", long.as_str()] {
+        let json = format!(
+            "{{\"window_frame\": {{\"x\": 1, \"y\": 2, \"width\": 960, \"height\": 600, \"display\": {bad}}}}}"
+        );
+        let f = decode(json.as_bytes())
+            .unwrap()
+            .settings
+            .window_frame
+            .unwrap();
+        assert_eq!((f.display(), f.width()), (None, 960.0), "{bad}");
+    }
+}
+
 // ---- Versioning -------------------------------------------------------------------------------
 
 #[test]

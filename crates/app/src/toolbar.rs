@@ -107,7 +107,7 @@ impl ToolbarContext<'_> {
             .filter_map(|id| {
                 let spec = commands::get(id)?;
                 let (pref, label) = match spec.id.as_str() {
-                    "app.theme_system" => (ThemePref::System, "Match system"),
+                    "app.theme_system" => (ThemePref::System, "System"),
                     "app.theme_light" => (ThemePref::Light, "Light"),
                     "app.theme_dark" => (ThemePref::Dark, "Dark"),
                     _ => return None,
@@ -249,7 +249,7 @@ mod tests {
         // system"); its own arrows change the selection, and Right at the last segment hands focus
         // on to the Command palette button.
         assert_eq!(press(vcx, "right"), "Button:Select");
-        assert_eq!(press(vcx, "right"), "RadioButton:Match system");
+        assert_eq!(press(vcx, "right"), "RadioButton:System");
         assert_eq!(press(vcx, "right"), "RadioButton:Light");
         assert_eq!(press(vcx, "right"), "RadioButton:Dark");
         // The arrows inside the control reached the app's handler: Dark is now chosen.

@@ -10,6 +10,9 @@
 //! errors occurred; the native menu bar matches the registry and its safe items work (`menus`).
 
 mod menus;
+mod settings;
+
+pub use settings::{relaunch_config_ok, relaunch_report, relaunch_requested};
 
 use crate::theme_follow::ThemeFollow;
 use crate::workspace::{ThemePref, Workspace};
@@ -178,6 +181,8 @@ fn snap(cx: &mut AsyncWindowContext, ws: &WeakEntity<Workspace>) -> Result<Snap,
 }
 
 pub fn start(ws: WeakEntity<Workspace>, window: &mut Window, cx: &mut Context<Workspace>) {
+    // The pages record where their controls are (the Settings checks click where they are).
+    cad_ui::toolbar::HitRects::install(cx);
     cx.spawn_in(window, async move |_, cx| {
         let result = run(ws, cx).await;
         // `process::exit` skips `on_app_quit`, so save pending settings first (a relaunch with
