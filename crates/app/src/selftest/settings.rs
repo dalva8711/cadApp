@@ -587,11 +587,13 @@ async fn move_main(
 ) -> Result<[f32; 4], String> {
     let before = main_frame(ws, cx)?;
     let ns = super::window_frame(main);
-    // Nudge the origin and shrink by a clear margin (the minimum size is 960x600).
+    // Nudge the origin and shrink by a clear margin (the minimum size is 960x600). The bottom edge
+    // goes up (AppKit's y axis points up): a frame that reaches under the Dock is moved on screen
+    // by `window_frame::restore`, so it would rightly not come back unchanged.
     let frame = CGRect {
         origin: objc2_core_foundation::CGPoint {
             x: ns.origin.x + 36.0,
-            y: ns.origin.y - 28.0,
+            y: ns.origin.y + 28.0,
         },
         size: objc2_core_foundation::CGSize {
             width: (ns.size.width - 140.0).max(1000.0),
