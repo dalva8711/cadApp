@@ -156,7 +156,7 @@ fn trigger_bounds() -> Bounds<Pixels> {
 
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let (x, y, w, h) = TRIGGER;
+        let at = trigger_bounds();
         let c = self.colors;
         let behind = Rc::clone(&self.behind);
         div()
@@ -173,10 +173,10 @@ impl Render for Host {
                     .aria_label("Grid")
                     .track_focus(&self.trigger.clone().tab_stop(true))
                     .absolute()
-                    .left(px(x))
-                    .top(px(y))
-                    .w(px(w))
-                    .h(px(h))
+                    .left(at.left())
+                    .top(at.top())
+                    .w(at.size.width)
+                    .h(at.size.height)
                     .flex()
                     .items_center()
                     .justify_center()
@@ -223,7 +223,7 @@ fn golden_context_menu() {
 #[test]
 fn golden_popover() {
     golden_of("popover", |h, w, cx| {
-        h.open_popover(trigger_bounds(), w, cx)
+        h.open_popover(trigger_bounds(), w, cx);
     });
 }
 

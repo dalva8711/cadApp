@@ -348,7 +348,7 @@ Ordered by dependency, with risky work first. Each task takes about half a day o
   - Depends on: 2.18
   - Renders `TimelineModel` steps with a cursor. There's no editing yet.
   - Acceptance: goldens in both themes, and an accessibility label and role on the strip.
-- [ ] **2.28 Popover, menu and context menu** (owner: ui-designer)
+- [ ] **2.28 Popover, menu and context menu** (owner: ui-designer). Built as our own components instead of restyling gpui-component's (see design-system.md 10.9).
   - Depends on: 2.21
   - Restyle `popover` and `menu`, and add a context menu on sidebar rows driven by registry commands.
   - Acceptance:

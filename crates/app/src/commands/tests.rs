@@ -1698,3 +1698,152 @@ fn the_palette_group_covers_every_command() {
         assert!(!palette::group(c).is_empty(), "`{}`", c.id);
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sidebar context menus (task 2.28)
+
+/// Invariant 6 for context menus: every row kind's IDs resolve, and none is listed twice.
+#[test]
+fn every_context_menu_id_is_a_registered_command() {
+    use cad_ui::model::ItemIcon as I;
+    for icon in [
+        I::Folder,
+        I::Body,
+        I::Sketch,
+        I::Plane,
+        I::Origin,
+        I::Extrude,
+        I::Revolve,
+        I::Fillet,
+        I::Chamfer,
+        I::Hole,
+        I::Boolean,
+    ] {
+        let ids: Vec<&str> = super::context_menu::groups(icon)
+            .iter()
+            .flat_map(|g| g.iter().copied())
+            .collect();
+        assert!(!ids.is_empty(), "{icon:?}");
+        for (i, id) in ids.iter().enumerate() {
+            assert!(get(id).is_some(), "{icon:?} references unknown `{id}`");
+            assert!(!ids[..i].contains(id), "{icon:?} lists `{id}` twice");
+        }
+    }
+}
+
+/// A workspace whose sidebar shows the typical fixture, with the sidebar focused.
+fn open_with_rows(cx: &mut TestAppContext) -> Open<'_> {
+    let mut o = open_workspace(cx);
+    let ws = o.ws.clone();
+    o.vcx
+        .simulate_resize(gpui::size(gpui::px(1440.0), gpui::px(900.0)));
+    o.vcx.update(|window, cx| {
+        ws.update(cx, |w, cx| {
+            w.app.update(cx, |a, cx| {
+                a.sidebar = crate::sidebar::SidebarState::new(
+                    cad_ui::model::fixtures::Fixture::Typical.tree(),
+                );
+                cx.notify();
+            });
+            w.focus_region(cad_ui::shell::Region::Sidebar, window, cx);
+        });
+    });
+    o.keys("home");
+    o
+}
+
+impl Open<'_> {
+    fn menu_ids(&self) -> Option<Vec<String>> {
+        self.ws.read_with(&*self.vcx, |w, cx| {
+            Some(
+                w.menu()?
+                    .read(cx)
+                    .entries()
+                    .iter()
+                    .map(|e| match e {
+                        cad_ui::menu::MenuEntry::Item(i) => i.id.to_string(),
+                        cad_ui::menu::MenuEntry::Separator => "-".to_owned(),
+                    })
+                    .collect(),
+            )
+        })
+    }
+
+    fn primary(&self) -> Option<String> {
+        self.ws.read_with(&*self.vcx, |w, cx| {
+            let selection = w.app.read(cx).selection.read(cx);
+            let primary = selection.state().primary()?;
+            Some(primary.row_key().as_str().to_owned())
+        })
+    }
+}
+
+#[gpui::test]
+fn shift_f10_opens_the_primary_rows_menu_and_escape_returns_to_the_sidebar(
+    cx: &mut TestAppContext,
+) {
+    let mut o = open_with_rows(cx);
+    assert_eq!(o.primary().as_deref(), Some("origin"));
+    o.keys("shift-f10");
+    assert_eq!(
+        o.menu_ids().expect("a menu"),
+        [
+            "sketch.new",
+            "-",
+            "view.zoom_to_fit",
+            "view.toggle_inspector"
+        ]
+    );
+    // F6 and Tab can't leave it.
+    o.keys("f6 tab");
+    assert!(o.menu_ids().is_some());
+    o.keys("escape");
+    assert!(o.menu_ids().is_none());
+    assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
+}
+
+/// A right-click on a row outside the selection selects it first; choosing runs the command.
+#[gpui::test]
+fn a_right_click_selects_the_row_and_its_menu_runs_a_command(cx: &mut TestAppContext) {
+    let mut o = open_with_rows(cx);
+    // The third row, "Sketch 1": the title band, the "Parts" header, then 24 pt rows.
+    let y = cad_ui::tokens::TOOLBAR_HEIGHT
+        + cad_ui::tokens::SPACE_2
+        + cad_ui::tokens::SIZE_CONTROL_SMALL
+        + 2.5 * cad_ui::tree::ROW_HEIGHT;
+    let at = gpui::point(gpui::px(120.0), gpui::px(y));
+    o.vcx
+        .simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    o.vcx
+        .simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    o.vcx.run_until_parked();
+    assert_eq!(o.primary().as_deref(), Some("sketch-1"));
+    let ids = o.menu_ids().expect("a menu");
+    assert_eq!(ids[..2], ["feature.extrude", "feature.revolve"]);
+    let inspector_open = |o: &mut Open<'_>| {
+        let ws = o.ws.clone();
+        o.vcx.update(|w, cx| {
+            ws.read(cx)
+                .layout(w, cx)
+                .is_open(cad_ui::shell::Panel::Inspector)
+        })
+    };
+    let before = inspector_open(&mut o);
+    // End is "Toggle inspector"; the dimmed Extrude and Revolve are skipped.
+    o.keys("end enter");
+    assert!(o.menu_ids().is_none(), "choosing closes the menu");
+    assert_ne!(inspector_open(&mut o), before, "and the command ran");
+}
+
+/// The palette replaces an open menu, and both give focus back to where it was.
+#[gpui::test]
+fn the_palette_closes_an_open_menu(cx: &mut TestAppContext) {
+    let mut o = open_with_rows(cx);
+    o.keys("shift-f10");
+    assert!(o.menu_ids().is_some());
+    o.keys("cmd-k");
+    assert!(o.menu_ids().is_none());
+    assert!(o.palette_open());
+    o.keys("escape");
+    assert_eq!(o.focused_region(), Some(cad_ui::shell::Region::Sidebar));
+}

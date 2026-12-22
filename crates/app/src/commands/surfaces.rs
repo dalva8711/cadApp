@@ -3,7 +3,8 @@
 //!
 //! Each surface lists the IDs it shows; title, icon, tooltip shortcut and enabled state come from
 //! the registry. Invariant 6 checks that every ID here resolves. The toolbar's groups and order
-//! were finalized in task 2.21; Phase 2 has no context menus yet.
+//! were finalized in task 2.21. The sidebar rows' context menus are in [`super::context_menu`],
+//! with their own test of the same rule.
 
 /// A named list of command references.
 #[derive(Debug)]
@@ -91,7 +92,7 @@ pub const TOOLBAR: Surface = Surface {
     ],
 };
 
-/// Every surface that references commands by ID. Add context menus and palette sections here.
+/// Every surface that references commands by ID. Context menus are checked separately.
 pub const ALL: &[Surface] = &[TOOLBAR];
 
 #[cfg(test)]

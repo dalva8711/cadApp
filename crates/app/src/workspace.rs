@@ -601,7 +601,8 @@ impl Workspace {
         })
     }
 
-    /// The open context menu (tests and SELFTEST read it).
+    /// Test hook: the open context menu.
+    #[cfg(test)]
     pub fn menu(&self) -> Option<&Entity<ContextMenu>> {
         self.menu.as_ref().map(|m| &m.view)
     }
