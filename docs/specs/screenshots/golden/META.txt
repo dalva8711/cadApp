@@ -1,5 +1,5 @@
-runner: local
-macos: 27.2.1
-cpu: Apple M4
+runner: macos-26
+macos: 26.7.3
+cpu: Apple M1 (Virtual)
 scale: 2
 tolerance: 2 per channel, 0.001 of pixels

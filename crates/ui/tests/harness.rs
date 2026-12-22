@@ -223,27 +223,11 @@ fn a11y_tab_order_follows_render_order(cx: &mut TestAppContext) {
 
 #[test]
 fn os_mismatch_policy() {
-    // (os_differs, ci, bootstrap) -> downgraded to a warning?
-    assert!(
-        golden::mismatch_is_warning(true, false, false),
-        "local, other OS"
-    );
-    assert!(
-        golden::mismatch_is_warning(true, true, true),
-        "CI bootstrap exception"
-    );
-    assert!(
-        !golden::mismatch_is_warning(true, true, false),
-        "CI must fail"
-    );
-    assert!(
-        !golden::mismatch_is_warning(false, false, false),
-        "same OS must fail"
-    );
-    assert!(
-        !golden::mismatch_is_warning(false, true, true),
-        "same OS must fail"
-    );
+    // (os_differs, ci) -> downgraded to a warning?
+    assert!(golden::mismatch_is_warning(true, false), "local, other OS");
+    assert!(!golden::mismatch_is_warning(false, false), "local, same OS");
+    assert!(!golden::mismatch_is_warning(true, true), "CI never warns");
+    assert!(!golden::mismatch_is_warning(false, true), "CI never warns");
 }
 
 #[gpui::test]

@@ -378,34 +378,21 @@ pub fn check_golden(
     );
     let local = local_macos();
     let recorded = meta("macos").unwrap_or_default();
-    // Locally any version difference (even a point release) only warns, per ADR 0010; in CI only
-    // the major version counts, and a mismatch fails unless the goldens are still the local bootstrap.
-    let ci = in_ci();
-    let os_differs = if ci {
-        major(&recorded) != major(&local)
-    } else {
-        recorded != local
-    };
-    let bootstrap = meta("runner").as_deref() == Some("local");
-    if mismatch_is_warning(os_differs, ci, bootstrap) {
-        if ci {
-            eprintln!(
-                "WARNING (bootstrap exception: goldens were recorded on runner 'local' (macOS {recorded}); CI is on macOS {local}; this becomes a failure once task 2.38 regenerates them on CI): {msg}"
-            );
-        } else {
-            eprintln!(
-                "WARNING (not a failure: local macOS {local} differs from golden macOS {recorded}): {msg}"
-            );
-        }
+    // Locally any version difference (even a point release) only warns, per ADR 0010. In CI a
+    // mismatch always fails, whatever `META.txt` says, so a local update can't silence it.
+    if mismatch_is_warning(recorded != local, in_ci()) {
+        eprintln!(
+            "WARNING (not a failure: local macOS {local} differs from golden macOS {recorded}): {msg}"
+        );
         return Ok(());
     }
     Err(msg)
 }
 
-/// Whether a pixel mismatch is only a warning: the OS differs (any version locally, the major in CI) and either this is a local run
-/// or CI is checking goldens recorded on `runner: local` (bootstrap, until task 2.38).
-pub fn mismatch_is_warning(os_differs: bool, ci: bool, bootstrap: bool) -> bool {
-    os_differs && (!ci || bootstrap)
+/// Whether a pixel mismatch is only a warning: a local run on another macOS version than the
+/// goldens'. Never in CI, whose goldens are canonical.
+pub fn mismatch_is_warning(os_differs: bool, ci: bool) -> bool {
+    os_differs && !ci
 }
 
 /// Captures in both themes and checks each against its golden. Panics listing every failure.

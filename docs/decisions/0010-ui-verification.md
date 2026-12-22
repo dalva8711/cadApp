@@ -43,7 +43,7 @@ In `cad-ui`, no window: WCAG contrast of every declared text/surface pair in bot
 - **Harness:** ordinary `#[test]` functions. No `harness = false` target is needed for goldens.
 - **Fallback and cross-check:** `VisualTestAppContext::with_asset_source` in a `[[test]] harness = false` target whose `main` creates one `MacPlatform` on the main thread and runs the cases serially. Task 2.8 measured byte-identical pixels from both paths, so switching doesn't require regenerating goldens.
 - **Extra dev-dependency:** `gpui-pre-apple =0.3.16` (renamed `gpui_apple`), used by `cad-ui` for the headless text system. It is already in `Cargo.lock` through gpui-pre (ADR 0001 row).
-- **Settled by task 2.8 (M4):** the headless context is chosen and measured noise is zero. **Still open, deferred to task 2.38:** determinism on the CI runner (`macos-26`).
+- **Settled by task 2.8 (M4):** the headless context is chosen and measured noise is zero. Determinism on the CI runner was confirmed in task 2.38 (below).
 - **Dependencies:** `gpui` and `gpui_platform` with `features = ["test-support"]` as **`[dev-dependencies]` of `cad-ui` and `cad-app`** (`cad-app` needs them for its accessibility-tree and command-registry tests), and `image` (`default-features = false, features = ["png"]`) as a dev-dependency of `cad-ui` only (ADR 0001 rows). With resolver 3, dev-dependency features never reach `cargo build --release -p cad-app`.
 - **Determinism:** fixed window size, 2× scale, fixture data, motion settled through `advance_clock`, the **opaque material step** (blur depends on what's behind the window), `SEED` unset, and forced visual states (hover, pressed, focus, disabled) through a debug override, not a real pointer.
 - **Storage:** `docs/specs/screenshots/golden/<group>/<name>-<light|dark>.png`, plus `golden/META.txt` recording the runner image, macOS version and GPU that produced them.
@@ -99,6 +99,8 @@ Task 2.8 (spike in `spikes/golden-capture/`; run with `cd spikes/golden-capture 
 - `cargo test` in the spike builds in about 1m50s cold (full `gpui-component` tree).
 
 **Not yet confirmed (deferred to task 2.38).** The spike could not be run on CI (no CI access from this task, and `.github/workflows/spikes.yml` only builds a spike, it does not run its tests). The `macos-26` runner's cross-run noise, and whether its output matches the M4's bytes, are unknown. Task 2.38 must run `cargo test --test headless_libtest` (and `visual_main_thread` once) on `macos-26` twice and compare PNG hashes, then record the result here. Expect that CI bytes may differ from the M4's (different GPU/font stack: "Apple Paravirtual device"), which is why CI goldens stay canonical and the local comparison is a warning when the machine differs. If CI noise is nonzero, record it here and adjust the tolerance once.
+
+**Confirmed on CI (task 2.38, 2026-12-22).** `goldens.yml` on `macos-26` (macOS 26.7.3, Apple M1 virtual) wrote all 106 images twice, from two processes in one job: byte-identical. Against the M4 (macOS 27.2.1), 2 images were identical and the others differed in at most 0.29 % of pixels, at text edges. The tolerance stays as it is. Noise between jobs shows in every CI run from now on, because a mismatch there always fails: the `runner: local` bootstrap exception is gone. Don't commit goldens written locally; run `goldens.yml` and commit its artifact.
 
 #### Task 2.9: accessibility-tree gallery (2026-12-14)
 - Full gap table: [a11y-gaps.md](../specs/ui-spike/a11y-gaps.md). Every gap has a fallback, so ADR 0002's revisit trigger does not fire.
